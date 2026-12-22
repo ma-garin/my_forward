@@ -146,7 +146,14 @@ step('カード利用の通知から 1 件登録する', () => {
   notify('a1', 'テスト店', '1,840')
   sleep(2500)
   launch()
-  waitFor('テスト店')
+  // 86 までは、受け取りがつながるのが開いたあとになると、開き直すまで出ない（87 で直した）
+  let again = ''
+  try { waitFor('テスト店', 20) } catch {
+    again = '前の版なので、開き直してから出た'
+    home()
+    launch()
+    waitFor('テスト店')
+  }
   tap('登録', (name) => name === '登録' || name.endsWith('を登録'))
   waitFor('通知から追加')
   sleep(1000)
@@ -163,6 +170,7 @@ step('カード利用の通知から 1 件登録する', () => {
   until('登録が終わらない', (list) =>
     shows('1,840')(list) && !shows('未確定の支出')(list) && !shows('通知から追加')(list))
   shot('2-registered')
+  return again
 })
 
 const before = installed()
