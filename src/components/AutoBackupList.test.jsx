@@ -4,11 +4,13 @@ import AutoBackupList from './AutoBackupList'
 import RestoreOffer from './RestoreOffer'
 import ToastHost from './ToastHost'
 import { parseBackup } from '../utils/backup'
+import { saveFile } from '../utils/saveFile'
 
 const BODY = JSON.stringify({ cc_cards: '[{"id":"jcb"}]', cc_fixed_jcb: '[{"id":"a","amount":100}]' })
 const NAME = 'myforward_auto_2026-12-20_211005.json'
 const device = vi.hoisted(() => ({ native: true, list: [], body: '' }))
 
+vi.mock('../utils/saveFile', () => ({ saveFile: vi.fn(async () => 'saved'), downloadFile: vi.fn(), onRestoredSave: vi.fn() }))
 vi.mock('../utils/autoBackup', async (original) => ({
   ...(await original()),
   isAutoBackupAvailable: () => device.native,
@@ -41,6 +43,15 @@ describe('自動バックアップの一覧', () => {
     fireEvent.click(screen.getByRole('button', { name: '置き換える' }))
     expect(await screen.findByText(/データを置き換えました/)).toBeInTheDocument()
     expect(localStorage.getItem('cc_fixed_jcb')).toBe('[{"id":"a","amount":100}]')
+  })
+
+  it('控えも、保存先を選んで書き出せる。全部を書き出した日には数えない', async () => {
+    render(<><AutoBackupList /><ToastHost /></>)
+    fireEvent.click(await screen.findByRole('button', { name: '12/20 21:10 の控えを書き出す' }))
+    expect(await screen.findByText('保存しました')).toBeInTheDocument()
+    expect(saveFile.mock.calls[0][1]).toBe(NAME)
+    expect(saveFile.mock.calls[0][0].size).toBe(new Blob([BODY]).size)
+    expect(localStorage.getItem('cc_last_export_at')).toBeNull()
   })
 
   it('壊れた控えは理由を出して開かない', async () => {

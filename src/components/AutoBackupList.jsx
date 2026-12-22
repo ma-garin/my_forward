@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Box, Button, Divider, Stack, Typography } from '@mui/material'
 import RestoreIcon from '@mui/icons-material/Restore'
-import IosShareIcon from '@mui/icons-material/IosShare'
+import DownloadIcon from '@mui/icons-material/Download'
 import { KEEP, backupLabel, isAutoBackupAvailable, listBackups, readBackup } from '../utils/autoBackup'
 import { parseBackup } from '../utils/backup'
+import { reportSaved } from '../utils/exportBackup'
 import { saveFile } from '../utils/saveFile'
 import { toast } from '../utils/toast'
 import RestoreDialog from './RestoreDialog'
@@ -21,7 +22,7 @@ function headingOf(items) {
  * 自動で取った控えの一覧。
  *
  * 端末内の控えなので、端末ごと失う事故には効かない。外へ出したいときのために
- * 各行から共有もできるようにしてある。
+ * 各行からも書き出せるようにしてある。
  */
 export default function AutoBackupList() {
   const available = isAutoBackupAvailable()
@@ -63,9 +64,9 @@ export default function AutoBackupList() {
     setTarget({ parsed: parseBackup(await readBackup(name)), title: `${backupLabel(name)} の控え` })
   })
 
-  const share = (name) => run('書き出せませんでした', async () => {
+  const exportOne = (name) => run('書き出せませんでした', async () => {
     const blob = new Blob([await readBackup(name)], { type: 'application/json' })
-    if (await saveFile(blob, name) === 'shared') toast('保存先に渡しました')
+    reportSaved(await saveFile(blob, name), name)
   })
 
   return (
@@ -95,10 +96,10 @@ export default function AutoBackupList() {
                     </Typography>
                   </Box>
                   <Stack direction="row" gap={0.5} sx={{ flexShrink: 0 }}>
-                    <Button size="small" onClick={() => share(item.name)} disabled={busy}
-                      aria-label={`${label} の控えを共有`} startIcon={<IosShareIcon sx={{ fontSize: 16 }} />}
+                    <Button size="small" onClick={() => exportOne(item.name)} disabled={busy}
+                      aria-label={`${label} の控えを書き出す`} startIcon={<DownloadIcon sx={{ fontSize: 16 }} />}
                       sx={{ fontSize: 12, minHeight: 40 }}>
-                      共有
+                      書き出す
                     </Button>
                     <Button size="small" onClick={() => openRestore(item.name)} disabled={busy}
                       aria-label={`${label} の控えから復元`} startIcon={<RestoreIcon sx={{ fontSize: 16 }} />}

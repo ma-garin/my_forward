@@ -72,6 +72,7 @@ Kiro Spec Driven Development を使う場合は `/kiro` skill を呼び出す。
 | 固定費のその月の金額 | `utils/fixedCost.js` の `fixedAmountFor(item, ym)`（`amount` は今の金額。過去は `amountHistory`） |
 | 税率・控除・標準報酬月額の表 | `utils/taxTables.js`（年度つき・出典つき）。画面や計算の側に数字を書かない |
 | 保存できたか | `utils/storage.js` の `writeItem` の戻り値。失敗の知らせは `ToastHost` が出す |
+| データの書き出し・その知らせ・書き出した日 | `utils/exportBackup.js`（保存先を選ぶ・ほかのアプリに送る、の渡し方は `utils/saveFile.js`） |
 | その月の手取り | `utils/income.js` の `takeHomeFor(ym)`（実績があれば実績・無ければ見込み） |
 | 合計に足す額 | `finance.signedAmount(item)`（返金はマイナス・振替は 0）。行ごとに書かない |
 | その月の収支 | `utils/monthly.js` の `monthlyBalance(ym)`（年次はこれを 12 ヶ月ぶん積む） |

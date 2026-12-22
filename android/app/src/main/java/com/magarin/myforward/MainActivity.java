@@ -24,6 +24,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SharedTextPlugin.class);
         registerPlugin(WidgetBridgePlugin.class);
         registerPlugin(IconPlugin.class);
+        registerPlugin(SaveFilePlugin.class);
 
         Intent launch = getIntent();
         setIntent(new Intent(Intent.ACTION_MAIN));

@@ -1,0 +1,59 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, render, renderHook, screen } from '@testing-library/react'
+import ToastHost from '../components/ToastHost'
+import { exportBackup, useRestoredExport } from './exportBackup'
+import { onRestoredSave, saveFile } from './saveFile'
+
+vi.mock('./saveFile', () => ({ saveFile: vi.fn(), onRestoredSave: vi.fn(() => () => {}) }))
+
+const LAST = 'cc_last_export_at'
+
+beforeEach(() => {
+  saveFile.mockReset()
+  render(<ToastHost />)
+})
+
+describe('結果の知らせと、書き出した日', () => {
+  it.each([
+    ['saved', '保存しました'], ['downloaded', 'ダウンロードしました'], ['shared', '選んだアプリに渡しました'],
+  ])('%s なら「%s」と出し、書き出した日を残す', async (result, message) => {
+    saveFile.mockResolvedValue(result)
+    await act(async () => { expect(await exportBackup()).toBe(true) })
+    expect(screen.getByText(message)).toBeInTheDocument()
+    expect(localStorage.getItem(LAST)).not.toBeNull()
+  })
+
+  it('失敗は理由を出し、書き出した日にしない', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    saveFile.mockRejectedValue(new Error('選んだ場所に書き込めませんでした'))
+    await act(async () => { expect(await exportBackup()).toBe(false) })
+    expect(screen.getByText('書き出せませんでした: 選んだ場所に書き込めませんでした')).toBeInTheDocument()
+    expect(localStorage.getItem(LAST)).toBeNull()
+    vi.restoreAllMocks()
+  })
+})
+
+describe('保存先を選んでいる間にアプリが落とされたとき', () => {
+  const restore = async (r) => {
+    renderHook(() => useRestoredExport())
+    await act(async () => onRestoredSave.mock.lastCall[0](r))
+  }
+
+  it('開き直したあとに知らせ、書き出した日も残す', async () => {
+    await restore({ result: 'saved', fileName: 'myforward_backup_2026-12-22.json' })
+    expect(screen.getByText('保存しました')).toBeInTheDocument()
+    expect(localStorage.getItem(LAST)).not.toBeNull()
+  })
+
+  it('一部だけなら書き出した日にしない', async () => {
+    await restore({ result: 'saved', fileName: 'myforward_card_2026-12-22.json' })
+    expect(screen.getByText('保存しました')).toBeInTheDocument()
+    expect(localStorage.getItem(LAST)).toBeNull()
+  })
+
+  it('書けていなければ、書けなかったと知らせる', async () => {
+    await restore({ error: '保存するファイルが見つかりません' })
+    expect(screen.getByText('書き出せませんでした: 保存するファイルが見つかりません')).toBeInTheDocument()
+    expect(localStorage.getItem(LAST)).toBeNull()
+  })
+})

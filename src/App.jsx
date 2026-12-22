@@ -20,6 +20,7 @@ import { useColorMode } from './utils/useColorMode'
 import { ReloadContext, createReloadSignal } from './utils/reload'
 import { writeItem } from './utils/storage'
 import { toast } from './utils/toast'
+import { useRestoredExport } from './utils/exportBackup'
 import ErrorBoundary from './components/ErrorBoundary'
 import { lazyScreen, preloadWhenIdle } from './components/lazyScreen'
 import RestoreOffer from './components/RestoreOffer'
@@ -75,8 +76,9 @@ const SHOW = { display: 'block' }
 const HIDE = { display: 'none' }
 
 export default function App() {
-  // タブの外側で落ちても白い画面のままにせず、データの書き出しだけはできるようにする
-  return <ErrorBoundary name="アプリ"><AppInner /></ErrorBoundary>
+  // タブの外側で落ちても白い画面のままにせず、データの書き出しだけはできるようにする。
+  // 知らせを出す部品も一緒に外れるので、書き出せたかを知らせる分を受け皿に持たせる
+  return <ErrorBoundary name="アプリ" toasts={<ToastHost />}><AppInner /></ErrorBoundary>
 }
 
 const CLOSED = { open: false, page: null }
@@ -97,6 +99,7 @@ function AppInner() {
   useKeyboardInset()
   useReminderSync()
   useWidgetSync()
+  useRestoredExport()
   const { offer: restoreOffer, dismiss: dismissRestore } = useAutoBackup()
 
   // 日付と違う請求月に入っていた記録を、起動時に置き直したとき。過去の月の合計が

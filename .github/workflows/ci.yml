@@ -4,7 +4,8 @@ name: CI
 # Actions の画面からも回せる（Run workflow。このときは Android も必ず組み立てる）。
 #
 #   check    … lint・テスト・ビルド。必ず走る
-#   android  … Android に関わるファイルが変わった PR だけ。release の APK を作れるところまで見る
+#   android  … Android に関わるファイルか、書き出しの処理が変わった PR だけ。release の APK を作り、
+#              エミュレータに入れて、保存先を選ぶ「ファイル」などアプリの外の画面まで押して確かめる
 #
 # 秘密鍵は渡さない。鍵が無いときは build.gradle がその場で作る鍵で署名するので、
 # フォークからの PR でも通る。ここで出来た APK は配らない。
@@ -68,8 +69,9 @@ jobs:
           FILES=$(git diff --name-only HEAD^1 HEAD)
           echo "$FILES"
           # package.json は Capacitor の版とアプリのバージョンの出どころ。
-          # vite.config.js・scripts/・index.html・public/ は build:android の材料
-          if grep -qE '^(android/|capacitor\.config\.|package(-lock)?\.json$|vite\.config\.js$|scripts/|index\.html$|public/|\.github/workflows/(ci|android)\.yml$)' <<< "$FILES"; then
+          # vite.config.js・scripts/・index.html・public/ は build:android の材料。
+          # src の 4 つは書き出しと読み込み（端末の「ファイル」で保存先を選ぶところ）
+          if grep -qE '^(android/|capacitor\.config\.|package(-lock)?\.json$|vite\.config\.js$|scripts/|index\.html$|public/|\.github/workflows/(ci|android)\.yml$|src/utils/(saveFile|exportBackup|backup)\.js$|src/settings/DataSettings\.jsx$)' <<< "$FILES"; then
             echo "android=true" >> "$GITHUB_OUTPUT"
           else
             echo "android=false" >> "$GITHUB_OUTPUT"
@@ -79,7 +81,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -100,4 +102,58 @@ jobs:
 
       - name: Test and build release APK
         working-directory: android
-        run: ./gradlew :app:testReleaseUnitTest :app:assembleRelease --no-daemon
+        run: ./gradlew :app:testReleaseUnitTest :app:assembleRelease :app:assembleReleaseAndroidTest --no-daemon
+
+      # 360dp 幅の小さめのスマホ（SD カード入り）。KVM が使えないと起動に 10 分以上かかる
+      - name: Start emulator
+        env:
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
+          IMAGE: system-images;android-35;google_apis;x86_64
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          mkdir -p "$ANDROID_AVD_HOME"
+          TOOLS="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$TOOLS/sdkmanager" --install emulator platform-tools "$IMAGE" > /dev/null
+          echo no | "$TOOLS/avdmanager" create avd --force --name phone --package "$IMAGE" --device pixel_6 --sdcard 512M
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          ADB="$ANDROID_HOME/platform-tools/adb"
+          if ! timeout 420 "$ADB" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'; then
+            tail -50 "$RUNNER_TEMP/emulator.log"
+            exit 1
+          fi
+          "$ADB" shell 'wm size 720x1560; wm density 320
+            for s in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global $s 0; done
+            settings put global hide_error_dialogs 1; getprop ro.build.version.release'
+
+      - name: Operate the app on the emulator
+        working-directory: android
+        run: ./gradlew :app:connectedReleaseAndroidTest --no-daemon
+
+      # 押したときの画面。落ちたときは、そのときの画面と文字も残る。
+      # ログにも出す（成果物を取りに行けない環境から見るため。中身は試験用の記録だけ）。
+      # 端末が無いと adb は待ち続けるので、取り消したときは動かさず、時間も切る
+      - name: Collect screenshots
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        run: |
+          ADB="$ANDROID_HOME/platform-tools/adb"
+          "$ADB" logcat -d -v raw -s E2E:* AndroidRuntime:E || true
+          mkdir -p shots
+          "$ADB" pull /sdcard/Pictures shots || true
+          for f in shots/Pictures/e2e-*.png; do
+            [ -f "$f" ] || continue
+            echo "::group::$(basename "$f")"
+            base64 -w 1000 "$f"
+            echo "::endgroup::"
+          done
+
+      - name: Upload screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: emulator-screenshots
+          path: shots/Pictures/e2e-*.png
+          if-no-files-found: warn

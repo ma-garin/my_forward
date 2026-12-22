@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { LAST_AUTO_KEY, createBackup, hasRecords, parseBackup } from './backup'
 import { toDateStr } from './date'
-import { saveFile } from './saveFile'
+import { downloadFile } from './saveFile'
 import { writeItem } from './storage'
 
 /**
@@ -12,7 +12,7 @@ import { writeItem } from './storage'
  * 手で書き出す運用だと「消えてから気づく」ので、定期的にアプリ内へ控えを取る。
  *
  * これは端末内の控えなので、端末ごと失う事故には効かない。端末の外へ出すのは
- * データ管理 → 書き出す（共有シート）の役目。
+ * データ管理 → 書き出す（保存先を選ぶ）の役目。
  */
 
 const DIR = Directory.Data
@@ -147,7 +147,7 @@ export async function keepCurrentData(now = new Date()) {
   if (hasNoData()) return null
   if (isAutoBackupAvailable()) return writeBackup(BEFORE_PREFIX, KEEP_BEFORE, now)
   const name = backupFileName(now, BEFORE_PREFIX)
-  await saveFile(new Blob([JSON.stringify(createBackup({ now }))], { type: 'application/json' }), name)
+  downloadFile(new Blob([JSON.stringify(createBackup({ now }))], { type: 'application/json' }), name)
   return name
 }
 

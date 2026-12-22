@@ -65,7 +65,7 @@ git checkout -B <作業ブランチ> origin/main
 
 | ワークフロー | 走るとき | すること |
 |---|---|---|
-| `ci.yml` | PR（自動）・手動 | lint・テスト・ビルド。Android に関わる変更があれば release APK も組み立てる。公開はしない |
+| `ci.yml` | PR（自動）・手動 | lint・テスト・ビルド。Android に関わる変更（書き出しの処理を含む）があれば、release APK を組み立て、エミュレータに入れて実際に押す。公開はしない |
 | `android.yml` | `claude/apk-*` への push・手動 | テスト → release APK → 署名の照合 → リリース公開 |
 | `deploy.yml` | `claude/pages-*` への push・手動 | テスト → ビルド → Web 版（GitHub Pages）の公開 |
 
@@ -208,6 +208,13 @@ signingConfig（ciDebug。release ビルドもこれで署名する）に**明�
 - Java のテストは `android/app/src/test/` に置く。CI は
   `./gradlew :app:testReleaseUnitTest :app:assembleRelease` を回す。Android の部品に触らない
   クラスに決まりを切り出すと端末なしで確かめられる（例: `NotificationRetention`）
+- **アプリの外の画面（保存先を選ぶ「ファイル」・戻るボタン・共有・通知）は、端末で押して確かめる。**
+  ブラウザのテストでは「呼んだ」ところまでしか見えず、共有シートを開くだけの書き出しを
+  「保存できる」と思い込んでいた。試験は `android/app/src/androidTest/`、画面の探し方は `AppDriver`。
+  CI がエミュレータ（Android 15・360dp 幅）で回し、押したときの画面は成果物
+  `emulator-screenshots` とログ（base64）に残る。手元のエミュレータでは
+  `./gradlew :app:connectedReleaseAndroidTest`。**使っているスマホでは回さない。** 記録を消すところから
+  始め、終わるとアプリごと消える（エミュレータ以外がつながっていると止まるようにしてある）
 - 起動 Intent（ショートカット・共有シート）は `MainActivity` が 1 回だけ流す。
   プラグインから `getActivity().getIntent()` を読まない（中身は空にしてある）
 - Capacitor を上げたら `android/variables.gradle`・AGP・Gradle の版を
@@ -217,6 +224,18 @@ signingConfig（ciDebug。release ビルドもこれで署名する）に**明�
 
 設定（右上の歯車）→ データ管理 で、全部の記録を 1 つのファイルに書き出し、読み込める。
 localStorage がクリアされるとデータが消えるため、定期的なバックアップを推奨。
+
+| 操作 | アプリ版 | Web 版 |
+|---|---|---|
+| 書き出す | Android の「ファイル」で保存先を選ぶ（端末の中・SD カード・Google ドライブなど。`SaveFilePlugin` の `ACTION_CREATE_DOCUMENT`。許可は要らない） | 保存先を選ぶ画面（`showSaveFilePicker`）。無いブラウザはダウンロード |
+| ほかのアプリに送る | 共有シート | — |
+| 読み込む | Android の「ファイル」で選ぶ | ファイルを選ぶ画面 |
+
+共有シートは書き出しの代わりにならない。「端末に保存」が無く、並ぶのは受け取れるアプリだけ。
+保存先を選んでいる間に端末がアプリを落とすことがあるので、`SaveFilePlugin` には中身ではなく
+ファイル名だけを渡す（引数は OS の控えに載る。大きいと落ちる）。書き込みはネイティブ側が続きを
+やり、結果は開き直したあとに `useRestoredExport` が知らせる。今あるファイルを選んで上書きするときは、
+前の中身を先に退避し、書けなければ戻す（`SafeWriter`。唯一の控えを、失敗で失わせない）。
 
 アプリ版は Android の自動バックアップ（Google アカウント）と機種変更の移行にも載る。
 
