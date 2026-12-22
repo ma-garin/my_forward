@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 試験の APK にだけ入る。配る APK には入らない -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- クラウドの保存先の代わり。保存先を選ぶ画面に並ぶ -->
+        <provider
+            android:name="com.magarin.myforward.CloudLikeProvider"
+            android:authorities="${applicationId}.cloud"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+    </application>
+</manifest>
