@@ -1,0 +1,1 @@
+import{lr as e,ur as t}from"./index-8UrfTD3f.js";var n=`cc_tax_profile`;function r(t){let r=Number(e(n,{})[t]);return Number.isFinite(r)&&r>0?r:0}var i=(r,i)=>t(n,{...e(n,{}),[r]:i});export{i as n,r as t};

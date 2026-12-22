@@ -4,53 +4,14 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/my_forward/favicon.svg" />
     <link rel="apple-touch-icon" href="/my_forward/icon-192.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="資産管理" />
     <meta name="theme-color" content="#263238" />
     <title>資産管理</title>
-    <style>
-      /* 起動スプラッシュ（JS/CSS バンドル読込中の白フラッシュを防ぐ）。
-         インライン化して最初のペイントで即表示する。 */
-      #splash {
-        position: fixed;
-        inset: 0;
-        z-index: 9999;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 18px;
-        background: #eceff1;
-        transition: opacity 0.4s ease;
-      }
-      #splash.splash-hide { opacity: 0; pointer-events: none; }
-      #splash .mark {
-        width: 84px;
-        height: 84px;
-        border-radius: 20px;
-        overflow: hidden;
-        box-shadow: 0 12px 30px rgba(38, 50, 56, 0.22);
-        animation: splash-pop 0.5s cubic-bezier(0.32, 0.72, 0, 1) both;
-      }
-      #splash .mark svg { display: block; width: 100%; height: 100%; }
-      #splash .title {
-        font-family: "Inter Variable", -apple-system, system-ui, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
-        font-size: 16px;
-        font-weight: 600;
-        letter-spacing: 0.02em;
-        color: rgba(60, 60, 67, 0.6);
-      }
-      @keyframes splash-pop {
-        from { opacity: 0; transform: scale(0.86); }
-        to   { opacity: 1; transform: scale(1); }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        #splash .mark { animation: none; }
-      }
-    </style>
-    <script type="module" crossorigin src="/my_forward/assets/index-D66s2bNf.js"></script>
+    <style>#splash{z-index:9999;background:#eceff1;flex-direction:column;justify-content:center;align-items:center;gap:18px;transition:opacity .4s;display:flex;position:fixed;inset:0}#splash.splash-hide{opacity:0;pointer-events:none}#splash .mark{border-radius:20px;width:84px;height:84px;animation:.5s cubic-bezier(.32,.72,0,1) both splash-pop;overflow:hidden;box-shadow:0 12px 30px #26323838}#splash .mark svg{width:100%;height:100%;display:block}#splash .title{letter-spacing:.02em;color:#3c3c4399;font-family:Noto Sans JP,Helvetica Neue,Arial,sans-serif;font-size:16px;font-weight:600}@keyframes splash-pop{0%{opacity:0;transform:scale(.86)}to{opacity:1;transform:scale(1)}}@media (prefers-reduced-motion:reduce){#splash .mark{animation:none}}</style>
+    <script type="module" crossorigin src="/my_forward/assets/index-8UrfTD3f.js"></script>
     <link rel="stylesheet" crossorigin href="/my_forward/assets/index-BPxbHcUz.css">
   <link rel="manifest" href="/my_forward/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/my_forward/registerSW.js"></script></head>
   <body>
@@ -75,17 +36,21 @@
       <div class="title">資産管理</div>
     </div>
     <script>
-      // スプラッシュの地の色を先に決める。React が起動するまでの一瞬なので
-      // ここで暗くしておかないと、ダークで開くたびに白く光る。
+      // スプラッシュの地の色。React が起動するまでの一瞬なので、ここで
+      // 暗くしておかないとダークで開くたびに白く光る。
+      //
+      // ただし「どちらの配色か」をここで判定しない。判定は useColorMode が
+      // 持っていて、その結果の色をアプリが cc_theme_bg に書いている。
+      // ここで同じ判定をもう一度書くと、配色の決め方を変えたときに
+      // 起動時だけ古い判定が残る。
       try {
-        var m = localStorage.getItem('cc_theme_mode') || 'system';
-        var dark = m === 'dark' || (m === 'system' &&
-          window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-        if (dark) {
-          document.getElementById('splash').style.background = '#12171a';
-          document.getElementById('splash').style.color = '#e2e7ea';
-          document.documentElement.style.backgroundColor = '#12171a';
-          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#12171a');
+        var bg = localStorage.getItem('cc_theme_bg');
+        if (bg) {
+          var splash = document.getElementById('splash');
+          splash.style.background = bg;
+          splash.style.color = '#e2e7ea';
+          document.documentElement.style.backgroundColor = bg;
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', bg);
         }
       } catch (e) { /* localStorage 不可でも既定色で表示 */ }
     </script>
