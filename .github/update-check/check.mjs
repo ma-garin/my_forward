@@ -247,6 +247,12 @@ step('更新のあとも、通知の取り込みの許可が残っている', ()
   shot('7-inbox')
 })
 
+step('アプリを開いたまま届いた通知が、開き直さなくても出る', () => {
+  notify('a3', '開いている間の店', '3,100')
+  waitFor('開いている間の店', 30)
+  shot('7-inbox-live')
+})
+
 step('「書き出す」で「ファイル」が開き、保存できる', () => {
   tap('設定を開く')
   tap('データ管理')
@@ -264,6 +270,35 @@ step('「書き出す」で「ファイル」が開き、保存できる', () =>
   // 受信箱の控えではなく、登録した変動費として入っていること
   if (!/cc_var_jcb_\d{4}-\d{2}[^\]]{0,600}テスト店/.test(body)) throw new Error('前の版で登録した記録が入っていない')
   return `${name} ${Buffer.byteLength(body)} バイト。前の版で登録した記録が入っている`
+})
+
+step('前に書き出したファイルを選んで上書きすると、中身が新しくなる', () => {
+  const files = () => shell('ls /sdcard/Download').split('\n').map((s) => s.trim())
+    .filter((s) => /^myforward_backup_.*\.json$/.test(s))
+  const read = (name) => adb(['exec-out', `cat '/sdcard/Download/${name}'`]).toString()
+  const names = files()
+  const old = read(names[0])
+  // 1 回目の「保存しました」が消えてから押す。残っていると、2 回目の知らせと見分けられない
+  until('前の知らせが消えない', (list) => list.length > 0 && !shows('保存しました')(list))
+  tap('書き出す')
+  // 下の名前の欄にも同じ形の名前が出るので、一覧のほうを押す
+  const file = until('前に書き出したファイルが一覧に無い', (list) =>
+    list.find((n) => FILES.test(n.pkg) && n.name === names[0] && n.y < 1300))
+  shell(`input tap ${file.x} ${file.y}`)
+  sleep(1000)
+  shot('10-overwrite')
+  tapId('android:id/button1', FILES, '「ファイル」に保存ボタンが無い')
+  const ok = until('上書きの確認が出ない', (list) => list.find((n) => FILES.test(n.pkg) && n.name === 'OK'))
+  shot('11-confirm')
+  shell(`input tap ${ok.x} ${ok.y}`)
+  waitFor('保存しました')
+  shot('12-overwritten')
+  const body = read(names[0])
+  JSON.parse(body)
+  if (files().length !== names.length) throw new Error(`別のファイルができている: ${files().join(' / ')}`)
+  if (body === old) throw new Error('中身が前のまま')
+  if (!/cc_var_jcb_\d{4}-\d{2}[^\]]{0,600}テスト店/.test(body)) throw new Error('登録した記録が入っていない')
+  return `${names[0]} ${Buffer.byteLength(old)} → ${Buffer.byteLength(body)} バイト`
 })
 
 step('アプリが落ちていない', () => {
