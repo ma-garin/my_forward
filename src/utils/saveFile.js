@@ -108,7 +108,7 @@ let choosing = false
  * 書くものが 1 つしか無いので、あとの 1 枚で空のファイルができる。
  *
  * @returns {Promise<'saved'|'unverified'|'downloaded'|'shared'|'cancelled'>}
- *   unverified = 書けたが、読み返して確かめられなかった / cancelled = 保存していない
+ *   unverified = 書き終えたが、読み返して確かめられなかった / cancelled = 保存していない
  */
 export async function saveFile(blob, fileName) {
   if (choosing) return 'cancelled'

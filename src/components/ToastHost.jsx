@@ -83,6 +83,7 @@ export default function ToastHost({ place, onAction = press }) {
         anchorOrigin={origin} sx={sx}>
         <Alert
           severity={severity} variant="filled" onClose={action ? undefined : close}
+          closeText="閉じる" slotProps={{ closeButton: { sx: { width: 40, height: 40 } } }}
           sx={{ width: '100%', alignItems: 'center' }}
           action={action && (
             <Button color="inherit" size="small" sx={{ fontWeight: 700, minHeight: 40 }}

@@ -6,6 +6,8 @@ const REPO = 'ma-garin/my_forward'
 
 const LATEST_API = `https://api.github.com/repos/${REPO}/releases/latest`
 const LATEST_PAGE = `https://github.com/${REPO}/releases/latest`
+// 答えの来ない回線で、「確認中…」のまま待たせない
+const TIMEOUT_MS = 10_000
 
 /** 常に最新版を指す */
 export const APK_URL = `https://github.com/${REPO}/releases/latest/download/app-debug.apk`
@@ -55,7 +57,9 @@ export function isUpdateCheckDue(now = new Date()) {
 async function tagFromPage() {
   if (!Capacitor.isNativePlatform()) return ''
   try {
-    const { headers } = await CapacitorHttp.request({ method: 'HEAD', url: LATEST_PAGE, disableRedirects: true })
+    const { headers } = await CapacitorHttp.request({
+      method: 'HEAD', url: LATEST_PAGE, disableRedirects: true, connectTimeout: TIMEOUT_MS, readTimeout: TIMEOUT_MS,
+    })
     const location = Object.entries(headers).find(([name]) => name.toLowerCase() === 'location')?.[1]
     return location?.split('/releases/tag/')[1] ?? ''
   } catch {
@@ -68,16 +72,18 @@ async function tagFromPage() {
  * 使い切られていることがある（403）。そのときはリリースの画面から読む。
  */
 async function latestRelease() {
-  let failed
+  let status
   try {
-    const res = await fetch(LATEST_API, { headers: { Accept: 'application/vnd.github+json' } })
+    const res = await fetch(LATEST_API, {
+      headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout?.(TIMEOUT_MS),
+    })
     if (res.ok) return await res.json()
-    failed = `最新版を取得できませんでした（${res.status}）。時間をおいて、もう一度押してください`
+    status = res.status
   } catch {
-    failed = '通信できませんでした。接続を確認してください'
+    throw new Error('通信できませんでした。接続を確認してください')
   }
   const tag = await tagFromPage()
-  if (!tag) throw new Error(failed)
+  if (!tag) throw new Error(`最新版を取得できませんでした（${status}）。時間をおいて、もう一度押してください`)
   return { tag_name: tag }
 }
 

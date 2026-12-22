@@ -98,8 +98,7 @@ final class AppDriver {
         bringToFront();
         waitUntil("アプリが開く", () -> isTrue("!!document.querySelector('nav')"));
         js("localStorage.clear();"
-            + "localStorage.setItem(" + JSONObject.quote(key) + "," + JSONObject.quote(value) + ");"
-            + "history.replaceState(null, '')");
+            + "localStorage.setItem(" + JSONObject.quote(key) + "," + JSONObject.quote(value) + ")");
         reopen();
     }
 
@@ -110,7 +109,7 @@ final class AppDriver {
 
     /** 画面を捨てて、最初から開き直す */
     void reopen() {
-        js("window.beforeReload = true; location.reload()");
+        js("window.beforeReload = true; history.replaceState(null, ''); location.reload()");
         waitUntil("アプリが開き直す", () -> isTrue("!window.beforeReload && !!document.querySelector('nav')"));
     }
 

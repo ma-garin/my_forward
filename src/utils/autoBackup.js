@@ -20,12 +20,15 @@ const FOLDER = 'backups'
 const PREFIX = 'myforward_auto_'
 // 復元で置き換える前のデータ。間違えて戻したときに引き返せるようにする
 const BEFORE_PREFIX = 'myforward_before_'
-// 書き出しで上書きしたファイルの、元の中身。書き込みにも書き戻しにも失敗したときだけ、
+// 書き出しで上書きしたファイルの、元の中身。書けたと確かめられず、元にも戻せなかったときだけ、
 // ネイティブ側（SaveFilePlugin）がここに残す
 const KEPT_PREFIX = 'myforward_kept_'
 export const KEEP = 5
 // 種類ごとに残す世代数
-const GENERATIONS = { [PREFIX]: KEEP, [BEFORE_PREFIX]: 2, [KEPT_PREFIX]: 2 }
+const GENERATIONS = { [PREFIX]: KEEP, [BEFORE_PREFIX]: 2 }
+// 上書きしたファイルの元の中身は、数ではなく日数で消す。同じファイルへの失敗が続くと、2 回目からは
+// 書きかけの中身が残る。新しいほうから数えて残すと、最初に残した本物が先に消える
+const KEPT_DAYS = 90
 const INTERVAL_DAYS = 7
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
@@ -43,6 +46,8 @@ export const backupFileName = (date, prefix = PREFIX) => `${prefix}${stamp(date)
 const KINDS = { [PREFIX]: 'auto', [BEFORE_PREFIX]: 'before', [KEPT_PREFIX]: 'kept' }
 /** 控えの種類（auto / before / kept）。控えでなければ undefined */
 const kindOf = (name) => name.endsWith('.json') ? KINDS[name.match(/^myforward_[a-z]+_/)?.[0]] : undefined
+/** 書き出しで上書きしたファイルの、元の中身か。名前の日時は、中身の日付ではなく上書きした日時 */
+export const isKeptFile = (name) => kindOf(name) === 'kept'
 const stampOf = (name) => name.replace(/^myforward_[a-z]+_/, '').replace(/\.json$/, '')
 
 /** 画面に出す日時（12/20 21:10）。日付しか持たない古い控えは日付だけ */
@@ -68,6 +73,15 @@ export function pickStale(names, keep = KEEP, prefix = PREFIX) {
     .sort()
     .reverse()
     .slice(keep)
+}
+
+/** もう要らない控えの名前 */
+function staleBackups(names, now) {
+  const limit = stamp(new Date(now.getTime() - KEPT_DAYS * MS_PER_DAY))
+  return [
+    ...Object.entries(GENERATIONS).flatMap(([prefix, keep]) => pickStale(names, keep, prefix)),
+    ...names.filter((n) => isKeptFile(n) && stampOf(n) < limit),
+  ]
 }
 
 async function ensureFolder() {
@@ -112,8 +126,7 @@ async function writeBackup(prefix, now) {
   })
   try {
     const { files } = await Filesystem.readdir({ path: FOLDER, directory: DIR })
-    const names = files.map((f) => f.name)
-    const stale = Object.entries(GENERATIONS).flatMap(([p, keep]) => pickStale(names, keep, p))
+    const stale = staleBackups(files.map((f) => f.name), now)
     await Promise.all(stale.map((old) => Filesystem.deleteFile({ path: `${FOLDER}/${old}`, directory: DIR })))
   } catch (e) {
     // 新しい控えは取れている。片付けは次に取るときにまたやる

@@ -1,4 +1,4 @@
-import { keepCurrentData } from './autoBackup'
+import { backupLabel, isKeptFile, keepCurrentData } from './autoBackup'
 import { restoreBackup } from './backup'
 import { toDateStr } from './date'
 import { toast } from './toast'
@@ -30,6 +30,17 @@ const slash = (d) => toDateStr(d).replaceAll('-', '/')
 export function backupDateLabel(parsed, fileName = '') {
   if (parsed.exportedAt) return slash(new Date(parsed.exportedAt))
   return fileName.match(/\d{4}-\d{2}-\d{2}/)?.[0].replaceAll('-', '/') ?? null
+}
+
+/**
+ * アプリの中の控えの題。上書きしたファイルの元の中身は、名前の日時（上書きした日時）だけを出すと、
+ * その日のデータだと取り違えて古いデータに戻してしまう。中身を書き出した日を添える。
+ */
+export function backupTitle(name, parsed) {
+  const label = backupLabel(name)
+  if (!isKeptFile(name)) return `${label} の控え`
+  const date = backupDateLabel(parsed)
+  return `${label} に上書きしたファイルの、元の中身${date ? `（${date} に書き出したもの）` : ''}`
 }
 
 /** 「記録 312 件・カード 5 枚」。入っていない種類は出さない */

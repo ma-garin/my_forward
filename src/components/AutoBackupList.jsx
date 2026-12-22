@@ -5,12 +5,13 @@ import DownloadIcon from '@mui/icons-material/Download'
 import { KEEP, backupLabel, isAutoBackupAvailable, listBackups, readBackup } from '../utils/autoBackup'
 import { parseBackup } from '../utils/backup'
 import { exportKeptBackup } from '../utils/exportBackup'
+import { backupTitle } from '../utils/restoreFlow'
 import { toast } from '../utils/toast'
 import RestoreDialog from './RestoreDialog'
 
 const fmtSize = (bytes) => `${Math.max(1, Math.round(bytes / 1024))} KB`
 
-const KIND_LABELS = { before: '置き換える前の控え・', kept: '書き出しで上書きしたファイルの、元の中身・' }
+const KIND_LABELS = { before: '置き換える前の控え・', kept: 'この日時に上書きしたファイルの、元の中身・' }
 
 function headingOf(items) {
   const newest = items.find((x) => x.kind === 'auto')
@@ -56,7 +57,8 @@ export default function AutoBackupList({ rev = 0 }) {
   const openRestore = async (name) => {
     setBusy(true)
     try {
-      setTarget({ parsed: parseBackup(await readBackup(name)), title: `${backupLabel(name)} の控え` })
+      const parsed = parseBackup(await readBackup(name))
+      setTarget({ parsed, title: backupTitle(name, parsed) })
     } catch (e) {
       toast(`控えを読めませんでした: ${e.message ?? ''}`, { severity: 'error' })
     }

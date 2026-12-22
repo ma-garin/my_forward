@@ -18,7 +18,8 @@ const FILE_NAMES = {
 const MESSAGES = {
   saved: '保存しました', downloaded: 'ダウンロードしました', shared: '選んだアプリに渡しました',
 }
-const UNVERIFIED = '保存しました。中身を読み返せない保存先なので、ファイルを開けるか確かめてください'
+const UNVERIFIED = '書き込みは終わりましたが、中身を読み返して確かめられませんでした。保存先に、今の時刻のファイルが'
+  + 'あるか見てください。上書きした場合、前の中身はデータ管理の「自動バックアップ」に残してあります'
 
 /** 結果を知らせる。途中でやめたときは何も出さず false */
 function reportSaved(result, fileName, now = new Date()) {

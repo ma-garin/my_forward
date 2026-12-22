@@ -85,7 +85,10 @@ describe('checkForUpdate', () => {
     it.each(['Location', 'location'])('リリースの画面の転送先（%s）から番号を読む', async (name) => {
       page.mockResolvedValue({ status: 302, headers: { [name]: 'https://github.com/ma-garin/my_forward/releases/tag/android-12' } })
       expect(await checkForUpdate()).toMatchObject({ latest: 12, hasUpdate: true, unknown: false })
-      expect(page.mock.lastCall[0]).toMatchObject({ url: 'https://github.com/ma-garin/my_forward/releases/latest', disableRedirects: true })
+      expect(page.mock.lastCall[0]).toMatchObject({
+        url: 'https://github.com/ma-garin/my_forward/releases/latest', disableRedirects: true,
+        connectTimeout: 10_000, readTimeout: 10_000,
+      })
       expect(lastUpdateCheckAt()).not.toBeNull()
     })
 
@@ -96,6 +99,14 @@ describe('checkForUpdate', () => {
       page.mockImplementation(answer)
       await expect(checkForUpdate()).rejects.toThrow('403')
       expect(lastUpdateCheckAt()).toBeNull()
+    })
+
+    it('答えが来ない・つながらないときは、リリースの画面まで読みに行って待たせない', async () => {
+      page.mockClear()
+      vi.stubGlobal('fetch', vi.fn(async (_, { signal }) => { throw signal.reason ?? new TypeError('Failed to fetch') }))
+      await expect(checkForUpdate()).rejects.toThrow('接続を確認してください')
+      expect(page).not.toHaveBeenCalled()
+      expect(fetch.mock.lastCall[1].signal).toBeInstanceOf(AbortSignal)
     })
   })
 })

@@ -35,12 +35,20 @@ public class SafeWriterTest {
         REFUSED,
         /** 途中で書けなくなる */
         BROKEN,
+        /** 保存先のアプリが落ちる */
+        CRASHED,
+        /** 書き終わったかを確かめるところで、書けていないと分かる。読み返せば書いたものが見える */
+        UNSYNCED,
         /** 途中までしか書けていないのに、何も言わない */
         CUT,
         /** 前の中身が消えず、長かったぶんが後ろに残る */
         TAIL,
         /** 閉じたあと、少したってから中身が変わる */
         LATE,
+        /** 閉じたあと、いつまでも前の中身が見える */
+        PENDING,
+        /** 閉じたあと、いつまでも空に見える */
+        PENDING_EMPTY,
         OK
     }
 
@@ -81,12 +89,18 @@ public class SafeWriterTest {
             Write next = writes.pop();
             if (next == Write.REFUSED) throw new IOException("開けない");
             String before = content;
-            if (next != Write.LATE) content = "";
+            if (next != Write.LATE && next != Write.PENDING) content = "";
             return new ByteArrayOutputStream() {
+                @Override
+                public void flush() throws IOException {
+                    if (next == Write.CRASHED) throw new IllegalStateException("落ちた");
+                    if (next == Write.UNSYNCED) throw new IOException("書けていない");
+                }
+
                 @Override
                 public void close() throws IOException {
                     String all = new String(toByteArray(), StandardCharsets.UTF_8);
-                    if (next == Write.OK) content = all;
+                    if (next == Write.OK || next == Write.UNSYNCED) content = all;
                     if (next == Write.LATE) late = all;
                     if (next == Write.TAIL) content = all + before.substring(all.length());
                     if (next == Write.CUT || next == Write.BROKEN) content = all.substring(0, 1);
@@ -103,7 +117,7 @@ public class SafeWriterTest {
         @Override
         public void settle(int attempt) {
             waits = attempt;
-            if (attempt == 2 && late != null) content = late;
+            if (attempt == 4 && late != null) content = late;
         }
     }
 
@@ -133,6 +147,10 @@ public class SafeWriterTest {
         return assertThrows(SafeWriter.Failure.class, () -> write(place)).getMessage();
     }
 
+    private static long sizeOf(String text) {
+        return text.getBytes(StandardCharsets.UTF_8).length;
+    }
+
     private String kept() throws IOException {
         return shelter.exists() ? new String(Files.readAllBytes(shelter.toPath()), StandardCharsets.UTF_8) : null;
     }
@@ -143,7 +161,7 @@ public class SafeWriterTest {
     public void 新しいファイルにも_前のファイルの上にも書ける() throws IOException {
         for (String before : new String[] { "", OLD }) {
             Place place = new Place(before, Write.OK);
-            place.size = before.getBytes(StandardCharsets.UTF_8).length;
+            place.size = sizeOf(before);
             assertTrue(write(place));
             assertEquals(NEW, place.content);
             assertNull(kept());
@@ -162,6 +180,7 @@ public class SafeWriterTest {
     @Test
     public void 読み返せなければ_確かめていないと答え_前の中身を手元に残す() throws IOException {
         Place place = new Place(OLD, Write.OK);
+        place.size = sizeOf(OLD);
         place.reads = 1;
         assertFalse(write(place));
         assertEquals(NEW, place.content);
@@ -179,6 +198,14 @@ public class SafeWriterTest {
             assertFalse(write(place));
             assertEquals(NEW, place.content);
             assertNull(kept());
+        }
+    }
+
+    @Test
+    public void まだ反映されていないだけなら_書けていないとは言わず_前の中身を手元に残す() throws IOException {
+        for (Write how : new Write[] { Write.PENDING, Write.PENDING_EMPTY }) {
+            assertFalse(write(new Place(OLD, how)));
+            assertEquals(OLD, kept());
         }
     }
 
@@ -203,16 +230,18 @@ public class SafeWriterTest {
 
     @Test
     public void 上書きの途中で書けなくなったら_前の中身に戻す() throws IOException {
-        Place place = new Place(OLD, Write.BROKEN, Write.OK);
-        String message = failureOf(place);
-        assertTrue(message, message.contains("元のままです"));
-        assertEquals(OLD, place.content);
-        assertNull(kept());
+        for (Write how : new Write[] { Write.BROKEN, Write.CRASHED, Write.UNSYNCED }) {
+            Place place = new Place(OLD, how, Write.OK);
+            String message = failureOf(place);
+            assertTrue(message, message.contains("元のままです"));
+            assertEquals(OLD, place.content);
+            assertNull(kept());
+        }
     }
 
     @Test
     public void 前の中身に戻せなければ_手元に残してその場所を知らせる() throws IOException {
-        for (Write again : new Write[] { Write.BROKEN, Write.REFUSED, Write.CUT }) {
+        for (Write again : new Write[] { Write.BROKEN, Write.CRASHED, Write.UNSYNCED, Write.REFUSED, Write.CUT }) {
             String message = failureOf(new Place(OLD, Write.BROKEN, again));
             assertTrue(message, message.contains(SafeWriter.KEPT));
             assertEquals(OLD, kept());
@@ -222,6 +251,7 @@ public class SafeWriterTest {
     @Test
     public void 戻したつもりでも読み返せなければ_手元に残す() throws IOException {
         Place place = new Place(OLD, Write.BROKEN, Write.OK);
+        place.size = sizeOf(OLD);
         place.reads = 1;
         assertTrue(failureOf(place).contains(SafeWriter.KEPT));
         assertEquals(OLD, kept());
@@ -254,8 +284,26 @@ public class SafeWriterTest {
         assertNull(kept());
 
         Place created = new Place("");
-        failureOf(created);
+        assertEquals("保存するファイルが見つかりません", failureOf(created));
         assertNull(created.content);
+    }
+
+    /** 消してよいのは、書き始めたか、空だと確かめたときだけ */
+    @Test
+    public void 中身を確かめられず_開けてもいないファイルは消さない() throws IOException {
+        Place created = new Place(OLD, Write.REFUSED);
+        created.modifiedAt = source.lastModified();
+        created.reads = 0;
+        failureOf(created);
+        assertEquals(OLD, created.content);
+
+        // 書くものが無い（保存先を選んでいる間に消された）
+        assertTrue(source.delete());
+        Place previous = new Place(OLD);
+        previous.modifiedAt = System.currentTimeMillis() - 30 * 24 * HOUR;
+        previous.reads = 0;
+        assertEquals("保存するファイルが見つかりません", failureOf(previous));
+        assertEquals(OLD, previous.content);
     }
 
     // ─── 前の中身を先に控えられない。書き始めない（writes が空なので、書けば落ちる） ───
@@ -272,6 +320,7 @@ public class SafeWriterTest {
     public void 前からあるファイルを読めなければ_書き始めない() throws IOException {
         Place sized = new Place(OLD);
         sized.size = 100;
+        sized.modifiedAt = source.lastModified();
         // 大きさは分からないが、書き出しを始める前からある
         Place older = new Place(OLD);
         older.modifiedAt = source.lastModified() - HOUR;
@@ -287,22 +336,33 @@ public class SafeWriterTest {
     public void 手元に置く場所が無ければ_書き始めない() throws IOException {
         shelter = new File(device.getRoot(), "無い場所/kept.json");
         assertNotStarted(new Place(OLD));
+
+        // 写せても、退避先の名前にできない
+        shelter = device.newFolder("ふさがった場所");
+        assertTrue(new File(shelter, "中身").createNewFile());
+        Place place = new Place(OLD);
+        assertTrue(failureOf(place).contains("書き込みをやめました"));
+        assertEquals(OLD, place.content);
     }
 
     @Test
     public void 途中までしか読めなければ_書き始めない() throws IOException {
-        // 1 回目は途中で切れ、読み直すと続きがある
-        Place place = new Place(OLD) {
-            private int times = 0;
+        for (long size : new long[] { sizeOf(OLD), SafeWriter.UNKNOWN }) {
+            for (int length : new int[] { 0, 2 }) {
+                // 1 回目は何も言わずに途中で切れ、読み直すと続きがある
+                Place place = new Place(OLD) {
+                    private int times = 0;
 
-            @Override
-            public InputStream read() {
-                String now = times++ == 0 ? content.substring(0, 2) : content;
-                return new ByteArrayInputStream(now.getBytes(StandardCharsets.UTF_8));
+                    @Override
+                    public InputStream read() {
+                        String now = times++ == 0 ? content.substring(0, length) : content;
+                        return new ByteArrayInputStream(now.getBytes(StandardCharsets.UTF_8));
+                    }
+                };
+                place.size = size;
+                assertNotStarted(place);
             }
-        };
-        place.size = OLD.getBytes(StandardCharsets.UTF_8).length;
-        assertNotStarted(place);
+        }
 
         Place empty = new Place("");
         empty.size = 100;

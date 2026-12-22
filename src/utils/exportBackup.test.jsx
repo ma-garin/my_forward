@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, renderHook, screen } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import ToastHost from '../components/ToastHost'
 import { exportBackup, useRestoredExport } from './exportBackup'
 import { onRestoredSave, saveFile } from './saveFile'
@@ -16,7 +16,7 @@ beforeEach(() => {
 describe('結果の知らせと、書き出した日', () => {
   it.each([
     ['saved', '保存しました'], ['downloaded', 'ダウンロードしました'], ['shared', '選んだアプリに渡しました'],
-    ['unverified', '保存しました。中身を読み返せない保存先なので、ファイルを開けるか確かめてください'],
+    ['unverified', /^書き込みは終わりましたが、中身を読み返して確かめられませんでした。/],
   ])('%s なら「%s」と出し、書き出した日を残す', async (result, message) => {
     saveFile.mockResolvedValue(result)
     await act(async () => { expect(await exportBackup()).toBe(true) })
@@ -46,6 +46,9 @@ describe('結果の知らせと、書き出した日', () => {
     expect(await shown(async () => 'saved')).toBe(false)
     expect(await shown(async () => 'unverified')).toBe(true)
     expect(await shown(async () => { throw new Error('x') })).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: '閉じる' }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(screen.queryByRole('alert')).toBeNull()
     vi.useRealTimers()
     vi.restoreAllMocks()
   })

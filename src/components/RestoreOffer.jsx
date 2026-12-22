@@ -1,4 +1,4 @@
-import { backupLabel } from '../utils/autoBackup'
+import { backupTitle } from '../utils/restoreFlow'
 import RestoreDialog from './RestoreDialog'
 
 /**
@@ -10,7 +10,7 @@ import RestoreDialog from './RestoreDialog'
 export default function RestoreOffer({ backup, onDismiss }) {
   return (
     <RestoreDialog
-      target={backup && { parsed: backup.parsed, title: `${backupLabel(backup.name)} の控え` }}
+      target={backup && { parsed: backup.parsed, title: backupTitle(backup.name, backup.parsed) }}
       onClose={onDismiss}
       heading="記録が見つかりません"
       lead="端末の中に控えが残っています。ここから戻せます。"

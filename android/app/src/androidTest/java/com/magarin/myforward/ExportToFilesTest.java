@@ -149,8 +149,8 @@ public class ExportToFilesTest {
                 return false; // 書いている途中
             }
         });
-        // 書けたので、前の中身は手元に残っていない
-        assertEquals(Collections.emptyList(), keptFiles());
+        // 書けたと確かめたら、前の中身を手元から消す
+        app.waitUntil("退避した中身が消える", () -> keptFiles().isEmpty());
     }
 
     /** 上書きする前の中身を手元に残したファイル */
@@ -184,8 +184,9 @@ public class ExportToFilesTest {
 
         app.tap("設定を開く");
         app.tap("データ管理");
-        app.waitForText("書き出しで上書きしたファイルの、元の中身");
+        app.waitForText("この日時に上書きしたファイルの、元の中身");
         app.tap("12/22 17:40 の控えから復元");
+        app.waitForText("12/22 17:40 に上書きしたファイルの、元の中身");
         app.tap("置き換える");
         app.waitForText("データを置き換えました");
         assertEquals(before, app.js("localStorage.getItem('" + KEY + "')"));

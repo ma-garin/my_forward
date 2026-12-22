@@ -9,6 +9,9 @@ import android.net.Uri;
 import android.os.SystemClock;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 
 import androidx.activity.result.ActivityResult;
 
@@ -21,6 +24,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -46,8 +51,6 @@ public class SaveFilePlugin extends Plugin {
     /** 保存先を選ぶ画面が無い端末。JS はこれを見て共有シートに切り替える */
     private static final String NO_PICKER = "NO_PICKER";
 
-    private static final String NO_SOURCE = "保存するファイルが見つかりません";
-
     /** 書いている間だけ、渡されたファイルに付ける名前。残っていれば、途中でアプリが落とされている */
     private static final String WRITING = ".writing";
 
@@ -61,7 +64,7 @@ public class SaveFilePlugin extends Plugin {
     public void save(PluginCall call) {
         File source = sourceOf(call);
         if (!source.isFile()) {
-            call.reject(NO_SOURCE);
+            call.reject(SafeWriter.NO_SOURCE);
             return;
         }
 
@@ -99,12 +102,12 @@ public class SaveFilePlugin extends Plugin {
         }
         synchronized (LOCK) {
             File writing = new File(source.getPath() + WRITING);
-            boolean found = source.renameTo(writing);
+            source.renameTo(writing);
             try {
                 result.put("verified", SafeWriter.write(writing, new Picked(target), newShelter()));
                 call.resolve(result);
             } catch (SafeWriter.Failure e) {
-                call.reject(found ? e.getMessage() : NO_SOURCE, e);
+                call.reject(e.getMessage(), e);
             } finally {
                 writing.delete();
             }
@@ -192,7 +195,7 @@ public class SaveFilePlugin extends Plugin {
                 out = resolver.openOutputStream(uri, "w");
             }
             if (out == null) throw new FileNotFoundException(uri.toString());
-            return out;
+            return new Synced(out);
         }
 
         @Override
@@ -225,6 +228,36 @@ public class SaveFilePlugin extends Plugin {
                 return c != null && c.moveToFirst() && !c.isNull(0) ? c.getLong(0) : SafeWriter.UNKNOWN;
             } catch (RuntimeException e) {
                 return SafeWriter.UNKNOWN;
+            }
+        }
+    }
+
+    /**
+     * flush() で、端末に書き終わるまで待つ。
+     *
+     * 空きが無い・SD カードが壊れているといった失敗は、ここで初めて分かることがある。待たずに
+     * 読み返すと、まだメモリにあるだけの中身が返り、書けたように見える。
+     */
+    private static final class Synced extends FilterOutputStream {
+
+        Synced(OutputStream out) {
+            super(out);
+        }
+
+        @Override
+        public void write(byte[] bytes, int from, int length) throws IOException {
+            out.write(bytes, from, length);
+        }
+
+        @Override
+        public void flush() throws IOException {
+            out.flush();
+            if (!(out instanceof FileOutputStream)) return;
+            try {
+                Os.fsync(((FileOutputStream) out).getFD());
+            } catch (ErrnoException e) {
+                // EINVAL は「待つ仕組みが無い」（クラウドの保存先など）。中身は読み返して確かめる
+                if (e.errno != OsConstants.EINVAL) throw e.rethrowAsIOException();
             }
         }
     }

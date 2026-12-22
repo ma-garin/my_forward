@@ -100,4 +100,15 @@ public class OnDeviceTest {
         app.waitForText("開いている間の店");
         app.screenshot("6-inbox-live");
     }
+
+    /** GitHub の API は回線ごとに回数の上限があり、使い切られていると 403 を返す。リリースの画面は実物を見にいく */
+    @Test
+    public void 更新の確認は_APIに断られても_リリースの画面から番号を読む() {
+        app.js("window.fetch = () => Promise.resolve(new Response('', { status: 403 }))");
+        app.tap("設定を開く");
+        app.tap("アプリ情報");
+        app.tap("更新を確認");
+        app.waitForText("最新: android-");
+        app.screenshot("8-update-check");
+    }
 }
