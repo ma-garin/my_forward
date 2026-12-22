@@ -12,7 +12,7 @@ import { defaultExpenseCategory, fmt } from '../utils/finance'
 import { recentNames, recentPayees, suggestFromPayee } from '../utils/payeeMemory'
 import { looksLikeTransfer } from '../utils/transfer'
 import { trySave } from '../utils/trySave'
-import { pushScreen } from '../utils/useAndroidBack'
+import { leaveScreen, pushScreen } from '../utils/useAndroidBack'
 
 // レンダーごとに作り直さない静的スタイル・定数
 const IROW       = { display: 'flex', alignItems: 'center', px: 2, minHeight: 52, borderBottom: '1px solid var(--surface-muted)' }
@@ -132,7 +132,7 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
   const onCloseRef = useRef(onClose)
   useEffect(() => { onCloseRef.current = onClose })
   useEffect(() => {
-    if (!window.history.state?.addExpenseOpen) pushScreen({ addExpenseOpen: true })
+    pushScreen({ addExpenseOpen: true })
     // この画面の上に重ねた画面が閉じただけなら、まだ自分の段にいる
     const handlePop = () => { if (!window.history.state?.addExpenseOpen) onCloseRef.current() }
     window.addEventListener('popstate', handlePop)
@@ -140,8 +140,7 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
   }, [])
 
   const doClose = useCallback(() => {
-    if (window.history.state?.addExpenseOpen) window.history.back()
-    else onCloseRef.current()
+    if (!leaveScreen('addExpenseOpen')) onCloseRef.current()
   }, [])
 
   // 電卓の 1 タップごとに doSave の参照が変わると CalcPad 全体が再レンダーされる。

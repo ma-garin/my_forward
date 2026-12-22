@@ -23,10 +23,6 @@ export function loadIcBalance(cardId) {
   return Number.isFinite(v?.balance) ? v : null
 }
 
-/** @returns {boolean} 保存できたか */
-export const saveIcBalance = (cardId, balance, now = new Date()) =>
-  writeJson(balanceKey(cardId), { balance, at: now.toISOString() })
-
 export const clearIcBalance = (cardId) => removeItem(balanceKey(cardId))
 
 // 全カードの全期間から、このカードへのチャージと、このカードで使った記録を集める。
@@ -53,12 +49,35 @@ function collect(cardId, today) {
 }
 
 const sum = (rows, key) => rows.reduce((s, r) => s + r[key], 0)
+const chargedOn = (rows, date) => sum(rows.filter((r) => r.date === date), 'charged')
+
+/**
+ * 今の残高を控える。
+ *
+ * 記録には時刻が無いので、同じ日のチャージが残高を見る前か後かは分からない。入れた時点で
+ * 記録のあった額（chargedToday）を一緒に控え、あとから増えたら残高を確かめ直してもらう。
+ *
+ * @returns {boolean} 保存できたか
+ */
+export function saveIcBalance(cardId, balance, now = new Date()) {
+  const today = todayStr(now)
+  return writeJson(balanceKey(cardId), {
+    balance, at: now.toISOString(), chargedToday: chargedOn(collect(cardId, today), today),
+  })
+}
+
+/** 残高を入れたあとに、チャージの記録が増えたか */
+function chargedSince(rows, { at, chargedToday }) {
+  const day = todayStr(new Date(at))
+  // 前の版で入れた残高は chargedToday を持たない。同じ日のぶんは見分けられないので、次の日から見る
+  return rows.some((r) => r.charged > 0 && r.date > day) || chargedOn(rows, day) > (chargedToday ?? Infinity)
+}
 
 /**
  * @returns {{
  *   charged: number, recorded: number, balance: number|null, balanceAt: string|null,
  *   gap: number,             // 残高を入れていなければ チャージ − 記録
- *   stale: boolean,          // 残高を入れた日より後にチャージがある（差は当てにならない）
+ *   stale: boolean,          // 残高を入れたあとにチャージの記録が増えた（差は当てにならない）
  *   since: string|null,      // 通算の始まり（YYYY-MM）
  *   months: { ym: string, charged: number, recorded: number }[], // 直近 6 ヶ月（古い順）
  * }}
@@ -68,7 +87,6 @@ export function icGap(cardId, now = new Date()) {
   const charged = sum(rows, 'charged')
   const recorded = sum(rows, 'recorded')
   const saved = loadIcBalance(cardId)
-  const balanceDate = saved?.at ? todayStr(new Date(saved.at)) : null
   const thisYm = ymOfDate(now)
   return {
     charged,
@@ -76,7 +94,7 @@ export function icGap(cardId, now = new Date()) {
     balance: saved?.balance ?? null,
     balanceAt: saved?.at ?? null,
     gap: charged - recorded - (saved?.balance ?? 0),
-    stale: balanceDate !== null && rows.some((r) => r.charged > 0 && r.date > balanceDate),
+    stale: !!saved?.at && chargedSince(rows, saved),
     since: rows.reduce((min, r) => (min === null || r.ym < min ? r.ym : min), null),
     months: Array.from({ length: MONTHS }, (_, i) => {
       const ym = addMonth(thisYm, i - MONTHS + 1)

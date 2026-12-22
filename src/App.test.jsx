@@ -52,6 +52,11 @@ const nav = () => screen.getByRole('navigation', { name: '画面の切り替え'
 const goTab = (name) => fireEvent.click(within(nav()).getByRole('button', { name }))
 const openSettings = () => fireEvent.click(screen.getByRole('button', { name: '設定を開く' }))
 const dialog = () => screen.findByRole('dialog')
+// 何も積んでいない段まで戻ったところ
+const pop = () => act(() => {
+  window.history.replaceState(null, '')
+  window.dispatchEvent(new PopStateEvent('popstate', { state: null }))
+})
 
 beforeEach(() => {
   clearStickyState()
@@ -103,7 +108,7 @@ describe('タブの行き来', () => {
     goTab('支出一覧')
     fireEvent.change(await screen.findByLabelText('一覧の状態'), { target: { value: '入力中' } })
     fireEvent.click(screen.getByText('一覧の状態で保存'))
-    act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })) })
+    pop()
     expect(screen.getByLabelText('一覧の状態')).toHaveValue('入力中')
   })
 
@@ -161,7 +166,7 @@ describe('知らせのボタン', () => {
     openSettings()
     await dialog()
     act(() => { toastUndo('カードを消しました', bumpDataVersion) })
-    act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })) })
+    pop()
     await typeInList('戻す前')
     undo()
     expect(screen.getByLabelText('一覧の状態')).toHaveValue('')
@@ -193,7 +198,7 @@ describe('1 か所が落ちても他は使える', () => {
     expect(await screen.findByLabelText('一覧の状態')).toBeInTheDocument()
     openSettings()
     expect(await within(await dialog()).findByText('データ管理')).toBeInTheDocument()
-    act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })) })
+    pop()
 
     broken.kakeibo = false
     goTab('家計')
@@ -235,7 +240,6 @@ describe('設定の開閉', () => {
     fireEvent.change(await screen.findByLabelText('一覧の状態'), { target: { value: '入力中' } })
     fireEvent.click(screen.getByText('一覧の状態で保存'))
 
-    const pop = () => act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })) })
     openSettings()
     await dialog()
     pop()
@@ -251,6 +255,18 @@ describe('設定の開閉', () => {
     window.history.replaceState({ settings: true, page: 'appInfo' }, '')
     render(<App />)
     expect(await screen.findByRole('dialog', { name: 'アプリ情報' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['支出の追加', [{ addExpenseOpen: true }], null],
+    ['検索とその中の編集', [{ searchOpen: true }, { searchOpen: true, layer: 1, layers: [1] }], null],
+    ['設定の中のダイアログ', [{ settings: true, page: 'appInfo' }, { settings: true, page: 'appInfo', layer: 1, layers: [1] }],
+      { settings: true, page: 'appInfo' }],
+  ])('%sを開いたまま読み直されても、空振りする「戻る」を残さない', async (_, steps, rest) => {
+    steps.forEach((step) => window.history.pushState(step, ''))
+    render(<App />)
+    await waitFor(() => expect(window.history.state).toEqual(rest))
+    expect(screen.queryByRole('dialog', { name: 'アプリ情報' }) !== null).toBe(rest !== null)
   })
 })
 

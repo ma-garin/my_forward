@@ -88,6 +88,21 @@ describe('ショートカット・共有', () => {
     expect(window.history.state).toBeNull()
   })
 
+  it('電卓を開いたままでも開き、打った額は残る。履歴に電卓の段を残さない', async () => {
+    await start()
+    goTab('給与')
+    const field = await screen.findByLabelText('残業単価（1時間）')
+    fireEvent.click(field)
+    for (const key of ['C', '3', '00', '0']) fireEvent.click(button(key))
+    await shortcut()
+    expect(addScreen()).toBeInTheDocument()
+    expect(field).toHaveValue('3,000')
+    await waitFor(() => expect(window.history.state).toEqual({ addExpenseOpen: true }))
+    await back()
+    expect(addScreen()).toBeNull()
+    expect(window.history.state).toBeNull()
+  })
+
   it('設定を閉じている間に続けて届いても、共有の内容は消えない', async () => {
     await start()
     fireEvent.click(button('設定を開く'))

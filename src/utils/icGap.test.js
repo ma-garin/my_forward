@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { icGap, loadIcBalance, registerUnrecorded, saveIcBalance } from './icGap'
 import { getDataVersion, loadVar, saveVar } from './ccStorage'
+import { writeJson } from './storage'
 
 const NOW = new Date(2026, 8, 20, 12, 0)
 const charge = (id, date, amount, payee = 'モバイルSuica') =>
@@ -83,6 +84,37 @@ describe('チャージと記録の差', () => {
     saveIcBalance('suica', 1200, new Date(2026, 8, 12))
     expect(icGap('suica', NOW).stale).toBe(true)
   })
+
+  it('同じ日のチャージは、残高を入れたあとに記録が増えたときだけ入れ直しを促す', () => {
+    seed()
+    const today = [charge('c2', '2026-09-16', 3000), charge('c3', '2026-09-20', 1000)]
+    saveVar('jcb', '2026-09', today)
+    saveIcBalance('suica', 2200, NOW)
+    expect(icGap('suica', NOW)).toMatchObject({ gap: 3000, stale: false })   // 入れた時点で記録のあった分
+
+    // このまま登録すると、カードに残っている 2,000 円まで使ったことになる
+    saveVar('jcb', '2026-09', [...today, charge('c4', '2026-09-20', 2000)])
+    expect(icGap('suica', NOW)).toMatchObject({ gap: 5000, stale: true })
+
+    saveIcBalance('suica', 4200, NOW)
+    expect(icGap('suica', NOW)).toMatchObject({ gap: 3000, stale: false })
+  })
+
+  it('残高より前の日のチャージをあとから記録しても、残高には入っているので促さない', () => {
+    seed()
+    saveIcBalance('suica', 1200, NOW)
+    saveVar('smbc', '2026-09', [charge('late', '2026-09-18', 2000)])
+    expect(icGap('suica', NOW)).toMatchObject({ gap: 5000, stale: false })
+  })
+
+  it('前の版で入れた残高は、その日のチャージの控えが無い。次の日のチャージから見る', () => {
+    seed()
+    writeJson('cc_ic_balance_suica', { balance: 1200, at: NOW.toISOString() })
+    saveVar('smbc', '2026-09', [charge('same', '2026-09-20', 2000)])
+    expect(icGap('suica', NOW).stale).toBe(false)
+    saveVar('smbc', '2026-09', [charge('next', '2026-09-21', 2000)])
+    expect(icGap('suica', new Date(2026, 8, 21, 12)).stale).toBe(true)
+  })
 })
 
 describe('残高', () => {
@@ -90,7 +122,7 @@ describe('残高', () => {
     const before = getDataVersion()
     expect(loadIcBalance('suica')).toBeNull()
     expect(saveIcBalance('suica', 0, NOW)).toBe(true)
-    expect(loadIcBalance('suica')).toEqual({ balance: 0, at: NOW.toISOString() })
+    expect(loadIcBalance('suica')).toEqual({ balance: 0, at: NOW.toISOString(), chargedToday: 0 })
     expect(getDataVersion()).toBeGreaterThan(before)
   })
 })

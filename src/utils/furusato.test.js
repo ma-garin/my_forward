@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { saveVar } from './ccStorage'
 import { saveBonusCycleSettings, savePayMonthOffset, saveSalaryMonth } from './finance'
 import {
-  calcFurusatoLimit, furusatoDonated, furusatoLimit, furusatoStatus, isFurusatoDonation,
+  calcFurusatoLimit, donationCredit, furusatoDonated, furusatoLimit, furusatoStatus, isFurusatoDonation,
   limitFromLevy, loadOtherDeductions, saveOtherDeductions,
 } from './furusato'
 import { saveExtra, saveExtraWH } from './salaryHistory'
@@ -217,4 +217,35 @@ it('12 月の賞与の明細があれば、給与タブの賞与は足さない'
   saveExtra([{ type: 'bonus', year: 2026, month: 12, totalPay: 500000, takeHome: 400000, health: 0, pension: 0, employment: 0 }])
   saveSalaryMonth('2026-12', { fixed: { shokunokyuu: 300000 }, overtime: 0, bonusTakeHome: '400000' })
   expect(furusatoLimit(2026, now).income).toBe(300000 * 12 + 500000)
+})
+
+describe('寄付で減る住民税', () => {
+  // 家計タブの上限（106,000 円）と同じ所得割
+  const LEVY = 362100
+
+  it('自己負担の 2,000 円を除いた額。寄付が無い・2,000 円以下なら 0', () => {
+    seedSlips(2026)
+    expect(donationCredit(2026, LEVY, AUTUMN).credit).toBe(0)
+    saveVar('smbc', '2026-08', [give(2000, '2026-08-10')])
+    expect(donationCredit(2026, LEVY, AUTUMN).credit).toBe(0)
+    saveVar('smbc', '2026-08', [give(50000, '2026-08-10')])
+    expect(donationCredit(2026, LEVY, AUTUMN)).toEqual({ donated: 50000, limit: 106000, credit: 48000 })
+  })
+
+  it('上限の目安を超えた分は数えない。給与が無ければ 0', () => {
+    saveVar('smbc', '2026-08', [give(150000, '2026-08-10')])
+    expect(donationCredit(2026, LEVY, AUTUMN).credit).toBe(0)
+    seedSlips(2026)
+    expect(donationCredit(2026, LEVY, AUTUMN)).toEqual({ donated: 150000, limit: 106000, credit: 104000 })
+  })
+
+  it('扶養や保険料の控除で所得割が少ない人には、その所得割から出した上限を使う', () => {
+    // 支払 400 万円・社会保険料 60 万円・所得控除 252 万円（扶養と生命保険料を含む）
+    saveExtraWH([{
+      year: 2026, totalPay: 4000000, afterDeduction: 2760000, deductionTotal: 2520000, socialInsurance: 600000,
+    }])
+    saveVar('smbc', '2026-08', [give(40000, '2026-08-10')])
+    expect(furusatoLimit(2026, AUTUMN).limit).toBe(42100)
+    expect(donationCredit(2026, 85000, AUTUMN)).toEqual({ donated: 40000, limit: 22000, credit: 20000 })
+  })
 })

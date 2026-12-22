@@ -4,6 +4,7 @@ import BackspaceOutlinedIcon from '@mui/icons-material/BackspaceOutlined'
 import { fmt } from '../utils/finance'
 import { onQuickAdd } from '../utils/quickAdd'
 import { fmtExpr, fmtInput, parseAmount, pendingOp, pressKey } from '../utils/amount'
+import { SlideWithBack } from './backStep'
 
 // ─── 電卓パッド ─────────────────────────────────────────────
 
@@ -130,8 +131,9 @@ const toDraft = (value, allowZero) => {
  * 金額の欄。押すと電卓のシートが開く。
  *
  * onChange には必ず計算し終えた数字だけの文字列を渡す（消したときは空文字）。
- * シートの外を押したときも、打ち直していればその額で確定する。捨てると、
- * 入れたつもりの金額が黙って元に戻ってしまう。
+ * シートの外を押したときと戻るで閉じたときも、打ち直していればその額で確定する。
+ * 捨てると、入れたつもりの金額が黙って元に戻ってしまう。消したまま・マイナスなど、
+ * 欄に入れられない額のときだけ、元の額を残す。
  */
 export default function AmountField({ value, onChange, large = false, dark = false, label, placeholder = '0', autoFocus = false, inputSx = {}, allowZero = false, error = false, helperText }) {
   // autoFocus … 開いてすぐ入力できるよう、最初からシートを出しておく
@@ -217,6 +219,8 @@ export default function AmountField({ value, onChange, large = false, dark = fal
         onClose={handleClose}
         disableScrollLock
         transitionDuration={SHEET_TIMEOUT}
+        slots={{ transition: SlideWithBack }}
+        slotProps={{ transition: { onBack: () => handleClose(null, 'backdropClick') } }}
         sx={{ zIndex: 1500 }}
         PaperProps={{ sx: SHEET_PAPER_SX, role: 'dialog', 'aria-label': label ? `${label}の入力` : '金額の入力' }}
       >

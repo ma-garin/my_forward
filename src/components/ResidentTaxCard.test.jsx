@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import ResidentTaxCard from './ResidentTaxCard'
 import ToastHost from './ToastHost'
+import { saveVar } from '../utils/ccStorage'
 import { loadSalaryMonth, saveSalaryMonth } from '../utils/finance'
 import { loadPerCapitaExtra } from '../utils/residentTax'
 import { saveExtra, saveExtraWH } from '../utils/salaryHistory'
@@ -35,6 +36,26 @@ describe('6月からの住民税のカード', () => {
     expect(screen.getByText('今は月 ¥19,800・端数の入る6月だけ ¥22,000')).toBeInTheDocument()
     expect(screen.getByText(/課税所得 ¥2,560,000・年額 ¥258,500/)).toBeInTheDocument()
     expect(screen.getByText('所得割 ¥256,000 − 調整控除 ¥2,500 + 均等割など ¥5,000')).toBeInTheDocument()
+  })
+
+  it('寄付の記録があれば、減る額を見込みとは別に出す', async () => {
+    saveExtraWH([WH])
+    saveVar('smbc', '2026-08', [
+      { id: 'f', name: '返礼品', payee: 'さとふる', amount: 32000, category: 'その他', date: '2026-08-10' },
+    ])
+    show()
+    expect(await screen.findByText('ふるさと納税で年 ¥30,000 減る見込み（月およそ ¥2,500）')).toBeInTheDocument()
+    expect(screen.getByText(/2026年の寄付 ¥32,000から出した額で/)).toBeInTheDocument()
+    expect(screen.getByText('2027年6月から月 ¥21,500（+¥1,700）')).toBeInTheDocument()   // 見込みは変えない
+  })
+
+  it('月にして 100 円に満たなければ、年額だけを出す', async () => {
+    saveExtraWH([WH])
+    saveVar('smbc', '2026-08', [
+      { id: 'f', name: '返礼品', payee: 'さとふる', amount: 3000, category: 'その他', date: '2026-08-10' },
+    ])
+    show()
+    expect(await screen.findByText('ふるさと納税で年 ¥1,000 減る見込み')).toBeInTheDocument()
   })
 
   it('1 回押すと反映され、知らせから元に戻せる', () => {

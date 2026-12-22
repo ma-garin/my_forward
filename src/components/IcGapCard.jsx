@@ -127,7 +127,7 @@ function Result({ data, onEditBalance, onRegister, category }) {
       <Typography sx={CAPTION_SX}>
         {formula}
         {balance === null && '。今の残高を入れると、記録していない額が分かります。'}
-        {stale && `。残高は ${dayLabel(balanceAt)} の値で、そのあとにチャージがあります。今の残高に直してください。`}
+        {stale && `。残高は ${dayLabel(balanceAt)} の値で、そのあとにチャージの記録が増えています。今の残高を入れ直してください。`}
       </Typography>
       <Button fullWidth variant="contained" disableElevation sx={{ mt: 1, minHeight: 44 }}
         onClick={known ? onRegister : onEditBalance}>

@@ -10,7 +10,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import { buildTheme } from './theme'
 import { getDataVersion, placedAtStartup } from './utils/ccStorage'
 import CreditCard from './tabs/CreditCard'
-import { useAndroidBack, pushScreen } from './utils/useAndroidBack'
+import { goBackUntil, pushScreen, useAndroidBack } from './utils/useAndroidBack'
 import { useKeyboardInset } from './utils/useKeyboardInset'
 import { useLaunchIntent } from './utils/useLaunchIntent'
 import { useReminderSync } from './utils/useReminders'
@@ -90,8 +90,10 @@ function readSettings(state) {
   return { open: true, page: SETTINGS_PAGES[state.page] ? state.page : null }
 }
 
+const opensSettings = (state) => readSettings(state).open
+
 function AppInner() {
-  useAndroidBack()
+  useAndroidBack(opensSettings)
   useKeyboardInset()
   useReminderSync()
   useWidgetSync()
@@ -192,10 +194,11 @@ function AppInner() {
     if (next.open && !settingsOpenRef.current) markSeen()
     if (!next.open && settingsOpenRef.current) refreshIfChanged(activeRef.current)
     settingsOpenRef.current = next.open
-    setSettings(next)
+    // 設定の上のダイアログを閉じただけのときは、描き直さない
+    setSettings((prev) => (prev.open === next.open && prev.page === next.page ? prev : next))
   }, [markSeen, refreshIfChanged])
 
-  // 開いている設定・検索を閉じてから then を呼ぶ。履歴の段も 1 つずつ戻して片づける
+  // 開いている設定・検索を閉じてから then を呼ぶ。履歴の段も戻して片づける
   // （残すと、あとの「戻る」が何も起きない回になる）。戻るのは遅れて効くので、
   // 続きは popstate で呼ぶ。待っている間に届いた分は後ろに並べる
   const afterClose = useRef([])
@@ -206,7 +209,7 @@ function AppInner() {
       return
     }
     afterClose.current.push(then)
-    if (afterClose.current.length === 1) window.history.back()
+    goBackUntil((state) => !coversTabs(state))
   }, [applySettings])
 
   // ショートカット・共有シートから来たときは、支出入力があるクレカタブへ寄せる。
@@ -225,7 +228,8 @@ function AppInner() {
     applySettings(readSettings(state))
   }
   const goBack = () => {
-    if (window.history.state?.settings) window.history.back()
+    const { state: now } = window.history
+    if (now?.settings) goBackUntil((state) => !state?.settings || state.page !== now.page)
     else applySettings(CLOSED)
   }
 
@@ -251,13 +255,15 @@ function AppInner() {
   }, [signals, refreshIfChanged, showTab, closeScreens])
 
   useEffect(() => {
-    const onPop = (e) => {
-      applySettings(readSettings(e.state))
-      afterClose.current.splice(0).forEach(closeScreens)
+    const onPop = () => {
+      // 戻っている間に頼まれた画面は、着いた直後に積まれる。届いた state ではなく今の段を見る
+      const { state } = window.history
+      applySettings(readSettings(state))
+      if (!coversTabs(state)) afterClose.current.splice(0).forEach((then) => then())
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
-  }, [applySettings, closeScreens])
+  }, [applySettings])
 
   const page = SETTINGS_PAGES[settings.page]
   const SettingsScreen = page?.Screen ?? SettingsMain

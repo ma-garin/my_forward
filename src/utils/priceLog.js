@@ -29,8 +29,20 @@ export function priceChanges(items) {
   return [...own, ...legacy].sort((a, b) => (a.ym < b.ym ? 1 : a.ym > b.ym ? -1 : 0))
 }
 
-/** ym から見て最近（ym を含む 3 ヶ月）に上がったもの。新しい順。もう解約したものは出さない */
+/**
+ * ym から見て最近（ym を含む 3 ヶ月）に上がり、ym の時点でもまだ高いもの。新しい順。
+ *
+ * もう解約したものは出さない。上がったあとに下がっていれば、いちばん下がった額までの差で
+ * 出す（元の額まで戻したものは出ない。戻してからまた上げても、同じ値上げを 2 回数えない）。
+ */
 export function recentIncreases(items, ym) {
   const since = addMonth(ym, -(RECENT_MONTHS - 1))
-  return priceChanges(items.filter((x) => !x.endYm || x.endYm >= ym)).filter((c) => c.to > c.from && c.ym >= since && c.ym <= ym)
+  const alive = items.filter((x) => !x.endYm || x.endYm >= ym)
+  const changes = priceChanges(alive).filter((c) => c.ym >= since && c.ym <= ym)
+  return changes
+    .map((c) => ({
+      ...c,
+      to: Math.min(...changes.filter((x) => x.id === c.id && x.ym >= c.ym).map((x) => x.to)),
+    }))
+    .filter((c) => c.to > c.from)
 }

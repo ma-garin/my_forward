@@ -29,6 +29,7 @@ import { writeItem } from '../utils/storage'
 import { dismissSubscription, restoreSubscription, subscriptionKey } from '../utils/subscriptions'
 import { toast, toastUndo } from '../utils/toast'
 import { trySave } from '../utils/trySave'
+import { leaveScreen } from '../utils/useAndroidBack'
 import { useInbox } from '../utils/useInbox'
 import { useStickyState } from '../utils/useStickyState'
 import AddExpenseScreen from '../components/AddExpenseScreen'
@@ -158,7 +159,7 @@ function CreditCardTab() {
         label: '見る',
         onClick: () => {
           // 続けて入力しているときは、入力画面が上に重なっているので閉じる
-          if (window.history.state?.addExpenseOpen) window.history.back()
+          leaveScreen('addExpenseOpen')
           show(to, toYm)
         },
       },

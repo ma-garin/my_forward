@@ -19,7 +19,8 @@ export default function WeeklyBudgetDialog({ ym, onClose, onSaved }) {
   // 打った週予算が捨てられる）
   const [dropsOverride, setDropsOverride] = useState(false)
   const weeks = livingWeeksFor(ym)
-  const override = dropsOverride ? null : loadLivingOverride(ym)
+  const saved = loadLivingOverride(ym)
+  const override = dropsOverride ? null : saved
   const amount = parseAmount(unit)
 
   const changeMonthly = (v) => {
@@ -46,7 +47,9 @@ export default function WeeklyBudgetDialog({ ym, onClose, onSaved }) {
       <DialogTitle sx={{ pb: 1, fontSize: 15 }}>生活費の週予算</DialogTitle>
       <DialogContent sx={{ pt: '8px !important' }}>
         <Stack gap={2}>
-          <AmountField value={unit} onChange={setUnit} label="週予算（円）" allowZero />
+          {/* 開いたらすぐ打てる。この月だけの予算があるときは、週予算を変えてもこの月は
+              変わらないので、電卓で隠さずに案内を先に見せる */}
+          <AmountField value={unit} onChange={setUnit} label="週予算（円）" allowZero autoFocus={saved == null} />
           <Divider><Typography variant="caption" color="text.secondary">月の予算から決める</Typography></Divider>
           <AmountField value={monthly} onChange={changeMonthly} label={`月の予算（${weeks}週で割ります）`} />
           <Box>

@@ -1,4 +1,5 @@
 import { createTheme } from '@mui/material/styles'
+import { FadeWithBack, GrowWithBack } from './components/backStep'
 
 // ─── パレット ───────────────────────────────────────────
 //
@@ -98,6 +99,10 @@ export function buildTheme(mode = 'light') {
           },
         },
       },
+      // 戻るで手前の 1 枚だけを閉じる。画面ごとに書くと必ず漏れるので、出し方の部品で
+      // 全部に効かせる（MuiPopover は Menu と選択欄の中身）
+      MuiDialog: { defaultProps: { slots: { transition: FadeWithBack } } },
+      MuiPopover: { defaultProps: { slots: { transition: GrowWithBack } } },
       MuiAppBar: {
         styleOverrides: {
           root: {

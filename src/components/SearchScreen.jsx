@@ -11,7 +11,7 @@ import { CARDS, CARD_LIST } from '../utils/ccStorage'
 import { yen } from '../utils/expenseTotals'
 import { useReload } from '../utils/reload'
 import { toast } from '../utils/toast'
-import { pushScreen } from '../utils/useAndroidBack'
+import { leaveScreen, pushScreen } from '../utils/useAndroidBack'
 
 /**
  * 全カード・全期間の横断検索。
@@ -123,17 +123,14 @@ export default function SearchScreen({ onClose, onChanged }) {
 
   // 端末の戻るボタンで検索だけを閉じる（積まないとアプリごと閉じる）
   useEffect(() => {
-    if (!window.history.state?.searchOpen) pushScreen({ searchOpen: true })
+    pushScreen({ searchOpen: true })
     // 上に重ねた画面（編集・支出の追加）が閉じただけなら、まだ自分の段にいる
     const onPop = () => { if (!window.history.state?.searchOpen) onClose() }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [onClose])
 
-  const close = () => {
-    if (window.history.state?.searchOpen) window.history.back()
-    else onClose()
-  }
+  const close = () => { if (!leaveScreen('searchOpen')) onClose() }
 
   const searching = deferred.trim() !== ''
 
