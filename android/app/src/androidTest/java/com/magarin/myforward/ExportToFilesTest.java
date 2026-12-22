@@ -130,6 +130,39 @@ public class ExportToFilesTest {
         assertEquals(RECORD, recordIn(app.shell("cat " + file)));
     }
 
+    private void openCloud() {
+        app.tap("書き出す");
+        app.inFiles(SAVE);
+        app.openPlaces();
+        app.tapInFiles(By.text(CloudLikeProvider.TITLE));
+        app.waitUntil("一覧が閉じる", () -> !app.device.hasObject(By.text("次に保存:")));
+    }
+
+    /** 大きさが分からず、作ったばかりのファイルは開けず、閉じたあとに中身が変わる保存先 */
+    @Test
+    public void クラウドのような保存先にも保存できる() throws Exception {
+        openCloud();
+        app.screenshot("9-cloud");
+        app.tapInFiles(SAVE);
+        app.waitForText("保存しました");
+        assertEquals(Collections.emptyList(), keptFiles());
+    }
+
+    @Test
+    public void 上書きの途中で通信が切れたら_保存したと言わず_前の中身を残す() throws Exception {
+        openCloud();
+        app.tapInFiles(By.text(CloudLikeProvider.BREAKS));
+        app.tapInFiles(SAVE);
+        app.tapInFiles(By.text("OK"));
+        app.waitForText("書き込んだファイルを読み返すと、中身が違っていました");
+        app.waitForText("この日時に上書きしたファイルの、元の中身");
+        app.screenshot("9-cloud-broken");
+        assertTrue(app.shows("まだ書き出していません"));
+        assertEquals(1, keptFiles().size());
+        File kept = new File(app.backups(), keptFiles().get(0));
+        assertEquals(CloudLikeProvider.PREVIOUS, new String(Files.readAllBytes(kept.toPath()), StandardCharsets.UTF_8));
+    }
+
     @Test
     public void 前のファイルを選んで上書きすると_前の中身は残らない() throws Exception {
         String longer = RECORD.replace("電気", new String(new char[5000]).replace("\0", "電"));

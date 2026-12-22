@@ -214,7 +214,9 @@ signingConfig（ciDebug。release ビルドもこれで署名する）に**明�
   CI がエミュレータ（Android 15・360dp 幅）で回し、押したときの画面は成果物
   `emulator-screenshots` とログ（base64）に残る。手元のエミュレータでは
   `./gradlew :app:connectedReleaseAndroidTest`。**使っているスマホでは回さない。** 記録を消すところから
-  始め、終わるとアプリごと消える（エミュレータ以外がつながっていると止まるようにしてある）
+  始め、終わるとアプリごと消える（エミュレータ以外がつながっていると止まるようにしてある）。
+  エミュレータには Google ドライブのアカウントが無いので、クラウドの保存先は `CloudLikeProvider`
+  （試験の APK にだけ入る）が代わりをする。本物のドライブの動きまでは確かめられない
 - 起動 Intent（ショートカット・共有シート）は `MainActivity` が 1 回だけ流す。
   プラグインから `getActivity().getIntent()` を読まない（中身は空にしてある）
 - Capacitor を上げたら `android/variables.gradle`・AGP・Gradle の版を
