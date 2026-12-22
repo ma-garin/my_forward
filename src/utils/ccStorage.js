@@ -1,7 +1,8 @@
 import { currentBillingYm, newId, signedAmount } from './finance'
 import { addMonth, toDateStr } from './date'
 import {
-  activeFixed, applyFixedEdit, carryFixedEdit, endFixedAt, firstYmOf, isUnscheduled, mergeFixedEdit, startsBefore, tidyFixed,
+  activeFixed, applyFixedEdit, carryFixedEdit, endFixedAt, firstYmOf, fitPeriods, isLaterPart, isUnscheduled,
+  mergeFixedEdit, startsBefore, tidyFixed,
 } from './fixedCost'
 import { readRows } from './rows'
 import { SaveFailedError, readJson, removeItem, writeItem, writeJson } from './storage'
@@ -373,24 +374,16 @@ export function upsertFixedItem({
   const movesCard = toCard !== fromCard
   const { past, current } = applyFixedEdit(stored, item, viewYm, { scope, movesCard })
 
-  // 同じ契約のほかの期間。続きの月には必ず、前の月には「過去の月も」のときだけ効かせる
-  const endsAt = item.endYm !== stored.endYm ? item.endYm : undefined
-  const others = otherParts(stored).map(({ cardId, part }) => {
-    const later = !startsBefore(part, viewYm)
-    const row = { from: cardId, id: part.id, to: cardId, later, saved: part }
-    // 終了月を決めたら、その後に続きは無い
-    if (endsAt && firstYmOf(part) > endsAt) return { ...row, saved: null }
-    if (!later && scope !== 'all') return row
+  // 同じ契約のほかの期間。後の期間には必ず、前の期間には「過去の月も」のときだけ効かせる
+  const fitted = fitPeriods(stored, current, otherParts(stored).map(({ cardId, part }) => {
+    const row = { from: cardId, id: part.id, part }
+    if (scope !== 'all' && !isLaterPart(part, stored)) return { ...row, to: cardId, saved: part }
     return { ...row, to: movesCard ? toCard : cardId, saved: carryFixedEdit(part, stored, item, viewYm) }
-  })
-  // 終了月を空に戻しても、続きの期間とは重ねない（同じ月を 2 回数えてしまう）
-  const nextYm = others.filter((x) => x.later && x.saved).map((x) => firstYmOf(x.saved)).sort()[0]
-  const kept = current && nextYm && !(current.endYm < nextYm)
-    ? tidyFixed({ ...current, endYm: addMonth(nextYm, -1) })
-    : current
+  }))
+  const others = fitted.others
   // 分けたときは新しいほうに別の id を付ける。過去の月の引き落とし済みの印は
   // 元の id で入っているので、元の 1 件はそのまま残す
-  const saved = kept && past ? { ...kept, id: newId() } : kept
+  const saved = fitted.current && past ? { ...fitted.current, id: newId() } : fitted.current
 
   const moves = [{ from: fromCard, id: item.id, stays: past, to: toCard, saved }, ...others]
   const lists = new Map()

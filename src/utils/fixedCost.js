@@ -149,13 +149,13 @@ export function mergeFixedEdit(stored, edited, viewYm, scope = 'from') {
 
 const recurrenceOf = (item) => item.recurrence ?? 'monthly'
 
-/** いつ払うか（繰り返しの種類・間隔・払う月）が変わるか。払い始めや終わりの直しは含めない */
-function changesSchedule(a, b) {
-  if (recurrenceOf(a) !== recurrenceOf(b)) return true
-  if (recurrenceOf(a) !== 'interval') return false
-  return a.intervalMonths !== b.intervalMonths
-    || monthsBetween(a.baseYm, b.baseYm) % a.intervalMonths !== 0
-}
+/** 何ヶ月ごとに払うか（毎月・N ヶ月ごと・1 回きり）が違うか */
+const changesPace = (a, b) => recurrenceOf(a) !== recurrenceOf(b)
+  || (recurrenceOf(a) === 'interval' && a.intervalMonths !== b.intervalMonths)
+
+/** いつ払うか（間隔・払う月）が変わるか。払い始めや終わりの直しは含めない */
+const changesSchedule = (a, b) => changesPace(a, b)
+  || (recurrenceOf(a) === 'interval' && monthsBetween(a.baseYm, b.baseYm) % a.intervalMonths !== 0)
 
 /**
  * 画面で直した内容のうち、過去の月まで変えてしまうもの。
@@ -182,15 +182,16 @@ export function fixedEditChanges(stored, edited, viewYm, movesCard = false) {
   return changes
 }
 
-/** 払い始めを ym 以降にする。N ヶ月ごとのものは、払う月の並びを保つ */
-function startingFrom(item, ym) {
-  if (isOnce(item)) return item
-  if (item.recurrence !== 'interval') return item.startYm >= ym ? item : { ...item, startYm: ym }
-  const late = monthsBetween(item.baseYm, ym)
-  if (late <= 0) return item
+/** 払い始めを ym にする。N ヶ月ごとのものは、払う月の並びを保ち、ym 以降で最初に払う月にする */
+function startingAt(item, ym) {
+  if (item.recurrence !== 'interval') return { ...item, startYm: ym }
   const n = item.intervalMonths
-  return { ...item, baseYm: addMonth(item.baseYm, Math.ceil(late / n) * n) }
+  return { ...item, baseYm: addMonth(item.baseYm, Math.ceil(monthsBetween(item.baseYm, ym) / n) * n) }
 }
+
+/** ym より前に始まるものだけ、払い始めを ym 以降にする */
+const startingFrom = (item, ym) =>
+  (isOnce(item) || !startsBefore(item, ym) ? item : startingAt(item, ym))
 
 /**
  * 画面で直した内容を保存する形にする。
@@ -219,27 +220,66 @@ export function applyFixedEdit(stored, edited, viewYm, { scope = 'from', movesCa
 const withinEnd = (item) =>
   (item.endYm && firstYmOf(item) > item.endYm ? null : tidyFixed(item))
 
+// 開始月の無い（ずっと前から払っている）ものを N ヶ月ごとに直すとき、どこまでさかのぼるか
+const LONG_AGO = 120
+
 /**
  * 直した内容を、同じ契約のほかの期間（途中の月で分けた相手）にも効かせる。
  * 重ねるのは変えたところだけで、その期間の払い始めと終わりは変えない。
+ * 払い方が違う期間には写さない（毎月 1,000 円だった頃の額が、年払いの 1 万円になる）。
  *
  * @param {object} part 同じ契約の、ほかの期間の 1 件
  * @returns {object|null} 払う月が残らなければ null
  */
 export function carryFixedEdit(part, stored, edited, viewYm) {
+  if (isOnce(part) || changesPace(stored, part)) return part
   const next = { ...stored, ...edited }
   const amount = edited.amount ?? fixedAmountFor(stored, viewYm)
   const priced = amount === fixedAmountFor(stored, viewYm) ? part : withHistory({ ...part, amount }, [])
-  if (!changesSchedule(stored, next)) return priced
+  if (!changesSchedule(stored, next) || changesSchedule(stored, part)) return priced
   // 1 回きりにしたら、払うのはその 1 回だけ
   if (isOnce(next)) return null
-  const { startYm: _start, targetYm, ...rest } = priced
-  const first = firstYmOf(part)
-  const moved = {
-    ...rest, recurrence: next.recurrence, intervalMonths: next.intervalMonths, baseYm: next.baseYm,
-    endYm: isOnce(part) ? targetYm : part.endYm,
+  const { startYm: _start, ...rest } = priced
+  const { recurrence, intervalMonths, baseYm } = next
+  const first = firstYmOf(part) ?? (recurrence === 'interval' ? addMonth(baseYm, -LONG_AGO) : undefined)
+  return withinEnd(startingAt({ ...rest, recurrence, intervalMonths, baseYm }, first))
+}
+
+/** 同じ契約のほかの期間 part が、stored より後の期間か */
+export const isLaterPart = (part, stored) => !startsBefore(part, firstYmOf(stored) ?? '')
+
+/**
+ * 直した 1 件と、同じ契約のほかの期間が重ならないようにする（重なると同じ月を 2 回数える）。
+ * 始まりを早めた・終わりを延ばしたときは、となりの期間を縮める。空に戻しただけのときや、
+ * 払う月の並びを変えたときは、となりの期間に合わせる。終わりを早めたら、後の期間は残さない。
+ *
+ * @param {object} stored 直す前の 1 件
+ * @param {object|null} current 直した 1 件
+ * @param {{ part: object, saved: object|null }[]} others ほかの期間（part は直す前）
+ * @returns {{ current: object|null, others: object[] }}
+ */
+export function fitPeriods(stored, current, others) {
+  if (!current || isOnce(current)) return { current, others }
+  let main = current
+  const change = (rows, fn) => rows.map((x) => (x.saved ? { ...x, saved: fn(x.saved) } : x))
+  const endBefore = (x, ym) => (isOnce(x) ? (x.targetYm < ym ? x : null) : endFixedAt(x, addMonth(ym, -1)))
+  const startAfter = (x, ym) => (isOnce(x) && x.targetYm <= ym ? null : withinEnd(startingFrom(x, addMonth(ym, 1))))
+  let before = others.filter((x) => !isLaterPart(x.part, stored))
+  let after = others.filter((x) => isLaterPart(x.part, stored))
+
+  const first = firstYmOf(stored)
+  const start = firstYmOf(main)
+  if (first && before.some((x) => x.saved)) {
+    if (!start || (start < first && changesSchedule(stored, main))) main = tidyFixed(startingAt(main, first))
+    else if (start < first) before = change(before, (x) => endBefore(x, start))
   }
-  return withinEnd(first ? startingFrom(moved, first) : moved)
+
+  const nextYm = after.filter((x) => x.saved).map((x) => firstYmOf(x.saved)).sort()[0]
+  const end = main.endYm
+  if (nextYm && end < stored.endYm) after = change(after, () => null)
+  else if (nextYm && end >= nextYm && end !== stored.endYm) after = change(after, (x) => startAfter(x, end))
+  else if (nextYm && !(end < nextYm)) main = tidyFixed({ ...main, endYm: addMonth(nextYm, -1) })
+  return { current: main, others: [...before, ...after] }
 }
 
 /**

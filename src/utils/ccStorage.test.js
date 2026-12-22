@@ -232,6 +232,37 @@ describe('途中の月で分けた固定費は、同じ契約として扱う', (
     expect(paid()).toEqual(expected)
   })
 
+  it('続きの開始月を早めると、前のカードはその手前で終わる', () => {
+    upsertFixedItem({ item: { ...shown('smbc', '2026-06'), startYm: '2026-05' }, fromCard: 'smbc', viewYm: '2026-06' })
+    expect(paid()).toEqual([[1000, 0], [1000, 0], [0, 1000], [0, 1000], [0, 1000]])
+  })
+
+  it('前の期間の終了月を延ばすと、続きのカードはその次の月から始まる', () => {
+    upsertFixedItem({ item: { ...shown('jcb', '2026-03'), endYm: '2026-06' }, fromCard: 'jcb', viewYm: '2026-03' })
+    expect(paid()).toEqual([[1000, 0], [1000, 0], [1000, 0], [1000, 0], [0, 1000]])
+  })
+
+  it('続きの開始月を空にしても、前のカードで払った月と重ならない', () => {
+    upsertFixedItem({ item: { ...shown('smbc', '2026-06'), startYm: undefined }, fromCard: 'smbc', viewYm: '2026-06' })
+    expect(paid()).toEqual([[1000, 0], [1000, 0], [1000, 0], [0, 1000], [0, 1000]])
+  })
+
+  it('過去の月もすべて 2 ヶ月ごとに直しても、前のカードで払った月は前のカードに残る', () => {
+    const item = { ...shown('smbc', '2026-07'), startYm: undefined, recurrence: 'interval', intervalMonths: 2, baseYm: '2026-07' }
+    upsertFixedItem({ item, fromCard: 'smbc', viewYm: '2026-07', scope: 'all' })
+    expect(paid()).toEqual([[0, 0], [1000, 0], [1000, 0], [0, 0], [0, 1000]])
+  })
+
+  it('開始月の無い昔の項目を分けてから 2 ヶ月ごとに直しても、前の月が消えない', () => {
+    saveFixed('smbc', [])
+    saveFixed('jcb', [{ ...plan, startYm: undefined }])
+    upsertFixedItem({ item: loadFixed('jcb')[0], fromCard: 'jcb', toCard: 'smbc', viewYm: '2026-06' })
+    const item = { ...shown('smbc', '2026-07'), startYm: undefined, recurrence: 'interval', intervalMonths: 2, baseYm: '2026-07' }
+    upsertFixedItem({ item, fromCard: 'smbc', viewYm: '2026-07', scope: 'all' })
+    expect(paid(['2025-01', '2025-02', ...MONTHS])).toEqual(
+      [[1000, 0], [0, 0], [0, 0], [1000, 0], [1000, 0], [0, 0], [0, 1000]])
+  })
+
   it('前の期間の終了月を空に戻しても、続きの月と重ならない', () => {
     upsertFixedItem({ item: { ...shown('jcb', '2026-03'), endYm: undefined }, fromCard: 'jcb', viewYm: '2026-03' })
     expect(paid()).toEqual([[1000, 0], [1000, 0], [1000, 0], [0, 1000], [0, 1000]])
@@ -248,6 +279,41 @@ describe('途中の月で分けた固定費は、同じ契約として扱う', (
       vi.spyOn(console, 'warn').mockImplementation(() => {})
       expect(snapshot()).toEqual(before)
     }
+  })
+})
+
+describe('途中の月から払い方を変えた固定費', () => {
+  const plan = { id: 'a', name: '保険', amount: 1000, category: '保険', recurrence: 'monthly', startYm: '2026-01' }
+  const amounts = (months) => months.map((ym) => fixedForYm('jcb', ym).map((x) => x.amount))
+  const shown = (ym) => fixedForYm('jcb', ym)[0]
+
+  // 毎月 1,000 円を、6 月から年 1 回 10,000 円に変えてある
+  beforeEach(() => {
+    saveFixed('jcb', [plan])
+    const yearly = { ...plan, amount: 10000, startYm: undefined, recurrence: 'interval', intervalMonths: 12, baseYm: '2026-06' }
+    upsertFixedItem({ item: yearly, fromCard: 'jcb', viewYm: '2026-06' })
+  })
+
+  it('毎月だった頃の額を直しても、年払いの額は変わらない', () => {
+    upsertFixedItem({ item: { ...shown('2026-03'), amount: 1100 }, fromCard: 'jcb', viewYm: '2026-03' })
+    expect(amounts(['2026-02', '2026-03', '2026-05', '2026-06', '2026-07', '2027-06']))
+      .toEqual([[1000], [1100], [1100], [10000], [], [10000]])
+  })
+
+  it('年払いの額を過去の月も直しても、毎月だった頃の額は変わらない', () => {
+    upsertFixedItem({ item: { ...shown('2027-06'), amount: 12000 }, fromCard: 'jcb', viewYm: '2027-06', scope: 'all' })
+    expect(amounts(['2026-05', '2026-06', '2027-06'])).toEqual([[1000], [12000], [12000]])
+  })
+
+  it('間隔を過去の月も直しても、前のカードで払った月が消えない', () => {
+    const quarterly = { ...plan, startYm: undefined, recurrence: 'interval', intervalMonths: 3, baseYm: '2026-01' }
+    saveFixed('jcb', [quarterly])
+    upsertFixedItem({ item: quarterly, fromCard: 'jcb', toCard: 'smbc', viewYm: '2026-07' })
+    const item = { ...fixedForYm('smbc', '2026-10')[0], intervalMonths: 6 }
+    upsertFixedItem({ item, fromCard: 'smbc', viewYm: '2026-10', scope: 'all' })
+    const months = ['2026-01', '2026-04', '2026-07', '2026-10', '2027-01']
+    expect(months.map((ym) => ['jcb', 'smbc'].map((c) => fixedForYm(c, ym).length)))
+      .toEqual([[1, 0], [0, 0], [0, 1], [0, 0], [0, 1]])
   })
 })
 
