@@ -33,6 +33,13 @@ describe('スワイプで削除', () => {
     expect(drag.x.value).toBe(0)
   })
 
+  it('行の包みはタップを受け取らない（ずれた行の後ろの「削除」を隠さない）', () => {
+    render(<SwipeRow onDelete={vi.fn()} onClick={vi.fn()} label="ランチ">行</SwipeRow>)
+    const row = screen.getByText('行')
+    expect(getComputedStyle(row.parentElement).pointerEvents).toBe('none')
+    expect(getComputedStyle(row).pointerEvents).toBe('auto')
+  })
+
   it('少し引いたときは「削除」を出したまま止まる', () => {
     const onDelete = vi.fn()
     render(<SwipeRow onDelete={onDelete}>行</SwipeRow>)

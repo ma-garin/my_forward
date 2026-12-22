@@ -196,8 +196,16 @@ describe('途中の月で 2 件に分ける', () => {
   it('済んだ 1 回きりの支払いを毎月に変えても、済んだ 1 回は残る', () => {
     const stored = gym({ recurrence: 'once', targetYm: '2026-03' })
     const { past, current } = applyFixedEdit(stored, gym({ recurrence: 'monthly' }), '2026-11')
-    expect(past).toEqual(stored)
+    expect(past).toEqual({ ...stored, seriesId: 'a' })
     expect(paidIn(current, ['2026-03', '2026-10', '2026-11'])).toEqual([0, 0, 5000])
+  })
+
+  it('変えた月から先に払う月が残らなければ、前の月で終わる（終了月を延ばさない）', () => {
+    const stored = gym({ startYm: '2026-01', endYm: '2026-12' })
+    const yearly = { ...stored, recurrence: 'interval', intervalMonths: 12, baseYm: '2026-01' }
+    const { past, current } = applyFixedEdit(stored, yearly, '2026-06')
+    expect(current).toBeNull()
+    expect(paidIn(past, ['2026-05', '2026-06', '2027-01'])).toEqual([5000, 0, 0])
   })
 
   it.each([

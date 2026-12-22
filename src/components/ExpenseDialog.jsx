@@ -5,7 +5,7 @@ import {
 } from '@mui/material'
 import { SPEND_TYPES, SPEND_TYPE_COLORS, billingYmForCard, billingYmNow } from '../utils/ccStorage'
 import { defaultExpenseCategory, fmt } from '../utils/finance'
-import { fixedEditChanges } from '../utils/fixedCost'
+import { firstYmOf, fixedEditChanges } from '../utils/fixedCost'
 import { parseAmount } from '../utils/amount'
 import { suggestFromPayee } from '../utils/payeeMemory'
 import { trySave } from '../utils/trySave'
@@ -111,6 +111,12 @@ function ExpenseForm({ onClose, onSave, onDuplicate, onDelete, initial, title, c
     endYm:          initial?.endYm          ?? '',
   })
   const patchRec = (key) => (e) => setRec((r) => ({ ...r, [key]: e.target.value }))
+  // 「特定月のみ」などから毎月に変えたら、払い始めの月を引き継ぐ。空のままだと、
+  // 払ったことの無い過去の月にもすべて入る
+  const changeRecurrence = ({ target: { value: recurrence } }) => setRec((r) => ({
+    ...r, recurrence,
+    ...(recurrence === 'monthly' && !r.startYm && { startYm: firstYmOf(r) ?? '' }),
+  }))
   // 返金（sign=1）。マイナス扱いで集計される。変動費のみ
   const [refund,    setRefund]    = useState(initial?.sign === 1)
   // 振替。チャージなど、家計の外にお金が出ていない行。合計から外す
@@ -209,7 +215,7 @@ function ExpenseForm({ onClose, onSave, onDuplicate, onDelete, initial, title, c
           {isFixed && (
             <>
               <TextField id={`${id}-rec`} select label="繰り返し" size="small" fullWidth
-                value={rec.recurrence} onChange={patchRec('recurrence')}>
+                value={rec.recurrence} onChange={changeRecurrence}>
                 <MenuItem value="monthly">毎月</MenuItem>
                 <MenuItem value="interval">N ヶ月ごと</MenuItem>
                 <MenuItem value="once">特定月のみ</MenuItem>

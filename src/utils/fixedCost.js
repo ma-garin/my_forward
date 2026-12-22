@@ -10,6 +10,8 @@ import { addMonth, monthsBetween } from './date'
  *   amountHistory … 前の金額。`{ until: その金額だった最後の月, amount }` の古い順
  * 支払い元や繰り返し方は 1 件に 1 つしか持てないので、途中の月から変えるときは
  * 前の月で終わる 1 件と、その月から始まる 1 件に分ける（applyFixedEdit）。
+ * 分けた 2 件は同じ契約なので、seriesId をそろえておく（やめる・過去も直すときに
+ * 片方だけに効くと、やめたはずの月にも出てくる）。
  * 月を指定して読むときは必ず activeFixed / fixedAmountFor を通す。
  */
 
@@ -64,8 +66,11 @@ export function firstYmOf(item) {
   return (item.recurrence === 'interval' ? item.baseYm : item.startYm) || undefined
 }
 
+/** 途中の月で分けた固定費をまとめる印。分けていなければ自分の id */
+export const seriesOf = (item) => item.seriesId ?? item.id
+
 /** ym より前に払っていた可能性があるか（開始月が無い古い項目は「ある」） */
-function startsBefore(item, ym) {
+export function startsBefore(item, ym) {
   const first = firstYmOf(item)
   return !first || first < ym
 }
@@ -193,18 +198,48 @@ function startingFrom(item, ym) {
  * 支払い元や繰り返し方を「この月から」変えるときは 2 件に分ける。1 件のまま
  * 書き換えると、締め済みの請求や去年の合計まで新しいカードに移ってしまう。
  *
- * @returns {{ past: object|null, current: object }}
- *   past は前の月で終わらせて残す元の 1 件。分けなかったら null
+ * @returns {{ past: object|null, current: object|null }}
+ *   past は前の月で終わらせて残す元の 1 件。分けなかったら null。
+ *   current が null なのは、変えた月から先に払う月が残らないとき
  */
 export function applyFixedEdit(stored, edited, viewYm, { scope = 'from', movesCard = false } = {}) {
   const current = mergeFixedEdit(stored, edited, viewYm, scope)
   const splits = scope === 'from'
     && fixedEditChanges(stored, edited, viewYm, movesCard).some((c) => c !== 'amount')
   if (!splits) return { past: null, current }
+  const seriesId = seriesOf(stored)
+  const past = isOnce(stored) ? stored : endFixedAt(stored, addMonth(viewYm, -1))
   return {
-    past: isOnce(stored) ? stored : endFixedAt(stored, addMonth(viewYm, -1)),
-    current: tidyFixed(startingFrom(current, viewYm)),
+    past: { ...past, seriesId },
+    current: withinEnd({ ...startingFrom(current, viewYm), seriesId }),
   }
+}
+
+/** 最初に払う月が終了月より後なら、払う月が 1 つも無い（終了月を延ばして残さない） */
+const withinEnd = (item) =>
+  (item.endYm && firstYmOf(item) > item.endYm ? null : tidyFixed(item))
+
+/**
+ * 直した内容を、同じ契約のほかの期間（途中の月で分けた相手）にも効かせる。
+ * 重ねるのは変えたところだけで、その期間の払い始めと終わりは変えない。
+ *
+ * @param {object} part 同じ契約の、ほかの期間の 1 件
+ * @returns {object|null} 払う月が残らなければ null
+ */
+export function carryFixedEdit(part, stored, edited, viewYm) {
+  const next = { ...stored, ...edited }
+  const amount = edited.amount ?? fixedAmountFor(stored, viewYm)
+  const priced = amount === fixedAmountFor(stored, viewYm) ? part : withHistory({ ...part, amount }, [])
+  if (!changesSchedule(stored, next)) return priced
+  // 1 回きりにしたら、払うのはその 1 回だけ
+  if (isOnce(next)) return null
+  const { startYm: _start, targetYm, ...rest } = priced
+  const first = firstYmOf(part)
+  const moved = {
+    ...rest, recurrence: next.recurrence, intervalMonths: next.intervalMonths, baseYm: next.baseYm,
+    endYm: isOnce(part) ? targetYm : part.endYm,
+  }
+  return withinEnd(first ? startingFrom(moved, first) : moved)
 }
 
 /**

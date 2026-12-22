@@ -91,8 +91,12 @@ export default function SwipeRow({ onDelete, onClick, label, bg = 'var(--bg-pape
 
   return (
     <Box sx={{ position: 'relative', overflow: 'hidden' }}>
-      {/* 前面のドラッグ可能な行 */}
-      <Box sx={{ position: 'relative', zIndex: 1, '& > div:focus-visible': FOCUS_SX['&:focus-visible'] }}>
+      {/* 前面のドラッグ可能な行。包みは行がずれても幅いっぱいに残るので、タップは
+          行だけが受け取る（包みが受け取ると、出てきた「削除」を押しても何も起きない） */}
+      <Box sx={{
+        position: 'relative', zIndex: 1, pointerEvents: 'none', '& > div': { pointerEvents: 'auto' },
+        '& > div:focus-visible': FOCUS_SX['&:focus-visible'],
+      }}>
         <MotionDiv
           style={{ x, background: bg, position: 'relative', cursor: onClick ? 'pointer' : 'default' }}
           drag="x"

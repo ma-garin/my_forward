@@ -3,7 +3,7 @@ import { getCCTotal } from './finance'
 import { CARD_LIST, getBillingYmForDate } from './ccStorage'
 import { cycleDatesForYm, daysUntil, fmtCycleDate } from './billingCycle'
 import { addMonth, toDateStr } from './date'
-import { paymentCoverage } from './payability'
+import { UNPAID_MONTHS_BACK, paymentCoverage } from './payability'
 import { writeItem } from './storage'
 
 /**
@@ -22,9 +22,8 @@ export const REMINDERS_KEY = 'cc_reminders_enabled'
 // 通知 ID はカードと月から決める。組み直すたびに同じ ID を上書きするので、
 // 消し忘れた予定が二重に残らない
 const ID_BASE = 7100
-const MONTHS_BACK = 2      // 締めたあとの支払いが残りうる月数
 const MONTHS_AHEAD = 2     // 今の請求月から何ヶ月先まで組むか
-const CYCLES = MONTHS_BACK + MONTHS_AHEAD + 1
+const CYCLES = UNPAID_MONTHS_BACK + MONTHS_AHEAD + 1
 const ID_RANGE = 1000      // このリマインダーが使う ID の幅
 
 const CUTOFF_HOUR = 9      // 締め日当日の朝
@@ -76,9 +75,8 @@ export function buildSchedule(now = new Date()) {
   CARD_LIST.forEach((card, cardIndex) => {
     // 現金など請求サイクルを持たないものに締め日・支払日は無い
     if (card.noBilling) return
-    // 締めたぶんの支払いがまだ残っていることがある。支払日が締め日より後ろの
-    // カード（15 日締め 28 日払い）では、2 つ前の請求がまだ引き落とされていない
-    const startYm = addMonth(getBillingYmForDate(toDateStr(now), card.cutoffDay), -MONTHS_BACK)
+    // 締めたぶんの支払いがまだ残っていることがある
+    const startYm = addMonth(getBillingYmForDate(toDateStr(now), card.cutoffDay), -UNPAID_MONTHS_BACK)
 
     for (let i = 0; i < CYCLES; i++) {
       const ym = addMonth(startYm, i)

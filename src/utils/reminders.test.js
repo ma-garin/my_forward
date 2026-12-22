@@ -129,6 +129,13 @@ describe('支払日が締め日より後ろのカード', () => {
   })
 })
 
+it('年末年始の休みで延びた引き落としも、次の締めのあとに前日を知らせる', () => {
+  saveCards(DEFAULT_CARD_LIST.map((c) => (c.id === 'jcb' ? { ...c, cutoffDay: 1, paymentDay: 31 } : c)))
+  put('jcb', '2026-10', [{ id: 'a', amount: 1000, date: '2026-10-20' }])
+  const eve = buildSchedule(new Date(2027, 0, 2, 12)).find((n) => n.title.includes('JCB 明日'))
+  expect([iso(eve.at), eve.body]).toEqual(['2027-01-03 20時', '¥1,000（1/4）'])
+})
+
 describe('請求サイクルを持たない支払い元', () => {
   it('現金・PayPay の締め日・支払日は予定に入れない', () => {
     const titles = buildSchedule(NOW).map((n) => n.title)

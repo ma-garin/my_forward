@@ -18,6 +18,11 @@ describe('振替らしさ', () => {
     ['nanacoカード'],
     ['スイカチャージ'],
     ['Kyash チャージ'],
+    ['Suica クイックチャージ'],
+    ['モバイルSuica スマホチャージ'],
+    ['nanacoクレジット'],
+    ['JR EAST Suica'],
+    ['モバイルＳｕｉｃａ／ＮＦＣ'],
   ])('%s は振替', (text) => {
     expect(looksLikeTransfer(text)).toBe(true)
   })
@@ -36,6 +41,7 @@ describe('振替らしさ', () => {
     ['suicaペンギングッズ'],
     ['Suicaのペンギン ぬいぐるみ'],
     ['モバイルSuica定期券'],
+    ['PASMO チャージスポット'],
     ['PayPay'],
     [''],
   ])('%s は振替ではない', (text) => {

@@ -56,6 +56,13 @@ describe('固定費に足りないものがあるとき', () => {
     expect(onSave.mock.calls[0][0]).toMatchObject({ recurrence: 'once', targetYm: '2026-04', startYm: undefined, endYm: undefined })
   })
 
+  it('特定月のみを毎月に変えると、その月からになる（過去の月に入らない）', () => {
+    const { onSave } = setup({ isFixed: true, initial: { ...FIXED, recurrence: 'once', startYm: undefined, targetYm: '2026-04' } })
+    choose('繰り返し', '毎月')
+    save()
+    expect(onSave.mock.calls[0][0]).toMatchObject({ recurrence: 'monthly', startYm: '2026-04', targetYm: undefined })
+  })
+
   it('開いた直後は理由を出さない', () => {
     setup({ isFixed: true })
     expect(screen.queryByText(/入れてください|選んでください/)).toBeNull()

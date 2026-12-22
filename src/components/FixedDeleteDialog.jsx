@@ -1,7 +1,7 @@
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material'
-import { removeFixedItem } from '../utils/ccStorage'
+import { fixedPaidBefore, removeFixedItem } from '../utils/ccStorage'
 import { addMonth, ymLabel } from '../utils/date'
-import { endFixedAt, isUnscheduled } from '../utils/fixedCost'
+import { isUnscheduled } from '../utils/fixedCost'
 import { toastUndo } from '../utils/toast'
 import { trySave } from '../utils/trySave'
 
@@ -25,7 +25,7 @@ export default function FixedDeleteDialog({ target, ym, onClose, onDone, removeI
   const { item, cardId } = target
   const name = item.name ?? item.label
   const lastYm = addMonth(ym, -1)
-  const canEnd = !isUnscheduled(item) && endFixedAt(item, lastYm) !== null
+  const canEnd = !isUnscheduled(item) && fixedPaidBefore(item, ym)
 
   const remove = (endYm) => {
     onClose()

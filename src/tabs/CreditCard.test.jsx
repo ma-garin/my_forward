@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import CreditCard from './CreditCard'
 import ToastHost from '../components/ToastHost'
 import {
-  CARD_LIST, DEFAULT_CARD_LIST, loadFixed, loadVar, saveCards, saveFixed, saveLimit, saveVar,
+  CARD_LIST, DEFAULT_CARD_LIST, loadFixed, loadVar, saveCards, saveFixed, saveLimit, saveVar, upsertFixedItem,
 } from '../utils/ccStorage'
 import { getCCTotal, fmt } from '../utils/finance'
 import { clearStickyState } from '../utils/useStickyState'
@@ -128,6 +128,18 @@ describe('削除', () => {
     fireEvent.click(await screen.findByRole('button', { name: '元に戻す' }))
     expect(button(/^固定費 1件/)).toBeInTheDocument()
   })
+})
+
+it('支払い元を変えた月にやめても、前のカードで払った月は残る', async () => {
+  saveFixed('jcb', [{ id: 'f1', name: '動画', amount: 1000, category: '遊興費' }])
+  upsertFixedItem({ item: loadFixed('jcb')[0], fromCard: 'jcb', toCard: 'smbc', viewYm: '2026-12' })
+  draw()
+  fireEvent.click(button('VISA'))
+  fireEvent.click(button(/^固定費 1件/))
+  fireEvent.click(screen.getByRole('button', { name: /を削除$/ }))
+  fireEvent.click(await screen.findByRole('button', { name: '2026年12月からやめる' }))
+  expect(getCCTotal('smbc', '2026-12').fixed).toBe(0)
+  expect(getCCTotal('jcb', '2026-11').fixed).toBe(1000)
 })
 
 it('固定費の金額を直しても、過去の月の合計は変わらない', async () => {

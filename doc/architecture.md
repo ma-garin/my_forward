@@ -459,6 +459,10 @@ JR 東日本は個人向けの利用履歴 API を出していない。マネー
 1 件に分ける**（`applyFixedEdit`。新しいほうに別の id）。引き落とし済みの印は、その月から先の
 ぶんだけ新しい id へ移す。1 件のまま書き換えると、済んだ月の合計が別のカードへ動く。
 
+分けた 2 件は `seriesId`（元の id）が同じで、**1 つの契約として扱う**。「◯月からやめる」
+「過去の月からも消す」「過去の月もすべて直す」は、ほかのカードに残っている期間にも効く
+（`upsertFixedItem` / `removeFixedItem`）。棚卸しの年額も契約ごとに 1 行で出す。
+
 カードを通さない固定費（家賃など。`cc_summary_fixed`）も同じ欄・同じ計算で持つ。月の一覧は
 `summaryFixedForYm(ym)`、保存とやめる操作は `upsertSummaryItem` / `removeSummaryItem`。
 

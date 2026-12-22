@@ -290,8 +290,10 @@ export function salaryBreakdown(data, ym) {
     otPay,
     overtimeUnit: unit,
     customPay,
-    // 税のかからない支給（通勤手当と、対象にしていない項目）
-    untaxedPay: f.tsuukinteate + customPay - taxedItems,
+    // 税のかからない支給（通勤手当と、対象外と答えた項目）。以前からある項目には
+    // 答えが無い。手当はほとんどが課税なので、年収から引かない
+    untaxedPay: f.tsuukinteate
+      + saved.payItems.filter((x) => x.taxable === false).reduce((sum, x) => sum + x.amount, 0),
     customDed,
     kenkouhoken: f.kenkouhoken,
     kouseinenkin: f.kouseinenkin,

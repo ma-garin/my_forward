@@ -1,6 +1,6 @@
 import { CARDS, CARD_LIST, loadFixed } from './ccStorage'
 import { addMonth } from './date'
-import { firstYmOf, fixedAmountFor, isActiveForYm } from './fixedCost'
+import { firstYmOf, fixedAmountFor, isActiveForYm, seriesOf } from './fixedCost'
 import { recentIncreases } from './priceLog'
 
 /**
@@ -33,16 +33,7 @@ export function intervalLabel(item) {
   return '毎月'
 }
 
-const intervalOf = (item) => (item.recurrence === 'interval' ? item.intervalMonths : 1)
 const isOnce = (item) => item.recurrence === 'once'
-
-/** next が before の続きか（同じ名前で、終わったすぐ次の支払いから始まっている） */
-function continues(before, next) {
-  const first = firstYmOf(next)
-  return !isOnce(before) && !isOnce(next) && !!before.endYm && !!first
-    && before.name === next.name && (before.payee ?? '') === (next.payee ?? '')
-    && before.endYm < first && first <= addMonth(before.endYm, Math.max(intervalOf(before), intervalOf(next)))
-}
 
 /**
  * 固定費を契約ごとにまとめる。支払い元や繰り返し方を途中の月から変えると、
@@ -52,17 +43,14 @@ function continues(before, next) {
  * @returns {object[][]} 契約ごとの並び（古い順）
  */
 function contractsOf(items) {
-  const before = new Map()
-  const used = new Set()
+  const parts = new Map()
   for (const x of items) {
-    const prev = items.find((y) => y !== x && !used.has(y) && continues(y, x))
-    if (prev) { before.set(x, prev); used.add(prev) }
+    // 1 回きりは続きの無い支払いなので、分けた相手とまとめない
+    const key = isOnce(x) ? `once:${x.id}` : seriesOf(x)
+    parts.set(key, [...(parts.get(key) ?? []), x])
   }
-  return items.filter((x) => !used.has(x)).map((last) => {
-    const parts = [last]
-    while (before.has(parts[0])) parts.unshift(before.get(parts[0]))
-    return parts
-  })
+  const since = (x) => firstYmOf(x) ?? ''
+  return [...parts.values()].map((list) => list.sort((a, b) => (since(a) < since(b) ? -1 : 1)))
 }
 
 /** 分かれた契約を、金額の移り変わりを持つ 1 件に戻す。値上げを見るのに使う */

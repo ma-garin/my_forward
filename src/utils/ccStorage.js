@@ -1,6 +1,8 @@
 import { currentBillingYm, newId, signedAmount } from './finance'
 import { addMonth, toDateStr } from './date'
-import { activeFixed, applyFixedEdit, endFixedAt, isUnscheduled, mergeFixedEdit, tidyFixed } from './fixedCost'
+import {
+  activeFixed, applyFixedEdit, carryFixedEdit, endFixedAt, firstYmOf, isUnscheduled, mergeFixedEdit, startsBefore, tidyFixed,
+} from './fixedCost'
 import { readRows } from './rows'
 import { SaveFailedError, readJson, removeItem, writeItem, writeJson } from './storage'
 
@@ -328,9 +330,9 @@ export const byDate = (a, b) => {
 export const saveVar = (cardId, ym, list) =>
   writeJson(varKey(cardId, ym), [...list].sort(byDate))
 
-// 日付の形をしていない値から請求月を求めると「NaN-NaN」に保存され、
+// 日付の形をしていない値から請求月を求めると「NaN-NaN」や「2026-13」に保存され、
 // どの月を開いても出てこなくなる
-const isDateStr = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s ?? '')
+const isDateStr = (s) => /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s ?? '')
 
 // 日付とカードから請求月を返す。カードごとに締め日が違うため、
 // 「どのカードの何月分か」を求めるときは必ずこれを通す。
@@ -354,8 +356,7 @@ export const billingYmNow = (cardId) => currentBillingYm(CARDS[cardId]?.cutoffDa
  * item.amount は「viewYm の金額」。金額・支払い元・繰り返し方を変えたときは、
  * その月から先だけを変える（前の月は前のまま残る）。過去も直すなら scope: 'all'。
  *
- * 移動は「移動先へ書く → 元から消す」の順。逆だと、容量不足で書けなかった
- * ときに項目ごと消える。
+ * 途中の月で分けた固定費（同じ契約の続き）があれば、そこにも同じ変更を効かせる。
  *
  * @throws {SaveFailedError} 保存できなかった。元のデータは変わっていない
  * @returns {object[]} 移動先カードの更新後リスト
@@ -363,36 +364,77 @@ export const billingYmNow = (cardId) => currentBillingYm(CARDS[cardId]?.cutoffDa
 export function upsertFixedItem({
   item, fromCard, toCard = fromCard, viewYm = billingYmNow(fromCard), scope = 'from',
 }) {
-  const list = loadFixed(fromCard)
-  const stored = list.find((x) => x.id === item.id)
-  const movesCard = toCard !== fromCard
-  const { past, current } = stored
-    ? applyFixedEdit(stored, item, viewYm, { scope, movesCard })
-    : { past: null, current: tidyFixed(item) }
-  // 分けたときは新しいほうに別の id を付ける。過去の月の引き落とし済みの印は
-  // 元の id で入っているので、元の 1 件はそのまま残す
-  const saved = past ? { ...current, id: newId() } : current
-  const moveFlags = () => moveBilledFlags(item.id, fromCard, toCard,
-    past ? { toId: saved.id, sinceYm: viewYm } : {})
-
-  if (!movesCard) {
-    const next = stored
-      ? list.flatMap((x) => (x.id === item.id ? [past, saved].filter(Boolean) : [x]))
-      : [...list, saved]
-    orThrow(saveFixed(fromCard, next))
-    if (past) moveFlags()
+  const stored = loadFixed(fromCard).find((x) => x.id === item.id)
+  if (!stored) {
+    const next = [...loadFixed(toCard), tidyFixed(item)]
+    orThrow(saveFixed(toCard, next))
     return next
   }
-  const target = loadFixed(toCard)
-  const next = [...target.filter((x) => x.id !== saved.id), saved]
-  orThrow(saveFixed(toCard, next))
-  const rest = list.flatMap((x) => (x.id === item.id ? [past].filter(Boolean) : [x]))
-  if (!saveFixed(fromCard, rest)) {
-    saveFixed(toCard, target)
-    throw new SaveFailedError()
+  const movesCard = toCard !== fromCard
+  const { past, current } = applyFixedEdit(stored, item, viewYm, { scope, movesCard })
+
+  // 同じ契約のほかの期間。続きの月には必ず、前の月には「過去の月も」のときだけ効かせる
+  const endsAt = item.endYm !== stored.endYm ? item.endYm : undefined
+  const others = otherParts(stored).map(({ cardId, part }) => {
+    const later = !startsBefore(part, viewYm)
+    const row = { from: cardId, id: part.id, to: cardId, later, saved: part }
+    // 終了月を決めたら、その後に続きは無い
+    if (endsAt && firstYmOf(part) > endsAt) return { ...row, saved: null }
+    if (!later && scope !== 'all') return row
+    return { ...row, to: movesCard ? toCard : cardId, saved: carryFixedEdit(part, stored, item, viewYm) }
+  })
+  // 終了月を空に戻しても、続きの期間とは重ねない（同じ月を 2 回数えてしまう）
+  const nextYm = others.filter((x) => x.later && x.saved).map((x) => firstYmOf(x.saved)).sort()[0]
+  const kept = current && nextYm && !(current.endYm < nextYm)
+    ? tidyFixed({ ...current, endYm: addMonth(nextYm, -1) })
+    : current
+  // 分けたときは新しいほうに別の id を付ける。過去の月の引き落とし済みの印は
+  // 元の id で入っているので、元の 1 件はそのまま残す
+  const saved = kept && past ? { ...kept, id: newId() } : kept
+
+  const moves = [{ from: fromCard, id: item.id, stays: past, to: toCard, saved }, ...others]
+  const lists = new Map()
+  const listOf = (cardId) => lists.get(cardId) ?? loadFixed(cardId)
+  for (const m of moves) {
+    const here = [m.stays, m.from === m.to && m.saved].filter(Boolean)
+    lists.set(m.from, listOf(m.from).flatMap((x) => (x.id === m.id ? here : [x])))
+    if (m.saved && m.from !== m.to) lists.set(m.to, [...listOf(m.to).filter((x) => x.id !== m.saved.id), m.saved])
   }
-  moveFlags()
-  return next
+  saveFixedLists(lists)
+  for (const m of moves) {
+    if (!m.saved || (m.from === m.to && m.saved.id === m.id)) continue
+    moveBilledFlags(m.id, m.from, m.to, m.stays ? { toId: m.saved.id, sinceYm: viewYm } : {})
+  }
+  return loadFixed(toCard)
+}
+
+/** 途中の月で分けた固定費の、同じ契約のほかの期間 */
+function otherParts(item) {
+  if (!item.seriesId) return []
+  return CARD_LIST.flatMap(({ id: cardId }) => loadFixed(cardId)
+    .filter((x) => x.seriesId === item.seriesId && x.id !== item.id)
+    .map((part) => ({ cardId, part })))
+}
+
+/** その契約で、ym より前に払った月があるか（途中の月で分けた前の期間も見る） */
+export const fixedPaidBefore = (item, ym) =>
+  endFixedAt(item, addMonth(ym, -1)) !== null || otherParts(item).some(({ part }) => startsBefore(part, ym))
+
+/**
+ * 何枚かのカードの固定費をまとめて書く。増えるカードから書き、書けなければ全部
+ * 元に戻す。減らすほうを先に書くと、続きが書けなかったときに項目が消える。
+ */
+function saveFixedLists(lists) {
+  const before = new Map([...lists.keys()].map((cardId) => [cardId, loadFixed(cardId)]))
+  const growth = (cardId) => lists.get(cardId).length - before.get(cardId).length
+  const done = []
+  for (const cardId of [...lists.keys()].sort((a, b) => growth(b) - growth(a))) {
+    if (!saveFixed(cardId, lists.get(cardId))) {
+      done.reverse().forEach((x) => saveFixed(x, before.get(x)))
+      throw new SaveFailedError()
+    }
+    done.push(cardId)
+  }
 }
 
 /**
@@ -420,10 +462,29 @@ function endOrRemove({ id, lastYm, load, save }) {
   }
 }
 
-/** カードの固定費をやめる。引数と戻り値は endOrRemove を参照 */
-export const removeFixedItem = ({ id, cardId, lastYm }) => endOrRemove({
-  id, lastYm, load: () => loadFixed(cardId), save: (list) => saveFixed(cardId, list),
-})
+/**
+ * カードの固定費をやめる。引数と戻り値は endOrRemove を参照。
+ * 途中の月で分けた固定費は、続きの期間も一緒にやめる（残すと、やめた月にも出る）
+ */
+export function removeFixedItem({ id, cardId, lastYm }) {
+  const drop = (card, partId, until) => endOrRemove({
+    id: partId, lastYm: until, load: () => loadFixed(card), save: (list) => saveFixed(card, list),
+  })
+  const target = loadFixed(cardId).find((x) => x.id === id)
+  const parts = target
+    ? otherParts(target).filter(({ part }) => !lastYm || firstYmOf(part) > lastYm)
+    : []
+  // 終わらせる 1 件は終了月のぶん増える。書けないのはここだけなので、先に済ませる
+  const { undo } = drop(cardId, id, lastYm)
+  const undoParts = parts.map((x) => drop(x.cardId, x.part.id).undo)
+  return {
+    list: loadFixed(cardId),
+    undo: () => {
+      undoParts.reverse().forEach((restore) => restore())
+      return undo()
+    },
+  }
+}
 
 /**
  * 引き落とし済みチェックは `cc_billed_{cardId}_{ym}` に項目 ID で入っている。
@@ -734,7 +795,12 @@ export const saveCategoryBudgets = (map) => writeJson('cc_category_budgets', map
 function shiftOneMonth(prefix) {
   // 新しい月から動かす。古い月からだと、まだ動かしていない次の月に上書きする
   for (const ym of storedMonths(prefix).reverse()) {
-    if (writeItem(prefix + addMonth(ym, 1), localStorage.getItem(prefix + ym))) removeItem(prefix + ym)
+    const value = localStorage.getItem(prefix + ym)
+    const copy = () => writeItem(prefix + addMonth(ym, 1), value, READ_ONLY)
+    const copied = copy()
+    removeItem(prefix + ym)
+    // 空きが無くて写せなくても、同じ大きさの元を消したあとなら書ける
+    if (!copied) copy()
   }
 }
 
@@ -743,19 +809,20 @@ function shiftOneMonth(prefix) {
  * 請求月に入ってしまう（以前の設定画面で選べた）。月末締めとして扱い直す。
  * 記録が 1 ヶ月先の請求月へ移るので、入れてある請求額と引き落とし済みの印も
  * 一緒に動かす（残すと、突合の差がまるごと出る）。
+ *
+ * 1 枚ずつ、締め日の保存まで済ませる。まとめて最後に保存すると、2 枚目で
+ * 止まったときに 1 枚目の控えが起動のたびに 1 ヶ月ずつずれていく。
  */
 function normalizeCutoffs() {
-  const isOdd = (c) => c.cutoffDay >= 29
-  if (!CARD_LIST.some(isOdd)) return
-  try {
-    CARD_LIST.filter(isOdd).forEach((c) => {
-      rebucketVar(c.id, 0)
-      shiftOneMonth(`cc_statement_${c.id}_`)
-      shiftOneMonth(`cc_billed_${c.id}_`)
-    })
-    saveCards(CARD_LIST.map((c) => (isOdd(c) ? { ...c, cutoffDay: 0 } : c)))
-  } catch (e) {
-    console.warn('締め日の読み替えに失敗しました', e)
+  for (const { id } of CARD_LIST.filter((c) => c.cutoffDay >= 29)) {
+    try {
+      rebucketVar(id, 0)
+      shiftOneMonth(`cc_statement_${id}_`)
+      shiftOneMonth(`cc_billed_${id}_`)
+      saveCards(CARD_LIST.map((c) => (c.id === id ? { ...c, cutoffDay: 0 } : c)))
+    } catch (e) {
+      console.warn('締め日の読み替えに失敗しました', e)
+    }
   }
 }
 
@@ -789,7 +856,10 @@ export const placedAtStartup = placeVarByDate()
 // 締め日が古いままだと、入れた支出が違う請求月に入る
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
-    if (e.key === null || e.key === CARDS_KEY) applyCards(loadCards())
+    // ここでは保存しない（loadCards は、一覧が無ければ既定を書き込む）。復元の途中は
+    // 一瞬だけ一覧が無くなるので、書くと復元した一覧を既定で上書きしてしまう
+    const cards = e.key === null || e.key === CARDS_KEY ? readCards() : null
+    if (cards) applyCards(inDefaultOrder(cards))
     bumpDataVersion()
   })
 }

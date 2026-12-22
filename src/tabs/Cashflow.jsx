@@ -135,8 +135,12 @@ export default function Cashflow() {
       refresh()
       const movedTo = type === 'var' ? shownYm(item, billingYm) : ym
       if (movedTo === ym) { toast(message); return }
-      toast(`${ymLabel(movedTo)}の一覧に入れました`,
-        { action: { label: '見る', onClick: () => setYm(movedTo) } })
+      const show = () => {
+        setYm(movedTo)
+        // 検索を開いていると、下の一覧が動いても見えない
+        if (window.history.state?.searchOpen) window.history.back()
+      }
+      toast(`${ymLabel(movedTo)}の一覧に入れました`, { action: { label: '見る', onClick: show } })
     },
   })
   const removeRow = useCallback((_id, target) => remove(target), [remove])

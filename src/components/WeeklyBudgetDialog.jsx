@@ -34,10 +34,11 @@ export default function WeeklyBudgetDialog({ ym, onClose, onSaved }) {
     onClose()
   }
   // この月だけの予算があると、週予算を変えてもこの月は変わらない。変わると書かない
-  const effect = amount === 0
-    ? '0 にすると、生活費の予算を支出に見込みません'
-    : override != null
-      ? `この月は、この月だけの予算 ¥${fmt(override)} のままです。ほかの月は 週数 × ¥${fmt(amount)} になります`
+  const others = amount === 0 ? '生活費の予算を支出に見込みません' : `週数 × ¥${fmt(amount)} になります`
+  const effect = override != null
+    ? `この月は、この月だけの予算 ¥${fmt(override)} のままです。ほかの月は ${others}`
+    : amount === 0
+      ? `0 にすると、${others}`
       : `この月は ${weeks}週 × ¥${fmt(amount)} = ¥${fmt(weeks * amount)} になります`
 
   return (

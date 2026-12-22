@@ -22,10 +22,12 @@ const NOT_MONEY = [
   '(?<![a-z])ev', '電気自動車', '充電', '急速', 'クイック', 'ワイヤレス', 'バッテリー', 'スマホ',
   'エネルギー', 'エナジー', 'ビタミン', '水分',
 ].join('|')
-const CHARGE = new RegExp(`(?<!(?:${NOT_MONEY})[\\s・-]*)チャージ(?!ャ|スポット)`, 'i')
+const ANY_CHARGE = 'チャージ(?!ャ|スポット)'
+const CHARGE = new RegExp(`(?<!(?:${NOT_MONEY})[\\s・-]*)${ANY_CHARGE}`, 'i')
 
-// サービスの名前に添えられるだけで、買ったものを表さない語
-const PLAIN = /モバイル|mobile|apple ?pay|google ?pay|jr東日本|東日本旅客鉄道|携帯決済|カード|アプリ|入金|利用|[\s\d()・:/.,-]+/gi
+// サービスの名前に添えられるだけで、買ったものを表さない語（「/NFC」「/iD」は
+// カード会社の通知が利用先の後ろに付ける、払い方の印）
+const PLAIN = /モバイル|mobile|apple ?pay|google ?pay|jr ?(?:東日本|east)|東日本旅客鉄道|携帯決済|カード|クレジット|アプリ|入金|利用|\/(?:nfc|id)\b|[\s\d()・:/.,-]+/gi
 
 /**
  * 振替と見る文面と、そのチャージ先。判定はすべてこの配列から行う
@@ -53,13 +55,14 @@ const joined = (texts) => normalizeText(texts.filter(Boolean).join(' '))
  * 支払先・品名から振替らしさを見る。
  * 「チャージ」と書いてあるか、チャージ先の名前だけのとき（「モバイルSuica」）に
  * 振替と見る。名前のほかに何か書いてあれば（「Suicaのペンギングッズ」）買い物。
+ * チャージ先の名前と並んでいれば、何のチャージかで迷わない（「Suica クイックチャージ」）。
  * 外したときは画面で直せる。
  */
 export function looksLikeTransfer(...texts) {
   return CHARGE.test(joined(texts)) || texts.some((t) => {
     const text = joined([t])
-    return TRANSFER_PATTERNS.some(({ re, payment }) =>
-      !payment && re.test(text) && text.replace(re, '').replace(PLAIN, '') === '')
+    return TRANSFER_PATTERNS.some(({ re, target, payment }) => target && !payment && re.test(text)
+      && (new RegExp(ANY_CHARGE).test(text) || text.replace(re, '').replace(PLAIN, '') === ''))
   })
 }
 

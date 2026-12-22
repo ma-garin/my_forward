@@ -238,13 +238,13 @@ Suica の利用は手入力で、自動連携の口は存在しない（`doc/arc
   （判定の持ち主を 2 人にしない）。`target` が `CARDS` に無ければ `null`
 - `utils/icGap.js`（新）:
   ```ts
-  icGap(targetCardId, now): {
+  icGap(cardId, now): {
     charged, recorded, balance, balanceAt, gap,   // gap = charged − recorded − balance
     months: { ym, charged, recorded }[]            // 直近 6 ヶ月・表示用
   }
   ```
-  charged は全カード（`CARD_LIST`）の変動費のうち `transfer && transferTargetCard(payee, name) === targetCardId`。
-  recorded は `targetCardId` の変動費で `transfer` でないもの（`signedAmount` で符号を見る）
+  charged は全カード（`CARD_LIST`）の変動費のうち `transfer && transferTargetCard(payee, name) === cardId`。
+  recorded は `cardId` の変動費で `transfer` でないもの（`signedAmount` で符号を見る）
 - 残高: `cc_ic_balance_{cardId}` = `{ balance: number, at: string }`。`saveIcBalance` は `bumpDataVersion()`
 
 ### 画面
@@ -361,7 +361,7 @@ estimateResidentTax(withholding): {
 }
 residentTaxPreview(now): { year, from: 'YYYY-06', current, next, diff, actual? } | null
 ```
-- 定数（`taxTables.js`）: 基礎控除の差（年分と所得から `basicDeductionFor` で出す）、所得割 10%、調整控除 2,500（課税所得 > 200 万）/
+- 定数（`taxTables.js`）: 基礎控除の差（年分と所得から `incomeTaxBasicFor` と `residentBasicFor` で出す）、所得割 10%、調整控除 2,500（課税所得 > 200 万）/
   人的控除差 × 5%（≤ 200 万。人的控除差は基礎控除分 50,000 のみを既定とし、扶養は非目標）、
   均等割 4,000 と森林環境税 1,000（2024 年度〜。合わせて 5,000）。**自治体の HP で照合**（均等割の超過課税がある自治体は
   設定 `cc_tax_profile.perCapitaExtra` で足せるようにする）

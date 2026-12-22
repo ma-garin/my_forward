@@ -89,6 +89,17 @@ describe('対象になる請求', () => {
     expect(upcomingPayments(new Date(2026, 9, 16)).map((p) => p.ym)).toEqual(['2026-08', '2026-09'])
   })
 
+  it('年末年始の休みで延びた引き落としは、次の締めを過ぎても残る', () => {
+    // 1 日締め・翌月末払い。12/31 の引き落としは、銀行が開く 1/4 になる
+    saveCards(DEFAULT_CARD_LIST.map((c) => (c.id === 'jcb' ? { ...c, cutoffDay: 1, paymentDay: 31 } : c)))
+    put('jcb', '2026-08', 0)
+    put('jcb', '2026-10', 50000)
+    const on = (d) => new Date(2027, 0, d, 12)
+    expect([1, 2, 4].map((d) => upcomingPayments(on(d)).map((p) => p.payDate))).toEqual(
+      [1, 2, 4].map(() => [new Date(2027, 0, 4)]))
+    expect([4, 5].map((d) => unpaidTotal(on(d)))).toEqual([50000, 0])
+  })
+
   it('未払いの合計には、締めて引き落としを待つ分と、今のサイクルの分が入る', () => {
     put('jcb', '2026-07', 99999)  // 9/10 に引き落とし済み
     put('jcb', '2026-09', 5000)

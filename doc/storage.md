@@ -101,6 +101,8 @@ FixedItem = {
   intervalMonths?: number   // recurrence=interval: 間隔ヶ月数
   baseYm?: string           // recurrence=interval: 基準月 (YYYY-MM)
   targetYm?: string         // recurrence=once: 対象月 (YYYY-MM)
+  seriesId?: string         // 途中の月で 2 件に分けた固定費が同じ契約だと分かる印
+                            // （元の id）。分けていなければ持たない
 }
 
 // クレカ変動費アイテム
@@ -167,6 +169,8 @@ SimData = {
 
 CustomItem = {
   id: string; label: string; amount: number
-  taxable?: boolean         // 支給項目のみ。true = 所得税・雇用保険の計算に入れる
+  taxable?: boolean         // 支給項目のみ。true = 所得税・雇用保険の計算に入れる。
+                            // 印の無い前からの項目は手取りの計算には入れず、ふるさと納税の
+                            // 年収には入れる（年収から除くのは false と答えたものだけ）
 }
 ```

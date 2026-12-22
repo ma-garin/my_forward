@@ -15,12 +15,16 @@ import { currentBillingYm, getCCTotal } from './finance'
  * まだ引き落とされていない請求。締めたものも、今のサイクルの途中のものも含む。
  *
  * 支払日が締め日より後ろのカード（15 日締め 28 日払い）では、締めた請求が
- * 2 つ同時に残る日があるので、2 つ前の請求月まで見る。
+ * 2 つ同時に残る日がある。1〜3 日締め・月末払いなら、年末年始の休みで 1/4 に
+ * 延びた請求が 3 つ前の請求月になる。
  */
+export const UNPAID_MONTHS_BACK = 3
+const CYCLE_OFFSETS = Array.from({ length: UNPAID_MONTHS_BACK + 1 }, (_, i) => i - UNPAID_MONTHS_BACK)
+
 function unpaidCycles(now) {
   return CARD_LIST.filter((c) => !c.noBilling).flatMap((card) => {
     const current = currentBillingYm(card.cutoffDay, now)
-    return [-2, -1, 0].map((n) => {
+    return CYCLE_OFFSETS.map((n) => {
       const ym = addMonth(current, n)
       const { payDate } = cycleDatesForYm(card, ym)
       return { card, ym, payDate, closed: isCycleClosed(card, ym, now), amount: getCCTotal(card.id, ym).total }

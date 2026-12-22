@@ -94,9 +94,11 @@ describe('年収の集め方', () => {
     expect(furusatoLimit(2026, AUTUMN).income).toBe(470000 * 12)
   })
 
-  it('自分で足した支給は、税の対象にしたものだけ年収に入れる', () => {
+  it('自分で足した支給は、対象外と答えたものだけ年収から除く（印の無い前からの項目は入れる）', () => {
     const items = (taxable) => ({ '2026-01': { payItems: [{ id: 'a', label: '手当', amount: 10000, taxable }] } })
     seedTab(items(true))
+    expect(furusatoLimit(2026, AUTUMN).income).toBe(480000 * 12)
+    seedTab(items(undefined))
     expect(furusatoLimit(2026, AUTUMN).income).toBe(480000 * 12)
     seedTab(items(false))
     expect(furusatoLimit(2026, AUTUMN).income).toBe(470000 * 12)
