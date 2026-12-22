@@ -2,9 +2,12 @@ package com.magarin.myforward;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ContentResolver;
 import android.content.Intent;
+import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
+import android.provider.OpenableColumns;
 
 import androidx.activity.result.ActivityResult;
 
@@ -16,7 +19,6 @@ import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -73,11 +75,16 @@ public class SaveFilePlugin extends Plugin {
     private void finish(PluginCall call, Uri target) {
         File source = sourceOf(call);
         try {
-            if (target != null) copy(source, target);
+            if (target != null) {
+                File shelter = new File(getContext().getCacheDir(), source.getName() + ".previous");
+                SafeWriter.write(source, new Picked(target), shelter);
+            }
             JSObject result = new JSObject();
             result.put("saved", target != null);
             result.put("name", source.getName());
             call.resolve(result);
+        } catch (SafeWriter.PreviousLostException e) {
+            call.reject("選んだ場所に書き込めず、上書きしようとしたファイルも読めなくなりました", e);
         } catch (IOException | RuntimeException e) {
             call.reject(source.isFile() ? "選んだ場所に書き込めませんでした" : NO_SOURCE, e);
         } finally {
@@ -86,42 +93,62 @@ public class SaveFilePlugin extends Plugin {
         }
     }
 
-    private void copy(File source, Uri target) throws IOException {
-        try (InputStream in = new FileInputStream(source)) {
-            // ここまでの失敗では、選んだ場所にあるものに触れていない
-            OutputStream out = openForWrite(target);
-            try (OutputStream closing = out) {
-                byte[] buffer = new byte[64 * 1024];
-                for (int n = in.read(buffer); n >= 0; n = in.read(buffer)) closing.write(buffer, 0, n);
+    /** 利用者が選んだ場所 */
+    private final class Picked implements SafeWriter.Target {
+
+        private final Uri uri;
+        private final ContentResolver resolver = getContext().getContentResolver();
+
+        Picked(Uri uri) {
+            this.uri = uri;
+        }
+
+        @Override
+        public InputStream read() throws IOException {
+            try {
+                InputStream in = resolver.openInputStream(uri);
+                if (in == null) throw new FileNotFoundException(uri.toString());
+                return in;
             } catch (IOException | RuntimeException e) {
-                // 途中までのファイルを、使える控えだと思わせない
-                discard(target);
-                throw e;
+                // 作ったばかりで中身の無いうちは、読めない保存先がある
+                if (size() > 0) throw e;
+                return null;
             }
         }
-    }
 
-    /**
-     * 前の中身を消してから書く（"wt"）。"w" だけでは消えないことがあり、今あるファイルを
-     * 選んで上書きすると、短くなったぶんだけ前の続きが後ろに残って読めないファイルになる。
-     */
-    private OutputStream openForWrite(Uri target) throws IOException {
-        OutputStream out;
-        try {
-            out = getContext().getContentResolver().openOutputStream(target, "wt");
-        } catch (FileNotFoundException | IllegalArgumentException | UnsupportedOperationException e) {
-            // "wt" を受け付けない保存先
-            out = getContext().getContentResolver().openOutputStream(target, "w");
+        /**
+         * 前の中身を消してから書く（"wt"）。"w" だけでは消えないことがあり、今あるファイルを
+         * 選んで上書きすると、短くなったぶんだけ前の続きが後ろに残って読めないファイルになる。
+         */
+        @Override
+        public OutputStream write() throws IOException {
+            OutputStream out;
+            try {
+                out = resolver.openOutputStream(uri, "wt");
+            } catch (FileNotFoundException | IllegalArgumentException | UnsupportedOperationException e) {
+                // "wt" を受け付けない保存先
+                out = resolver.openOutputStream(uri, "w");
+            }
+            if (out == null) throw new FileNotFoundException(uri.toString());
+            return out;
         }
-        if (out == null) throw new FileNotFoundException(target.toString());
-        return out;
-    }
 
-    private void discard(Uri target) {
-        try {
-            DocumentsContract.deleteDocument(getContext().getContentResolver(), target);
-        } catch (Exception ignored) {
-            // 消せない保存先もある。書けなかったことは呼び出し元が知らせる
+        @Override
+        public void delete() {
+            try {
+                DocumentsContract.deleteDocument(resolver, uri);
+            } catch (Exception ignored) {
+                // 消せない保存先もある。書けなかったことは呼び出し元が知らせる
+            }
+        }
+
+        /** 分からなければ 0 */
+        private long size() {
+            try (Cursor c = resolver.query(uri, new String[] { OpenableColumns.SIZE }, null, null, null)) {
+                return c != null && c.moveToFirst() ? c.getLong(0) : 0;
+            } catch (RuntimeException e) {
+                return 0;
+            }
         }
     }
 
