@@ -123,7 +123,7 @@ export default function SearchScreen({ onClose, onChanged }) {
 
   // 端末の戻るボタンで検索だけを閉じる（積まないとアプリごと閉じる）
   useEffect(() => {
-    if (!window.history.state?.searchOpen) pushScreen({ searchOpen: true })
+    pushScreen({ searchOpen: true })
     // 上に重ねた画面（編集・支出の追加）が閉じただけなら、まだ自分の段にいる
     const onPop = () => { if (!window.history.state?.searchOpen) onClose() }
     window.addEventListener('popstate', onPop)

@@ -67,7 +67,7 @@ function DonationNote({ year, estimate }) {
   return (
     <Box sx={{ mt: 1 }}>
       <Typography sx={{ fontSize: 13, fontWeight: 600 }}>
-        ふるさと納税の寄付分 年 −¥{fmt(credit)}{monthly > 0 && `（月およそ −¥${fmt(monthly)}）`}
+        ふるさと納税で年 ¥{fmt(credit)} 減る見込み{monthly > 0 && `（月およそ ¥${fmt(monthly)}）`}
       </Typography>
       <Typography sx={CAPTION_SX}>
         {year}年の寄付 ¥{fmt(donated)}{donated > limit && `（上限の目安 ¥${fmt(limit)} まで）`}から出した額で、上の見込みには入れていません。確定申告をすると、一部は所得税で戻ります。

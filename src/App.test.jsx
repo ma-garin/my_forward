@@ -256,6 +256,18 @@ describe('設定の開閉', () => {
     render(<App />)
     expect(await screen.findByRole('dialog', { name: 'アプリ情報' })).toBeInTheDocument()
   })
+
+  it.each([
+    ['支出の追加', [{ addExpenseOpen: true }], null],
+    ['検索とその中の編集', [{ searchOpen: true }, { searchOpen: true, layer: 1, layers: [1] }], null],
+    ['設定の中のダイアログ', [{ settings: true, page: 'appInfo' }, { settings: true, page: 'appInfo', layer: 1, layers: [1] }],
+      { settings: true, page: 'appInfo' }],
+  ])('%sを開いたまま読み直されても、空振りする「戻る」を残さない', async (_, steps, rest) => {
+    steps.forEach((step) => window.history.pushState(step, ''))
+    render(<App />)
+    await waitFor(() => expect(window.history.state).toEqual(rest))
+    expect(screen.queryByRole('dialog', { name: 'アプリ情報' }) !== null).toBe(rest !== null)
+  })
 })
 
 describe('知らせ', () => {

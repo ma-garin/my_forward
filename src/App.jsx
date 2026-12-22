@@ -90,8 +90,10 @@ function readSettings(state) {
   return { open: true, page: SETTINGS_PAGES[state.page] ? state.page : null }
 }
 
+const opensSettings = (state) => readSettings(state).open
+
 function AppInner() {
-  useAndroidBack()
+  useAndroidBack(opensSettings)
   useKeyboardInset()
   useReminderSync()
   useWidgetSync()

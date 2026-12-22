@@ -132,7 +132,7 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
   const onCloseRef = useRef(onClose)
   useEffect(() => { onCloseRef.current = onClose })
   useEffect(() => {
-    if (!window.history.state?.addExpenseOpen) pushScreen({ addExpenseOpen: true })
+    pushScreen({ addExpenseOpen: true })
     // この画面の上に重ねた画面が閉じただけなら、まだ自分の段にいる
     const handlePop = () => { if (!window.history.state?.addExpenseOpen) onCloseRef.current() }
     window.addEventListener('popstate', handlePop)

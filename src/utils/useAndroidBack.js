@@ -66,11 +66,13 @@ export const goBackUntil = (until) => whenStill(() => {
 })
 
 /**
- * 閉じられる画面を開くときは必ずこれを通す。
+ * 閉じられる画面を開くときは必ずこれを通す。もうその画面の段にいれば積まない。
  * 履歴とシステム側の戻るの扱いを一致させるため、pushState を直接呼ばない。
  */
 export const pushScreen = (state) => whenStill(() => {
-  const below = (window.history.state?.layers ?? []).filter(isOpen)
+  const now = window.history.state
+  if (Object.keys(state).every((key) => now?.[key] === state[key])) return
+  const below = (now?.layers ?? []).filter(isOpen)
   push(below.length > 0 ? { ...state, layers: below } : state)
 })
 
@@ -149,9 +151,17 @@ export function useDialogStep(open, onBack) {
   }, [open])
 }
 
-export function useAndroidBack() {
-  // 開いたまま読み直されると、もう無いダイアログの段が履歴に残っている
-  useEffect(settle, [])
+/**
+ * アプリの外枠で 1 回だけ使う。
+ *
+ * @param {(state: object) => boolean} restores ページを読み直しても開き直す画面の段か
+ */
+export function useAndroidBack(restores) {
+  // 開いたまま読み直されると、もう無い画面やダイアログの段が履歴に残っている。
+  // 残すと、最初の「戻る」が何も起きない回になる
+  useEffect(() => {
+    goBackUntil((state) => !state || (state.layer ? isOpen(state.layer) : restores(state)))
+  }, [restores])
 
   useEffect(() => {
     if (!isNative()) return

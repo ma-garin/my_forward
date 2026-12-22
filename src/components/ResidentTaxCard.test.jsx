@@ -44,7 +44,7 @@ describe('6月からの住民税のカード', () => {
       { id: 'f', name: '返礼品', payee: 'さとふる', amount: 32000, category: 'その他', date: '2026-08-10' },
     ])
     show()
-    expect(await screen.findByText('ふるさと納税の寄付分 年 −¥30,000（月およそ −¥2,500）')).toBeInTheDocument()
+    expect(await screen.findByText('ふるさと納税で年 ¥30,000 減る見込み（月およそ ¥2,500）')).toBeInTheDocument()
     expect(screen.getByText(/2026年の寄付 ¥32,000から出した額で/)).toBeInTheDocument()
     expect(screen.getByText('2027年6月から月 ¥21,500（+¥1,700）')).toBeInTheDocument()   // 見込みは変えない
   })
@@ -55,7 +55,7 @@ describe('6月からの住民税のカード', () => {
       { id: 'f', name: '返礼品', payee: 'さとふる', amount: 3000, category: 'その他', date: '2026-08-10' },
     ])
     show()
-    expect(await screen.findByText('ふるさと納税の寄付分 年 −¥1,000')).toBeInTheDocument()
+    expect(await screen.findByText('ふるさと納税で年 ¥1,000 減る見込み')).toBeInTheDocument()
   })
 
   it('1 回押すと反映され、知らせから元に戻せる', () => {

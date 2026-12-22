@@ -132,7 +132,8 @@ const toDraft = (value, allowZero) => {
  *
  * onChange には必ず計算し終えた数字だけの文字列を渡す（消したときは空文字）。
  * シートの外を押したときと戻るで閉じたときも、打ち直していればその額で確定する。
- * 捨てると、入れたつもりの金額が黙って元に戻ってしまう。
+ * 捨てると、入れたつもりの金額が黙って元に戻ってしまう。消したまま・マイナスなど、
+ * 欄に入れられない額のときだけ、元の額を残す。
  */
 export default function AmountField({ value, onChange, large = false, dark = false, label, placeholder = '0', autoFocus = false, inputSx = {}, allowZero = false, error = false, helperText }) {
   // autoFocus … 開いてすぐ入力できるよう、最初からシートを出しておく
