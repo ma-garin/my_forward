@@ -70,7 +70,7 @@ final class SafeWriter {
     private static final String CANNOT_WRITE = "選んだ場所に書き込めませんでした";
     private static final String UNTOUCHED = "上書きしようとしたファイルは、元のままです";
     private static final String CANNOT_READ = "選んだファイルの今の中身を読めないので、書き込みをやめました。"
-        + "ファイルには触れていません。別の保存先を選んでください";
+        + "ファイルには触れていません。別の保存先を選ぶか、「ほかのアプリに送る」を使ってください";
     private static final String CANNOT_KEEP = "上書きするファイルの中身を先に控えられないので、書き込みをやめました。"
         + "元のファイルはそのままです。別の名前か場所を選んでください";
     private static final String DIFFERENT = "書き込んだファイルを読み返すと、中身が違っていました。別の場所に書き出してください";

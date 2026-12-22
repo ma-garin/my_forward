@@ -256,8 +256,12 @@ public class SaveFilePlugin extends Plugin {
             try {
                 Os.fsync(((FileOutputStream) out).getFD());
             } catch (ErrnoException e) {
-                // EINVAL は「待つ仕組みが無い」（クラウドの保存先など）。中身は読み返して確かめる
-                if (e.errno != OsConstants.EINVAL) throw new IOException(e);
+                // 書けていないと分かるものだけを失敗にする。ほかは「待つ仕組みが無い」（クラウドなど。
+                // 返す番号は保存先しだい）で、失敗にすると、書けているのに保存できない場所になる。
+                // 中身は、このあと読み返して確かめる
+                if (e.errno == OsConstants.EIO || e.errno == OsConstants.ENOSPC || e.errno == OsConstants.EDQUOT) {
+                    throw new IOException(e);
+                }
             }
         }
     }
