@@ -68,6 +68,16 @@ android {
     }
 }
 
+// 端末で動かす試験は、記録を消すところから始め、終わるとアプリごと消す。
+// 使っているスマホがつながっているときは回さない。
+tasks.matching { it.name == 'connectedReleaseAndroidTest' }.configureEach {
+    doFirst {
+        def phones = [android.adbExecutable.path, 'devices'].execute().text.readLines()
+                .findAll { it.contains('\t') && !it.startsWith('emulator-') }
+        if (phones) throw new GradleException("エミュレータ以外の端末がつながっています。家計の記録が消えるので中止しました: ${phones}")
+    }
+}
+
 repositories {
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'

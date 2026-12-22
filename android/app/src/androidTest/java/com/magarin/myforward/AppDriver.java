@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.util.Log;
@@ -78,6 +79,9 @@ final class AppDriver {
 
     /** 記録をこの 1 件だけにして、開き直したところから始める */
     void start(String key, String value) throws IOException {
+        // 使っているスマホで動かすと、家計の記録が消える
+        if (!Build.MODEL.startsWith("sdk_")) throw new AssertionError("エミュレータでだけ動かす: " + Build.MODEL);
+
         for (String pkg : new String[] { "com.google.android.documentsui", "com.android.documentsui" }) {
             // 前の試験で選んだ場所を覚えていると、開く場所が変わる
             shell("pm clear " + pkg);

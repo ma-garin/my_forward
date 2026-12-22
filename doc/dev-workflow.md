@@ -212,8 +212,9 @@ signingConfig（ciDebug。release ビルドもこれで署名する）に**明�
   ブラウザのテストでは「呼んだ」ところまでしか見えず、共有シートを開くだけの書き出しを
   「保存できる」と思い込んでいた。試験は `android/app/src/androidTest/`、画面の探し方は `AppDriver`。
   CI がエミュレータ（Android 15・360dp 幅）で回し、押したときの画面は成果物
-  `emulator-screenshots` とログ（base64）に残る。手元に端末をつないだときは
-  `./gradlew :app:connectedReleaseAndroidTest`
+  `emulator-screenshots` とログ（base64）に残る。手元のエミュレータでは
+  `./gradlew :app:connectedReleaseAndroidTest`。**使っているスマホでは回さない。** 記録を消すところから
+  始め、終わるとアプリごと消える（エミュレータ以外がつながっていると止まるようにしてある）
 - 起動 Intent（ショートカット・共有シート）は `MainActivity` が 1 回だけ流す。
   プラグインから `getActivity().getIntent()` を読まない（中身は空にしてある）
 - Capacitor を上げたら `android/variables.gradle`・AGP・Gradle の版を
