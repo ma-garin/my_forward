@@ -133,9 +133,11 @@ jobs:
         run: ./gradlew :app:connectedReleaseAndroidTest --no-daemon
 
       # 押したときの画面。落ちたときは、そのときの画面と文字も残る。
-      # ログにも出す（成果物を取りに行けない環境から見るため。中身は試験用の記録だけ）
+      # ログにも出す（成果物を取りに行けない環境から見るため。中身は試験用の記録だけ）。
+      # 端末が無いと adb は待ち続けるので、取り消したときは動かさず、時間も切る
       - name: Collect screenshots
-        if: always()
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
         run: |
           ADB="$ANDROID_HOME/platform-tools/adb"
           "$ADB" logcat -d -v raw -s E2E:* AndroidRuntime:E || true
@@ -149,7 +151,7 @@ jobs:
           done
 
       - name: Upload screenshots
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: emulator-screenshots
