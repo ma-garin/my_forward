@@ -36,10 +36,29 @@ public class NotificationCaptureService extends NotificationListenerService {
     /** つながっているリスナー。切れているあいだは null */
     private static volatile NotificationCaptureService connected;
 
+    /** 記録したら呼ぶ相手（開いているアプリの画面）。開いていなければ null */
+    private static volatile Runnable watcher;
+
+    /** 相手は 1 つだけ（あとから来たほう） */
+    static void watch(Runnable onRecorded) {
+        watcher = onRecorded;
+    }
+
+    /** もう別の相手に替わっていれば何もしない */
+    static void unwatch(Runnable onRecorded) {
+        if (watcher == onRecorded) watcher = null;
+    }
+
+    private static void tellRecorded() {
+        Runnable onRecorded = watcher;
+        if (onRecorded != null) onRecorded.run();
+    }
+
     @Override
     public void onListenerConnected() {
         connected = this;
         recordActive();
+        tellRecorded();
     }
 
     @Override
@@ -53,7 +72,9 @@ public class NotificationCaptureService extends NotificationListenerService {
     public void onNotificationPosted(StatusBarNotification sbn) {
         try {
             JSONObject record = toRecord(sbn);
-            if (record != null) NotificationStore.addRecords(this, Collections.singletonList(record));
+            if (record == null) return;
+            NotificationStore.addRecords(this, Collections.singletonList(record));
+            tellRecorded();
         } catch (Exception e) {
             // 通知の取りこぼしでアプリを落とさない。1 件失敗しても次を受け続ける。
             Log.w(TAG, "通知の記録に失敗しました", e);
@@ -61,7 +82,7 @@ public class NotificationCaptureService extends NotificationListenerService {
     }
 
     /**
-     * 通知欄に今ある通知を記録に足す（記録を読む直前に呼ぶ）。
+     * 通知欄に今ある通知を記録に足す（記録を読む直前に呼ぶ。読む本人が呼ぶので知らせない）。
      * リスナーが切れていれば、つなぎ直しを頼む（つながった時点で拾い直す）。
      */
     static void syncActive(Context context) {

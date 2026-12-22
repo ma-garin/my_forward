@@ -9,13 +9,13 @@ const RECORDS = [
   { packageName: 'com.example.chat', postTime: 1, title: 'お知らせ', text: 'ポイントの期限が近づいています' },
 ]
 
-const native = vi.hoisted(() => ({ records: null, changed: null }))
+const native = vi.hoisted(() => ({ records: null, recorded: null }))
 vi.mock('../utils/notificationCapture', () => ({
   isCaptureAvailable: () => true,
   isPermissionGranted: async () => true,
   openPermissionSettings: async () => {},
   getRecords: async () => native.records ?? RECORDS,
-  onRecordsChanged: (fn) => { native.changed = fn; return () => { native.changed = null } },
+  onRecorded: (fn) => { native.recorded = fn; return () => { native.recorded = null } },
   clearRecords: async () => {},
   getAllowedPackages: async () => [],
   setAllowedPackages: async () => {},
@@ -49,9 +49,9 @@ describe('通知の取り込みの設定', () => {
     await screen.findByText('通知へのアクセスは許可されています。')
     expect(screen.queryByText(/未確定の支出へ/)).toBeNull()
     native.records = null
-    act(() => native.changed())
+    act(() => native.recorded())
     expect(await screen.findByText(/未確定の支出へ：PayPay ¥500/)).toBeInTheDocument()
     unmount()
-    expect(native.changed).toBeNull()
+    expect(native.recorded).toBeNull()
   })
 })

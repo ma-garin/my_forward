@@ -3,11 +3,11 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { loadInbox } from './inbox'
 import { useInbox } from './useInbox'
 
-const native = vi.hoisted(() => ({ available: true, records: [], reads: 0, changed: null }))
+const native = vi.hoisted(() => ({ available: true, records: [], reads: 0, recorded: null }))
 vi.mock('./notificationCapture', () => ({
   isCaptureAvailable: () => native.available,
   getRecords: async () => { native.reads += 1; return native.records },
-  onRecordsChanged: (fn) => { native.changed = fn; return () => { native.changed = null } },
+  onRecorded: (fn) => { native.recorded = fn; return () => { native.recorded = null } },
 }))
 
 const purchase = (shop, amount, postTime) => ({
@@ -15,17 +15,17 @@ const purchase = (shop, amount, postTime) => ({
 })
 const look = (state) => vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state)
 
-beforeEach(() => Object.assign(native, { available: true, records: [], reads: 0, changed: null }))
+beforeEach(() => Object.assign(native, { available: true, records: [], reads: 0, recorded: null }))
 afterEach(() => vi.restoreAllMocks())
 
 describe('通知から作った下書きの読み直し', () => {
-  it('開いた瞬間に間に合わなかった通知も、記録が変わった合図で出る', async () => {
+  it('開いた瞬間に間に合わなかった通知も、記録した合図で出る', async () => {
     const { result } = renderHook(() => useInbox())
     await waitFor(() => expect(native.reads).toBe(1))
     expect(result.current.drafts).toEqual([])
 
     native.records = [purchase('テスト店', '1,840', 1000)]
-    act(() => native.changed())
+    act(() => native.recorded())
     await waitFor(() => expect(result.current.drafts.map((d) => [d.payee, d.amount])).toEqual([['テスト店', 1840]]))
     expect(loadInbox()).toHaveLength(1)
   })
@@ -35,7 +35,7 @@ describe('通知から作った下書きの読み直し', () => {
     await waitFor(() => expect(native.reads).toBe(1))
     look('hidden')
     native.records = [purchase('A', '100', 1000), purchase('B', '200', 2000)]
-    act(() => { native.changed(); native.changed() })
+    act(() => { native.recorded(); native.recorded() })
     expect(native.reads).toBe(1)
 
     look('visible')
@@ -48,6 +48,6 @@ describe('通知から作った下書きの読み直し', () => {
     const { unmount } = renderHook(() => useInbox())
     await waitFor(() => expect(native.reads).toBe(1))
     unmount()
-    expect(native.changed).toBeNull()
+    expect(native.recorded).toBeNull()
   })
 })

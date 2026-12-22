@@ -222,7 +222,7 @@ NotificationCaptureService(Java)  通知を SharedPreferences に貯める
   → utils/notificationCapture.js  ネイティブから読む
   → utils/parseCardNotification.js 文面 → 下書き（金額・日時・利用先・カード）
   → utils/inbox.js                重複を潰して cc_inbox に貯める / 承認して変動費へ
-  → utils/useInbox.js             起動時・復帰時・記録が変わったときに読み直す
+  → utils/useInbox.js             起動時・復帰時・開いている間に記録したときに読み直す
   → components/InboxCard.jsx      クレカタブの「未確定の支出」（どのカードを見ていても全部出す）
 ```
 
@@ -257,9 +257,10 @@ NotificationCaptureService(Java)  通知を SharedPreferences に貯める
 （1 件だけの通知を見出しで出すアプリがある。金額の無い見出しはパーサが落とす）。
 
 **開いた瞬間の読み直しだけにも頼らない。** つなぎ直しが済むのは、アプリを開いてから少しあと。
-拾い直した通知は開いた瞬間の読み直しに間に合わず、もう一度開き直すまで出なかった。記録が
-変わったらネイティブ側が知らせ（`recordsChanged`）、見えている画面が開いたまま読み直す
-（`onRecordsChanged`）。後ろに回っている間は読まない（通知は全アプリぶん届く）。
+拾い直した通知は開いた瞬間の読み直しに間に合わず、もう一度開き直すまで出なかった。記録したら
+ネイティブ側が知らせ（`recorded`）、見えている画面が開いたまま読み直す（`onRecorded`）。
+後ろに回っている間は読まない（通知は全アプリぶん届く）。`getRecords` の中で拾い直したぶんは
+知らせない（読む → 記録 → 知らせ → 読む、と回り続ける形を作らない）。
 
 ### 文面から何を拾うか
 

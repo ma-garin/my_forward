@@ -9,7 +9,7 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import CheckIcon from '@mui/icons-material/Check'
 import {
   isCaptureAvailable, isPermissionGranted, openPermissionSettings,
-  getRecords, onRecordsChanged, clearRecords, getAllowedPackages, setAllowedPackages,
+  getRecords, onRecorded, clearRecords, getAllowedPackages, setAllowedPackages,
 } from '../utils/notificationCapture'
 import { explainCardNotification } from '../utils/parseCardNotification'
 import { CARDS } from '../utils/ccStorage'
@@ -90,7 +90,7 @@ export default function NotificationCaptureSettings() {
   useEffect(() => {
     const reloadIfVisible = () => { if (document.visibilityState === 'visible') reload() }
     document.addEventListener('visibilitychange', reloadIfVisible)
-    const stop = onRecordsChanged(reloadIfVisible)
+    const stop = onRecorded(reloadIfVisible)
     return () => {
       document.removeEventListener('visibilitychange', reloadIfVisible)
       stop()

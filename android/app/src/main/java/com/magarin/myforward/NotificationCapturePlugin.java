@@ -21,22 +21,22 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name = "NotificationCapture")
 public class NotificationCapturePlugin extends Plugin {
 
-    private final Runnable tellChanged = () -> notifyListeners("recordsChanged", new JSObject());
+    private final Runnable tellRecorded = () -> notifyListeners("recorded", new JSObject());
 
     /**
-     * 記録が増えたら画面に知らせる。
+     * アプリを開いている間に記録したら、画面に知らせる。
      *
      * 切れていた受け取りがつながって通知欄を拾い直せるのは、アプリを開いてから少しあと。
      * 開いた瞬間の読み直し（getRecords）には間に合わず、もう一度開き直すまで出なかった
      */
     @Override
     public void load() {
-        NotificationStore.watch(tellChanged);
+        NotificationCaptureService.watch(tellRecorded);
     }
 
     @Override
     protected void handleOnDestroy() {
-        NotificationStore.unwatch(tellChanged);
+        NotificationCaptureService.unwatch(tellRecorded);
     }
 
     /**
