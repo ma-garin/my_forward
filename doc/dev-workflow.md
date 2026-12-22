@@ -65,7 +65,7 @@ git checkout -B <作業ブランチ> origin/main
 
 | ワークフロー | 走るとき | すること |
 |---|---|---|
-| `ci.yml` | PR（自動）・手動 | lint・テスト・ビルド。Android に関わる変更（書き出しの処理を含む）があれば、release APK を組み立て、エミュレータに入れて実際に押す。公開はしない |
+| `ci.yml` | PR（自動）・手動 | lint・テスト・ビルド。Android に関わる変更（書き出し・通知・更新の確認の JS を含む）があれば、release APK を組み立て、エミュレータに入れて実際に押す。公開はしない |
 | `android.yml` | `claude/apk-*` への push・手動 | テスト → release APK → 署名の照合 → リリース公開 |
 | `deploy.yml` | `claude/pages-*` への push・手動 | テスト → ビルド → Web 版（GitHub Pages）の公開 |
 

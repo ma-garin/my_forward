@@ -70,8 +70,8 @@ jobs:
           echo "$FILES"
           # package.json は Capacitor の版とアプリのバージョンの出どころ。
           # vite.config.js・scripts/・index.html・public/ は build:android の材料。
-          # src の 4 つは書き出しと読み込み（端末の「ファイル」で保存先を選ぶところ）
-          if grep -qE '^(android/|capacitor\.config\.|package(-lock)?\.json$|vite\.config\.js$|scripts/|index\.html$|public/|\.github/workflows/(ci|android)\.yml$|src/utils/(saveFile|exportBackup|backup)\.js$|src/settings/DataSettings\.jsx$)' <<< "$FILES"; then
+          # src は、端末の機能（「ファイル」・通知・アプリの更新）を使うところ
+          if grep -qE '^(android/|capacitor\.config\.|package(-lock)?\.json$|vite\.config\.js$|scripts/|index\.html$|public/|\.github/workflows/(ci|android)\.yml$|src/utils/(saveFile|exportBackup|backup|autoBackup|restoreFlow|notificationCapture|useInbox|appUpdate)\.js$|src/settings/(DataSettings|AppInfo)\.jsx$)' <<< "$FILES"; then
             echo "android=true" >> "$GITHUB_OUTPUT"
           else
             echo "android=false" >> "$GITHUB_OUTPUT"
@@ -106,6 +106,7 @@ jobs:
 
       # 360dp 幅の小さめのスマホ（SD カード入り）。KVM が使えないと起動に 10 分以上かかる
       - name: Start emulator
+        id: emulator
         env:
           ANDROID_AVD_HOME: ${{ runner.temp }}/avd
           IMAGE: system-images;android-35;google_apis;x86_64
@@ -134,9 +135,9 @@ jobs:
 
       # 押したときの画面。落ちたときは、そのときの画面と文字も残る。
       # ログにも出す（成果物を取りに行けない環境から見るため。中身は試験用の記録だけ）。
-      # 端末が無いと adb は待ち続けるので、取り消したときは動かさず、時間も切る
+      # 端末が無いと adb は待ち続けるので、起動しなかったとき・取り消したときは動かさず、時間も切る
       - name: Collect screenshots
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' }}
         timeout-minutes: 3
         run: |
           ADB="$ANDROID_HOME/platform-tools/adb"
@@ -151,7 +152,7 @@ jobs:
           done
 
       - name: Upload screenshots
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: emulator-screenshots

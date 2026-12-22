@@ -46,8 +46,7 @@ public class ExportToFilesTest {
     private static final String KEY = "cc_fixed_jcb";
     private static final String RECORD =
         "[{\"id\":\"e2e\",\"name\":\"電気\",\"amount\":12345,\"category\":\"光熱費\",\"day\":10}]";
-    private static final String FILE =
-        "myforward_backup_" + new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + ".json";
+    private static final String FILE = "myforward_backup_" + today("yyyy-MM-dd") + ".json";
 
     private static final BySelector SAVE = By.res("android:id/button1");
     private static final BySelector FILE_NAME = By.clazz("android.widget.EditText");
@@ -66,6 +65,10 @@ public class ExportToFilesTest {
         app.tap("設定を開く");
         app.tap("データ管理");
         app.waitForText("まだ書き出していません");
+    }
+
+    private static String today(String pattern) {
+        return new SimpleDateFormat(pattern, Locale.US).format(new Date());
     }
 
     /** 選んだ場所にできたファイル。無ければ空 */
@@ -165,12 +168,14 @@ public class ExportToFilesTest {
     @Test
     public void 書いている途中で落とされたら_次に開いたときに知らせ_前の中身から戻せる() throws Exception {
         String before = RECORD.replace("12345", "67890");
+        // 90 日たつと片付けられるので、決まった日付にしない
+        String kept = "myforward_kept_" + today("yyyy-MM-dd") + "_174000.json";
+        String at = today("M/d") + " 17:40";
         app.backups().mkdirs();
         File cache = app.context.getCacheDir();
         write(new File(cache, FILE + ".writing"), "{}");
-        write(new File(app.backups(), "myforward_kept_2026-12-22_174000.json"),
-            new JSONObject().put(KEY, before).toString());
-        write(new File(app.backups(), "myforward_kept_2026-12-22_174001.json.part"), "{");
+        write(new File(app.backups(), kept), new JSONObject().put(KEY, before).toString());
+        write(new File(app.backups(), kept.replace("174000", "174001") + SafeWriter.PART), "{");
         // 1 日より前に、ほかのアプリへ送ったときのもの
         File shared = new File(cache, "myforward_backup_2026-12-01.json");
         write(shared, "{}");
@@ -180,13 +185,13 @@ public class ExportToFilesTest {
         app.waitForText("前の書き出しは途中で止まりました");
         app.screenshot("7-interrupted");
         assertFalse("家計の中身を残さない", shared.exists());
-        assertEquals(Collections.singletonList("myforward_kept_2026-12-22_174000.json"), keptFiles());
+        assertEquals(Collections.singletonList(kept), keptFiles());
 
         app.tap("設定を開く");
         app.tap("データ管理");
         app.waitForText("この日時に上書きしたファイルの、元の中身");
-        app.tap("12/22 17:40 の控えから復元");
-        app.waitForText("12/22 17:40 に上書きしたファイルの、元の中身");
+        app.tap(at + " の控えから復元");
+        app.waitForText(at + " に上書きしたファイルの、元の中身");
         app.tap("置き換える");
         app.waitForText("データを置き換えました");
         assertEquals(before, app.js("localStorage.getItem('" + KEY + "')"));

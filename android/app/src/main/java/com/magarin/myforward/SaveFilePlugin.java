@@ -257,7 +257,7 @@ public class SaveFilePlugin extends Plugin {
                 Os.fsync(((FileOutputStream) out).getFD());
             } catch (ErrnoException e) {
                 // EINVAL は「待つ仕組みが無い」（クラウドの保存先など）。中身は読み返して確かめる
-                if (e.errno != OsConstants.EINVAL) throw e.rethrowAsIOException();
+                if (e.errno != OsConstants.EINVAL) throw new IOException(e);
             }
         }
     }

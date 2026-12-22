@@ -103,7 +103,7 @@ public class OnDeviceTest {
 
     /** GitHub の API は回線ごとに回数の上限があり、使い切られていると 403 を返す。リリースの画面は実物を見にいく */
     @Test
-    public void 更新の確認は_APIに断られても_リリースの画面から番号を読む() {
+    public void 更新の確認は_APIに断られても_リリースの画面から番号を読む() throws Exception {
         app.js("window.fetch = () => Promise.resolve(new Response('', { status: 403 }))");
         app.tap("設定を開く");
         app.tap("アプリ情報");
