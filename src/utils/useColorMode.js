@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
+import { writeItem } from './storage'
 
 /**
  * 明るい / 暗いの切り替え。
@@ -35,11 +36,7 @@ export function loadThemeMode() {
 }
 
 export function saveThemeMode(mode) {
-  try {
-    localStorage.setItem(KEY, THEME_MODES.includes(mode) ? mode : 'system')
-  } catch {
-    // 保存できなくても、その場の切り替えは効く
-  }
+  writeItem(KEY, THEME_MODES.includes(mode) ? mode : 'system', { bump: false })
   emit()
 }
 

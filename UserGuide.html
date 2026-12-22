@@ -270,42 +270,38 @@ details.faq-item .faq-body { padding: 0 20px 16px; font-size: 13px; color: #607d
   <!-- アプリ -->
   <section id="app">
     <h2>📱 資産管理アプリについて</h2>
-    <p>スマートフォン（iPhone / Android）で使えるWebアプリです。4つのタブで構成されています。</p>
+    <p>スマートフォンで使えるアプリです（Web 版と Android 版）。4つのタブで構成されています。</p>
 
     <table>
       <tr>
         <th>タブ</th>
         <th>何ができるか</th>
-        <th>状態</th>
       </tr>
       <tr>
-        <td>① 給与シミュレーション</td>
-        <td>残業時間を入力すると手取り額をリアルタイム計算。固定項目は昇給時に編集可能</td>
-        <td><span class="badge badge-green">✅ 完成</span></td>
+        <td>① クレカ</td>
+        <td>カード・現金・電子マネーごとの固定費と変動費。締め日ごとの集計と、上限までの残り</td>
       </tr>
       <tr>
-        <td>② クレジットカード管理</td>
-        <td>JCB・VISAの固定費・変動費を登録し、締め日ごとに集計</td>
-        <td><span class="badge badge-orange">🔨 開発中</span></td>
+        <td>② 家計</td>
+        <td>収入と支出を合わせた月の収支、引き落とし予定、口座の残高と推移、生活費の週予算</td>
       </tr>
       <tr>
-        <td>③ 銀行口座・証券口座</td>
-        <td>複数口座の残高をイベントで管理し、推移を見る</td>
-        <td><span class="badge badge-grey">🔜 未着手</span></td>
+        <td>③ 支出一覧</td>
+        <td>使った日の順に並べた明細と、全期間の検索</td>
       </tr>
       <tr>
-        <td>④ 過去データ</td>
-        <td>源泉徴収票・月別給与・残業時間のグラフ表示</td>
-        <td><span class="badge badge-grey">🔜 未着手</span></td>
+        <td>④ 給与</td>
+        <td>残業時間から手取りを計算。賞与、社会保険料と住民税の見込み</td>
       </tr>
     </table>
+    <p>給与明細 PDF の取り込みと推移のグラフは、設定（右上の歯車）→ 給与履歴 にあります。</p>
 
     <h3>アプリを起動するには</h3>
     <div class="cmd"><span class="comment"># ターミナルで asset-mgmt フォルダに移動してから実行</span>
 npm run dev</div>
     <p>起動後、ブラウザで <strong>http://localhost:5173</strong> を開くと表示されます。</p>
 
-    <div class="tip">💡 データはすべてブラウザ内に保存されます。インターネット接続不要・外部への送信ゼロです。</div>
+    <div class="tip">💡 記録は端末の中だけに保存されます。通信するのは、アプリ情報の「更新を確認」を押したときだけです。</div>
   </section>
 
   <!-- cc-sdd -->

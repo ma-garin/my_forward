@@ -18,12 +18,23 @@ function findAmount(text) {
   return Number.isFinite(n) && n > 0 ? n : 0
 }
 
-/** 見出しに使う 1 行。金額だけの行は中身が無いので飛ばす */
+// 「300円ショップ」の円は店の名前なので残す
+const AMOUNTS = /[¥￥]\s*\d[\d,]*|\d[\d,]*\s*円(?!ショップ|均一)/g
+// 金額を抜いたあとの端に残る区切り（「スターバックス： 」「（）」）
+const EDGE = /^[\s:：/／・、。,\-–|｜]+|[\s:：/／・、。,\-–|｜]+$/g
+// 金額の見出しだけが残った行。何を買ったかは書かれていない
+const AMOUNT_LABEL = /^(?:ご?利用|お?支払い?|合計|決済)?(?:金額|代金|額)$|^(?:合計|小計|税込)$/
+
+/** 金額は金額欄に入るので、項目名からは抜く（「セブンイレブン ¥1,234」→「セブンイレブン」） */
+const withoutAmount = (line) =>
+  line.replace(AMOUNTS, ' ').replace(/[（(]\s*[)）]/g, ' ').replace(/\s+/g, ' ').replace(EDGE, '')
+
+/** 見出しに使う 1 行。金額しか無い行は中身が無いので飛ばす */
 function findName(text) {
   const line = text
     .split(/\r?\n/)
-    .map((s) => s.trim())
-    .find((s) => s && !/^[¥￥\s\d,円]+$/.test(s))
+    .map(withoutAmount)
+    .find((s) => s && !/^[\d,\s]+$/.test(s) && !AMOUNT_LABEL.test(s))
   if (!line) return ''
   return line.length > 30 ? `${line.slice(0, 30)}…` : line
 }
@@ -34,5 +45,7 @@ function findName(text) {
  */
 export function parseExpenseText(text) {
   if (typeof text !== 'string' || !text.trim()) return { amount: 0, name: '' }
-  return { amount: findAmount(text), name: findName(text) }
+  // 全角の数字（１，２３４円）も読めるようにそろえる。改行は残る
+  const plain = text.normalize('NFKC')
+  return { amount: findAmount(plain), name: findName(plain) }
 }

@@ -1,7 +1,35 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { backupFileName, isDue, pickStale, hasNoData } from './autoBackup'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { renderHook, waitFor } from '@testing-library/react'
+import {
+  backupFileName, backupLabel, findRestorable, hasNoData, isDue, keepCurrentData, listBackups, pickStale, runAutoBackup,
+} from './autoBackup'
+import { useAutoBackup } from './useAutoBackup'
+import { loadCards } from './ccStorage'
 
-beforeEach(() => localStorage.clear())
+// 端末のフォルダの代わり
+const files = vi.hoisted(() => new Map())
+vi.mock('@capacitor/core', async (original) => ({
+  ...(await original()), Capacitor: { isNativePlatform: () => true },
+}))
+vi.mock('@capacitor/filesystem', () => {
+  const base = (path) => path.replace('backups/', '')
+  return {
+    Directory: { Data: 'DATA', Cache: 'CACHE' }, Encoding: { UTF8: 'utf8' },
+    Filesystem: {
+      mkdir: async () => {},
+      readdir: async () => ({ files: [...files].map(([name, data]) => ({ name, size: data.length })) }),
+      readFile: async ({ path }) => ({ data: files.get(base(path)) }),
+      writeFile: async ({ path, data }) => { files.set(base(path), data) },
+      deleteFile: async ({ path }) => { files.delete(base(path)) },
+    },
+  }
+})
+
+const NOW = new Date(2026, 11, 20, 21, 10, 5)
+const RECORD = JSON.stringify([{ id: 'a', name: 'ガス', amount: 3000 }])
+
+beforeEach(() => files.clear())
+afterEach(() => vi.restoreAllMocks())
 
 describe('取るべきか', () => {
   const now = new Date(2026, 7, 24, 12)
@@ -26,15 +54,19 @@ describe('取るべきか', () => {
 })
 
 describe('ファイル名', () => {
-  it('日付で並べ替えられる形にする', () => {
-    expect(backupFileName(new Date(2026, 7, 4))).toBe('myforward_auto_2026-08-04.json')
-    expect(backupFileName(new Date(2026, 11, 31))).toBe('myforward_auto_2026-12-31.json')
+  it('並べ替えられる形にし、同じ日の控えを上書きしない', () => {
+    expect(backupFileName(NOW)).toBe('myforward_auto_2026-12-20_211005.json')
+  })
+
+  it('画面には日時で出す。古い控えは日付だけ', () => {
+    expect(backupLabel('myforward_auto_2026-12-20_211005.json')).toBe('12/20 21:10')
+    expect(backupLabel('myforward_auto_2026-08-04.json')).toBe('8/4')
   })
 })
 
 describe('古い世代の整理', () => {
   const names = [
-    'myforward_auto_2026-08-24.json',
+    'myforward_auto_2026-08-24_090000.json',
     'myforward_auto_2026-08-17.json',
     'myforward_auto_2026-08-10.json',
     'myforward_auto_2026-08-03.json',
@@ -55,23 +87,56 @@ describe('古い世代の整理', () => {
   })
 
   it('関係ないファイルには触れない', () => {
-    expect(pickStale([...names, 'メモ.txt', 'myforward_backup_2026-01-01.json']))
-      .not.toContain('メモ.txt')
+    expect(pickStale([...names, 'メモ.txt', 'myforward_backup_2026-01-01.json'])).toHaveLength(2)
   })
 })
 
-describe('データが空かどうか', () => {
-  it('何も無ければ空', () => {
-    expect(hasNoData()).toBe(true)
-  })
+describe('データが消えたとき', () => {
+  // 起動すると必ず書かれる既定の支払い元だけが残っている状態
+  beforeEach(() => { loadCards() })
 
-  it('家計のキーがあれば空ではない', () => {
-    localStorage.setItem('cc_limit_jcb', '200000')
+  it('既定の支払い元だけなら記録は無いとみなす', () => {
+    expect(localStorage.getItem('cc_cards')).not.toBeNull()
+    expect(hasNoData()).toBe(true)
+    localStorage.setItem('cc_fixed_jcb', RECORD)
     expect(hasNoData()).toBe(false)
   })
 
-  it('無関係なキーだけなら空とみなす', () => {
-    localStorage.setItem('some_other_app', '1')
-    expect(hasNoData()).toBe(true)
+  it('空の控えを取らず、残っている世代に触らない', async () => {
+    files.set('myforward_auto_2026-12-13.json', JSON.stringify({ cc_fixed_jcb: RECORD }))
+    expect(await runAutoBackup(NOW)).toBeNull()
+    expect([...files.keys()]).toEqual(['myforward_auto_2026-12-13.json'])
+  })
+
+  it('起動時に復元を勧める。空の控えや壊れた控えは飛ばす', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    files.set('myforward_auto_2026-12-06.json', JSON.stringify({ cc_fixed_jcb: RECORD }))
+    files.set('myforward_auto_2026-12-13.json', '{"cc_fixed_jcb":')
+    files.set('myforward_auto_2026-12-20.json', JSON.stringify({ cc_cards: '[{"id":"jcb"}]', cc_cards_seeded_v2: '1' }))
+    const { result } = renderHook(() => useAutoBackup())
+    await waitFor(() => expect(result.current.offer?.name).toBe('myforward_auto_2026-12-06.json'))
+    expect(files.size).toBe(3)
+  })
+
+  it('控えが無ければ何も勧めない', async () => {
+    expect(await findRestorable()).toBeNull()
+  })
+})
+
+describe('控えを取る', () => {
+  beforeEach(() => localStorage.setItem('cc_fixed_jcb', RECORD))
+
+  it('取った時刻を残し、7 日以内は取り直さない', async () => {
+    expect(await runAutoBackup(NOW)).toBe('myforward_auto_2026-12-20_211005.json')
+    expect(localStorage.getItem('cc_auto_backup_at')).toBe(NOW.toISOString())
+    expect(await runAutoBackup(NOW)).toBeNull()
+  })
+
+  it('復元の前の控えは 2 件まで残し、自動の控えを押し出さない', async () => {
+    await runAutoBackup(NOW)
+    for (const day of [21, 22, 23]) await keepCurrentData(new Date(2026, 11, day))
+    expect((await listBackups()).map((x) => [backupLabel(x.name), x.beforeRestore])).toEqual([
+      ['12/23 00:00', true], ['12/22 00:00', true], ['12/20 21:10', false],
+    ])
   })
 })

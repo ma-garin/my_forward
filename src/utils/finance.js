@@ -1,3 +1,15 @@
+import { addMonth, ymStr } from './date'
+import { activeFixed, isActiveForYm } from './fixedCost'
+import { readRows } from './rows'
+import { readJson, writeJson } from './storage'
+import {
+  employmentInsuranceFor, monthlyBasicDeduction, monthlySalaryDeduction, monthlyWithholdingTax,
+} from './taxTables'
+
+// 日付と固定費の判定の持ち主は date.js / fixedCost.js。読む側は今までどおり
+// ここから取れる
+export { addMonth, ymStr, isActiveForYm }
+
 // ─── 共有定数 ────────────────────────────────────────────────
 
 export const DEFAULT_FIXED = {
@@ -13,8 +25,6 @@ export const DEFAULT_FIXED = {
   shokuhi:        0,
 }
 
-export const UNIT_PRICE_RAW = 0
-
 export const SALARY_MONTHLY_KEY = 'salary_simulation_monthly'
 export const LEGACY_SALARY_KEY = 'salary_simulation'
 export const BONUS_CYCLE_KEY = 'salary_bonus_cycle_settings'
@@ -24,13 +34,7 @@ const DEFAULT_BONUS_CYCLE_SETTINGS = {
   winter: 'previous',
 }
 
-export function addMonth(ym, n) {
-  const [y, m] = ym.split('-').map(Number)
-  const d = new Date(y, m - 1 + n, 1)
-  return ymStr(d.getFullYear(), d.getMonth() + 1)
-}
-
-export function currentBillingYm(cutoffDay = 15, today = new Date()) {
+export function currentBillingYm(cutoffDay, today = new Date()) {
   if (cutoffDay > 0 && today.getDate() <= cutoffDay) {
     return addMonth(ymStr(today.getFullYear(), today.getMonth() + 1), -1)
   }
@@ -42,22 +46,11 @@ export function isBonusMonth(ym) {
   return month === 5 || month === 6 || month === 11 || month === 12
 }
 
-export function loadBonusCycleSettings() {
-  try {
-    const raw = localStorage.getItem(BONUS_CYCLE_KEY)
-    const saved = raw ? JSON.parse(raw) : {}
-    return { ...DEFAULT_BONUS_CYCLE_SETTINGS, ...saved }
-  } catch {
-    return { ...DEFAULT_BONUS_CYCLE_SETTINGS }
-  }
-}
+export const loadBonusCycleSettings = () =>
+  ({ ...DEFAULT_BONUS_CYCLE_SETTINGS, ...readJson(BONUS_CYCLE_KEY, {}) })
 
-export function saveBonusCycleSettings(settings) {
-  localStorage.setItem(BONUS_CYCLE_KEY, JSON.stringify({
-    ...DEFAULT_BONUS_CYCLE_SETTINGS,
-    ...settings,
-  }))
-}
+export const saveBonusCycleSettings = (settings) =>
+  writeJson(BONUS_CYCLE_KEY, { ...DEFAULT_BONUS_CYCLE_SETTINGS, ...settings })
 
 export function getBonusCycleInfo(ym, settings = loadBonusCycleSettings()) {
   const [year, month] = ym.split('-').map(Number)
@@ -82,43 +75,21 @@ export function getBonusCycleInfo(ym, settings = loadBonusCycleSettings()) {
 
 // ─── 給与計算ロジック（SalarySimulationと共有）──────────────
 
-export function calcKoyouhoken(grossSalary) {
-  // 令和8年度（2026年4月〜）一般の事業 被保険者負担率 5/1000
-  return Math.floor(grossSalary * 0.005)
-}
+/**
+ * 給与の支給日が、給与タブの月（ym）の何ヶ月後か。
+ * 源泉徴収の表は「支払う日」の年で決まるので、12 月ぶんを 1 月に受け取る人は
+ * 12 月の欄から新しい年の表になる。
+ */
+export const PAY_MONTH_OFFSET_KEY = 'cc_salary_pay_month_offset'
+export const loadPayMonthOffset = () => (readJson(PAY_MONTH_OFFSET_KEY, 0) === 1 ? 1 : 0)
+export const savePayMonthOffset = (n) => writeJson(PAY_MONTH_OFFSET_KEY, n === 1 ? 1 : 0)
+export const payYmFor = (ym) => addMonth(ym, loadPayMonthOffset())
 
-export function salaryIncomeDeduction(a) {
-  if (a <= 158333)  return 54167
-  if (a <= 299999)  return Math.ceil(a * 0.30 + 6667)
-  if (a <= 549999)  return Math.ceil(a * 0.20 + 36667)
-  if (a <= 708330)  return Math.ceil(a * 0.10 + 91667)
-  return 162500
-}
-
-export function basicDeduction(a) {
-  if (a <= 2120833) return 48334
-  if (a <= 2162499) return 40000
-  if (a <= 2204166) return 26667
-  if (a <= 2245833) return 13334
-  return 0
-}
-
-export function calcShotokuzei(taxablePayment, socialInsuranceTotal) {
+/** 源泉所得税。payYm は給与を支払う月（表がその年で変わる） */
+export function calcShotokuzei(taxablePayment, socialInsuranceTotal, payYm) {
   const a = taxablePayment - socialInsuranceTotal
-  const salaryDed = salaryIncomeDeduction(a)
-  const basicDed  = basicDeduction(a)
-  const b = Math.max(0, a - salaryDed - basicDed)
-
-  let taxRaw
-  if      (b <= 162500)  taxRaw = b * 0.05105
-  else if (b <= 275000)  taxRaw = b * 0.10210 - 8296
-  else if (b <= 579166)  taxRaw = b * 0.20420 - 36374
-  else if (b <= 750000)  taxRaw = b * 0.23483 - 54113
-  else if (b <= 1500000) taxRaw = b * 0.33693 - 130688
-  else if (b <= 3333333) taxRaw = b * 0.40840 - 237893
-  else                   taxRaw = b * 0.45945 - 408061
-
-  return Math.round(taxRaw / 10) * 10
+  const b = Math.max(0, a - monthlySalaryDeduction(a, payYm) - monthlyBasicDeduction(a, payYm))
+  return monthlyWithholdingTax(b)
 }
 
 export function overtimeUnitPrice(f) {
@@ -134,29 +105,20 @@ export function calcTotalPay(f, overtime) {
     + Math.floor(overtimeUnitPrice(f) * overtime) + f.shinyateate + f.tokumei
 }
 
-// otPay: 時間外手当（roundバリアント前提）
-export function deriveRow(f, otPay) {
-  const totalPay = calcTotalPay(f, 20) - Math.floor(overtimeUnitPrice(f) * 20) + otPay
-  const koyou    = calcKoyouhoken(totalPay)
-  const taxable  = totalPay - f.tsuukinteate
-  const social   = f.kenkouhoken + f.kouseinenkin + koyou
-  const shotoku  = calcShotokuzei(taxable, social)
-  const totalDed = f.kenkouhoken + f.kouseinenkin + koyou + shotoku + f.jyuuminzei + f.kumiaifi + f.shokuhi
-  return { totalPay, koyou, shotoku, totalDed, takeHome: totalPay - totalDed }
-}
-
-// deriveRow のオーバーライド対応版（給与シミュレーション表示用）
-// koyouOverride / shotokuOverride が f に含まれる場合はそちらを優先する
-export function deriveRowSim(f, otPay) {
+// 支給と控除の内訳（給与シミュレーション表示用）。ym は給与タブの月。
+// koyouOverride / shotokuOverride が f に含まれる場合はそちらを優先する。
+// taxedItems は自分で足した支給のうち税・雇用保険の対象になる額。税と保険料の
+// もとにだけ足し、totalPay には入れない（足すのは salaryBreakdown）
+export function deriveRowSim(f, otPay, ym, taxedItems = 0) {
   const totalPay    = calcTotalPay(f, 20) - Math.floor(overtimeUnitPrice(f) * 20) + otPay
-  const koyouCalc   = calcKoyouhoken(totalPay)
+  const koyouCalc   = employmentInsuranceFor(totalPay + taxedItems, ym)
   const koyou       = f.koyouOverride   != null ? f.koyouOverride   : koyouCalc
-  const taxable     = totalPay - f.tsuukinteate
+  const taxable     = totalPay + taxedItems - f.tsuukinteate
   const social      = f.kenkouhoken + f.kouseinenkin + koyou
-  const shotokuCalc = calcShotokuzei(taxable, social)
+  const shotokuCalc = calcShotokuzei(taxable, social, payYmFor(ym))
   const shotoku     = f.shotokuOverride != null ? f.shotokuOverride : shotokuCalc
   const totalDed    = f.kenkouhoken + f.kouseinenkin + koyou + shotoku + f.jyuuminzei + f.kumiaifi + f.shokuhi
-  return { totalPay, koyouCalc, koyou, shotokuCalc, shotoku, totalDed, takeHome: totalPay - totalDed }
+  return { totalPay, taxable, social, koyouCalc, koyou, shotokuCalc, shotoku, totalDed, takeHome: totalPay - totalDed }
 }
 
 // ─── 月別給与シミュレーション ───────────────────────────────
@@ -169,52 +131,40 @@ export function normalizeSalaryMonth(data = {}) {
     payItems:      data.payItems ?? [],
     dedItems:      data.dedItems ?? [],
     bonusTakeHome: data.bonusTakeHome ?? '',
+    ...(Array.isArray(data.own) && { own: data.own }),
   }
 }
 
 function readMonthlySalaryStore() {
-  try {
-    const raw = localStorage.getItem(SALARY_MONTHLY_KEY)
-    const parsed = raw ? JSON.parse(raw) : null
-    const months = parsed?.months && typeof parsed.months === 'object' ? parsed.months : {}
-    return {
-      version: 1,
-      migratedLegacy: parsed?.migratedLegacy ?? Object.keys(months).length > 0,
-      months,
-    }
-  } catch {
-    return { version: 1, migratedLegacy: false, months: {} }
+  const parsed = readJson(SALARY_MONTHLY_KEY, null)
+  const months = parsed?.months && typeof parsed.months === 'object' ? parsed.months : {}
+  return {
+    version: 1,
+    migratedLegacy: parsed?.migratedLegacy ?? Object.keys(months).length > 0,
+    months,
   }
 }
 
-function writeMonthlySalaryStore(store) {
-  localStorage.setItem(SALARY_MONTHLY_KEY, JSON.stringify({
-    version: 1,
-    migratedLegacy: store.migratedLegacy ?? false,
-    months: store.months ?? {},
-  }))
-}
+const writeMonthlySalaryStore = (store, opts) => writeJson(SALARY_MONTHLY_KEY, {
+  version: 1,
+  migratedLegacy: store.migratedLegacy ?? false,
+  months: store.months ?? {},
+}, opts)
 
 function loadLegacySalaryMonth() {
-  try {
-    const raw = localStorage.getItem(LEGACY_SALARY_KEY)
-    return raw ? normalizeSalaryMonth(JSON.parse(raw)) : null
-  } catch {
-    return null
-  }
+  const legacy = readJson(LEGACY_SALARY_KEY, null)
+  return legacy ? normalizeSalaryMonth(legacy) : null
 }
 
 function ensureLegacySalaryMigrated(store, ym) {
   if (store.migratedLegacy) return store
   if (store.months[ym]) return store
   const legacy = loadLegacySalaryMonth()
-  if (!legacy) {
-    const next = { ...store, migratedLegacy: true }
-    writeMonthlySalaryStore(next)
-    return next
-  }
-  const next = { ...store, migratedLegacy: true, months: { ...store.months, [ym]: legacy } }
-  writeMonthlySalaryStore(next)
+  const next = legacy
+    ? { ...store, migratedLegacy: true, months: { ...store.months, [ym]: legacy } }
+    : { ...store, migratedLegacy: true }
+  // 読むだけの処理から呼ばれる。版数を上げると開いたタブが毎回作り直しになる
+  writeMonthlySalaryStore(next, { bump: false, quiet: true })
   return next
 }
 
@@ -227,79 +177,139 @@ function ensureLegacySalaryMigrated(store, ym) {
  * 10 月以降が確定してしまい、その後に 9 月で直した単価や固定項目が
  * 翌月以降に届かなかった。
  */
-export function loadSalaryMonth(ym = currentBillingYm()) {
+export function loadSalaryMonth(ym) {
   const store = ensureLegacySalaryMigrated(readMonthlySalaryStore(), ym)
-  if (store.months[ym]) return normalizeSalaryMonth(store.months[ym])
-
-  const baseYm = latestSavedYmBefore(store, ym)
-  if (baseYm) return { ...normalizeSalaryMonth(store.months[baseYm]), bonusTakeHome: '' }
-
-  return normalizeSalaryMonth(loadLegacySalaryMonth() ?? {})
+  return store.months[ym] ? normalizeSalaryMonth(store.months[ym]) : inheritedMonth(store.months, ym)
 }
 
-function latestSavedYmBefore(store, ym) {
-  return Object.keys(store.months).filter(k => k < ym).sort().pop() ?? null
+/** 保存していなければ、その月がどう読めるか（直前の保存月の内容） */
+function inheritedMonth(months, ym) {
+  const baseYm = Object.keys(months).filter(k => k < ym).sort().pop()
+  const base = normalizeSalaryMonth(baseYm ? months[baseYm] : loadLegacySalaryMonth() ?? {})
+  // 「自分で変えた」の印と賞与は、入れたその月だけのもの
+  delete base.own
+  return { ...base, bonusTakeHome: '' }
 }
+
+/**
+ * その月の給与を、本人が入れた内容から出せるか（その月か、前の月に保存がある）。
+ * 入れ始める前の月は、月別に持つより前の控えを当てはめているだけ
+ */
+export const hasSalarySince = (ym) => Object.keys(readMonthlySalaryStore().months).some((k) => k <= ym)
 
 // 月をまたいで引き継ぐ項目。残業時間と賞与はその月だけのもの
 const CARRY_FIELDS = ['customUnit', 'payItems', 'dedItems']
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+// 手で入れた額をやめた欄は null、はじめから無い欄は undefined。どちらも「自動計算」
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
+const carried = (month, key) => (CARRY_FIELDS.includes(key) ? month[key] : month.fixed[key])
+const setCarried = (month, key, value) => {
+  if (CARRY_FIELDS.includes(key)) month[key] = value
+  else month.fixed[key] = value
+}
+const carriedKeys = (...list) =>
+  [...new Set([...list.flatMap((m) => Object.keys(m.fixed)), ...CARRY_FIELDS])]
+
+/**
+ * その月で自分で変えた項目の名前（fixed の項目名か CARRY_FIELDS）。
+ *
+ * 値だけを見比べると、前の月の打ち間違いとたまたま同じ額だった先の月や、
+ * 消して戻すあいだだけ同じ額になった先の月を「引き継いだだけ」と取り違える。
+ * 印を持つ前に保存した月は、直前の保存月と違う項目を自分で変えたものとみなす。
+ */
+export function ownFieldsOf(months, ym) {
+  if (!months[ym]) return []
+  if (Array.isArray(months[ym].own)) return months[ym].own
+  const month = normalizeSalaryMonth(months[ym])
+  const base = inheritedMonth(months, ym)
+  return carriedKeys(month, base).filter((key) => !same(carried(month, key), carried(base, key)))
+}
+
+/** @returns {boolean} 保存できたか */
 export function saveSalaryMonth(ym, data) {
   const store = readMonthlySalaryStore()
   const before = loadSalaryMonth(ym)
   const normalized = normalizeSalaryMonth(data)
   if (!isBonusMonth(ym)) normalized.bonusTakeHome = ''
-  const months = { ...store.months, [ym]: normalized }
 
-  // 直した項目は、まだ同じ値のままの後の月にも届ける。
-  // 後の月で別の値に変えてあるものは、その月の判断なので触らない
+  // 印の無い古い月には、書き換える前の並びから印を付ける
+  const months = Object.fromEntries(Object.entries(store.months)
+    .map(([k, m]) => [k, { ...m, own: ownFieldsOf(store.months, k) }]))
+
+  const changed = carriedKeys(before, normalized)
+    .filter((key) => !same(carried(before, key), carried(normalized, key)))
+  const base = inheritedMonth(store.months, ym)
+  const own = new Set(months[ym]?.own ?? [])
+  for (const key of changed) {
+    if (same(carried(normalized, key), carried(base, key))) own.delete(key)
+    else own.add(key)
+  }
+  months[ym] = { ...normalized, own: [...own] }
+
+  // 直した項目は後の月にも届ける。自分で変えた月があればそこで止める
+  // （その先の月が引き継いでいるのは、その月の値）
   const laterYms = Object.keys(months).filter(k => k > ym).sort()
-  for (const later of laterYms) {
-    const m = normalizeSalaryMonth(months[later])
-    let touched = false
-    for (const key of Object.keys(normalized.fixed)) {
-      if (!same(before.fixed[key], normalized.fixed[key]) && same(m.fixed[key], before.fixed[key])) {
-        m.fixed[key] = normalized.fixed[key]; touched = true
-      }
+  for (const key of changed) {
+    for (const later of laterYms) {
+      if (months[later].own.includes(key)) break
+      const month = normalizeSalaryMonth(months[later])
+      setCarried(month, key, carried(normalized, key))
+      months[later] = month
     }
-    for (const key of CARRY_FIELDS) {
-      if (!same(before[key], normalized[key]) && same(m[key], before[key])) {
-        m[key] = normalized[key]; touched = true
-      }
-    }
-    if (touched) months[later] = m
   }
 
-  writeMonthlySalaryStore({ ...store, migratedLegacy: true, months })
+  return writeMonthlySalaryStore({ ...store, migratedLegacy: true, months })
 }
 
-export function calcSalaryTakeHomeFromData(data) {
+/**
+ * 1 ヶ月ぶんの支給と控除の内訳。
+ *
+ * 手取り・社会保険・課税支給額を欲しい画面がそれぞれ計算すると食い違うので、
+ * 月の給与の数字はすべてここから取る。残業単価は端数切捨て（明細に近いほう）。
+ *
+ * @param {object} data loadSalaryMonth の戻り値
+ * @param {string} ym   給与タブの月。源泉徴収の表がその年で変わる
+ */
+export function salaryBreakdown(data, ym) {
   const saved = normalizeSalaryMonth(data)
-  const f = { ...DEFAULT_FIXED, ...saved.fixed }
-  const overtime = saved.overtime ?? 20.0
+  const f = saved.fixed
   const customUnit = saved.customUnit ? (parseInt(saved.customUnit, 10) || null) : null
+  const unit  = customUnit ?? overtimeUnitPriceFloor(f)
+  // 残業は分の整数に直して掛ける。小数の時間のままだと、画面の
+  // 「単価 × 時間と分」と数円合わない（20 時間 20 分が 20.33 時間になる）
+  const otPay = Math.floor((unit * Math.round(saved.overtime * 60)) / 60)
 
-  const up    = customUnit != null ? customUnit : overtimeUnitPriceFloor(f)
-  const otPay = Math.floor(up * overtime)
-
-  const baseOtR  = Math.floor(overtimeUnitPrice(f) * 20)
-  const totalPay = calcTotalPay(f, 20) - baseOtR + otPay
-
-  const koyouCalc   = calcKoyouhoken(totalPay)
-  const koyou       = f.koyouOverride   != null ? f.koyouOverride   : koyouCalc
-  const taxable     = totalPay - f.tsuukinteate
-  const social      = f.kenkouhoken + f.kouseinenkin + koyou
-  const shotokuCalc = calcShotokuzei(taxable, social)
-  const shotoku     = f.shotokuOverride != null ? f.shotokuOverride : shotokuCalc
-  const totalDed    = f.kenkouhoken + f.kouseinenkin + koyou + shotoku + f.jyuuminzei + f.kumiaifi + f.shokuhi
-  const customPay   = saved.payItems.reduce((sum, x) => sum + x.amount, 0)
-  const customDed   = saved.dedItems.reduce((sum, x) => sum + x.amount, 0)
-  return totalPay - totalDed + customPay - customDed
+  const customPay = saved.payItems.reduce((sum, x) => sum + x.amount, 0)
+  const taxedItems = saved.payItems.filter((x) => x.taxable).reduce((sum, x) => sum + x.amount, 0)
+  const row = deriveRowSim(f, otPay, ym, taxedItems)
+  const customDed = saved.dedItems.reduce((sum, x) => sum + x.amount, 0)
+  return {
+    totalPay: row.totalPay,
+    gross: row.totalPay + customPay,
+    otPay,
+    overtimeUnit: unit,
+    customPay,
+    // 税のかからない支給（通勤手当と、対象外と答えた項目）。以前からある項目には
+    // 答えが無い。手当はほとんどが課税なので、年収から引かない
+    untaxedPay: f.tsuukinteate
+      + saved.payItems.filter((x) => x.taxable === false).reduce((sum, x) => sum + x.amount, 0),
+    customDed,
+    kenkouhoken: f.kenkouhoken,
+    kouseinenkin: f.kouseinenkin,
+    jyuuminzei: f.jyuuminzei,
+    koyou: row.koyou,
+    shotoku: row.shotoku,
+    social: row.social,
+    taxable: row.taxable,
+    totalDed: row.totalDed + customDed,
+    takeHome: row.takeHome + customPay - customDed,
+  }
 }
 
-export function getSalaryBonusTakeHome(ym = currentBillingYm()) {
+export const calcSalaryTakeHomeFromData = (data, ym) => salaryBreakdown(data, ym).takeHome
+
+export function getSalaryBonusTakeHome(ym) {
   const info = getBonusCycleInfo(ym)
   if (!info || info.targetYm !== ym) return 0
 
@@ -313,29 +323,6 @@ export function getSalaryBonusTakeHome(ym = currentBillingYm()) {
 
 // ─── クレジットカードストレージ ─────────────────────────────
 
-// カード別締め日（0 = 月末締め）
-export const CARD_CUTOFF_DAYS = {
-  jcb:  15,  // 15日締め翌10日払い
-  smbc:  0,  // 月末締め翌26日払い
-}
-
-// 固定費アイテムが指定月に有効かどうか判定
-export function isActiveForYm(item, ym) {
-  const rec = item.recurrence ?? 'monthly'
-  if (rec === 'once') return item.targetYm === ym
-  if (rec === 'interval') {
-    if (!item.baseYm || !item.intervalMonths) return false
-    if (item.baseYm > ym) return false
-    const [by, bm] = item.baseYm.split('-').map(Number)
-    const [vy, vm] = ym.split('-').map(Number)
-    return ((vy - by) * 12 + (vm - bm)) % item.intervalMonths === 0
-  }
-  return !item.startYm || item.startYm <= ym
-}
-
-// カレンダー月の変動費合計（CCタブ表示用）
-// 返金（sign=1）はマイナスとして数える。支出の集計はどの画面でもこれを通す。
-// 画面ごとに「返金を除外する/引く」が割れると、合計がタブ間で食い違う
 /**
  * 合計に足す額。
  *
@@ -354,90 +341,34 @@ export function signedAmount(item) {
 /** カテゴリ・消費分類・グラフに載せる行か（振替は家計の支出ではない） */
 export const countsAsSpending = (item) => !item?.transfer
 
+/** その請求月のカードの合計（固定費はその月の金額で数える） */
 export function getCCTotal(cardId, ym) {
-  try {
-    const fixed    = JSON.parse(localStorage.getItem(`cc_fixed_${cardId}`)   || '[]')
-    const variable = JSON.parse(localStorage.getItem(`cc_var_${cardId}_${ym}`) || '[]')
-    const fixedSum = fixed.filter((x) => isActiveForYm(x, ym)).reduce((s, x) => s + x.amount, 0)
-    const varSum   = variable.reduce((s, x) => s + signedAmount(x), 0)
-    return { fixed: fixedSum, variable: varSum, total: fixedSum + varSum }
-  } catch {
-    return { fixed: 0, variable: 0, total: 0 }
-  }
-}
-
-// ─── 給与手取り取得（最小値・万円単位切り捨て）──────────────
-
-export function getSalaryTakeHome() {
-  try {
-    const s = localStorage.getItem('salary_simulation')
-    if (!s) return 0
-    const saved = JSON.parse(s)
-    const f = { ...DEFAULT_FIXED, ...saved.fixed }
-    const overtime = saved.overtime ?? 20.0
-
-    // 3パターン計算してすべての手取りを求め、最小値を採用
-    const calcVariant = (otPay) => {
-      const totalPay = calcTotalPay(f, overtime) - Math.floor(overtimeUnitPrice(f) * overtime) + otPay
-      const koyou    = calcKoyouhoken(totalPay)
-      const taxable  = totalPay - f.tsuukinteate
-      const social   = f.kenkouhoken + f.kouseinenkin + koyou
-      const shotoku  = calcShotokuzei(taxable, social)
-      const totalDed = f.kenkouhoken + f.kouseinenkin + koyou + shotoku + f.jyuuminzei + f.kumiaifi + f.shokuhi
-      return totalPay - totalDed
-    }
-
-    const otR = Math.floor(overtimeUnitPrice(f) * overtime)
-    const otF = Math.floor(overtimeUnitPriceFloor(f) * overtime)
-    const otX = Math.floor(UNIT_PRICE_RAW * overtime)
-
-    const minimum = Math.min(calcVariant(otR), calcVariant(otF), calcVariant(otX))
-
-    // 万円単位で切り捨て（例：198,000 → 190,000）
-    return Math.floor(minimum / 10000) * 10000
-  } catch {
-    return 0
-  }
+  const fixed = activeFixed(readRows(`cc_fixed_${cardId}`), ym)
+    .reduce((s, x) => s + x.amount, 0)
+  const variable = readRows(`cc_var_${cardId}_${ym}`)
+    .reduce((s, x) => s + signedAmount(x), 0)
+  return { fixed, variable, total: fixed + variable }
 }
 
 // ─── 給与手取り取得（シミュレーション表示値・オーバーライド反映）──
 // 給与タブの「今月の手取りシミュレーション」に表示される値と同じ計算
 
-export function getSimulatedTakeHome(ym = currentBillingYm()) {
-  try {
-    return calcSalaryTakeHomeFromData(loadSalaryMonth(ym))
-  } catch {
-    return 0
-  }
-}
+export const getSimulatedTakeHome = (ym) =>
+  calcSalaryTakeHomeFromData(loadSalaryMonth(ym), ym)
 
-export function getSimulatedIncome(ym = currentBillingYm()) {
-  return getSimulatedTakeHome(ym)
-}
-
-
+// ─── カテゴリ ───────────────────────────────────────────────
 
 export const DEFAULT_CATEGORIES = [
   '水道光熱費', '通信費', '遊興費', '美容', '交通費',
   '食費', '日用品', '医療', '衣類', 'その他',
 ]
 
-// ─── JCBデフォルト固定費 ────────────────────────────────────
-
-export const DEFAULT_JCB_FIXED = []
-
 export function loadCategories() {
-  try {
-    const s = localStorage.getItem('cc_categories')
-    return s ? JSON.parse(s) : [...DEFAULT_CATEGORIES]
-  } catch {
-    return [...DEFAULT_CATEGORIES]
-  }
+  const list = readJson('cc_categories', [])
+  return list.length ? list : [...DEFAULT_CATEGORIES]
 }
 
-export function saveCategories(list) {
-  localStorage.setItem('cc_categories', JSON.stringify(list))
-}
+export const saveCategories = (list) => writeJson('cc_categories', list)
 
 // 新しく支出を入れるときに最初から選んでおくカテゴリ。
 // 画面ごとに決めると、同じ「新規入力」でも初期値が食い違う（通知からの登録が
@@ -447,10 +378,6 @@ export function defaultExpenseCategory(categories) {
 }
 
 // ─── ユーティリティ ──────────────────────────────────────────
-
-export function ymStr(y, m) {
-  return `${y}-${String(m).padStart(2, '0')}`
-}
 
 export function newId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 5)

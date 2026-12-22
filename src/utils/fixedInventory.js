@@ -1,6 +1,7 @@
-import { CARD_LIST, loadFixed } from './ccStorage'
-import { isActiveForYm, addMonth } from './finance'
-import { loadPriceLog } from './priceLog'
+import { CARDS, CARD_LIST, loadFixed } from './ccStorage'
+import { addMonth } from './date'
+import { firstYmOf, fixedAmountFor, isActiveForYm, seriesOf } from './fixedCost'
+import { recentIncreases } from './priceLog'
 
 /**
  * 固定費の棚卸し。
@@ -8,8 +9,8 @@ import { loadPriceLog } from './priceLog'
  * 月額で見ていると 500 円の積み重ねが軽く見えるが、年で見ると
  * 解約する / しないの判断ができる金額になる。年額に直して並べる。
  *
- * 値上げは固定費の定義そのものからは分からない（金額を書き換えると
- * 前の金額が残らない）ので、変わった時点の記録（priceLog）を使う。
+ * 値上げは直近 3 ヶ月のものだけを出す（priceLog.recentIncreases）。
+ * 一度上がったものをいつまでも出していると、見慣れて読まなくなる。
  */
 
 /**
@@ -19,7 +20,8 @@ import { loadPriceLog } from './priceLog'
 export function annualAmount(item, fromYm) {
   let total = 0
   for (let i = 0; i < 12; i++) {
-    if (isActiveForYm(item, addMonth(fromYm, i))) total += item.amount
+    const ym = addMonth(fromYm, i)
+    if (isActiveForYm(item, ym)) total += fixedAmountFor(item, ym)
   }
   return total
 }
@@ -31,25 +33,77 @@ export function intervalLabel(item) {
   return '毎月'
 }
 
-/** 今も残っている固定費の値上げだけを、新しい順で返す */
-export function priceIncreases(items) {
-  const alive = new Set(items.map((x) => x.id))
-  return loadPriceLog().filter((c) => c.to > c.from && alive.has(c.id))
+const isOnce = (item) => item.recurrence === 'once'
+
+/**
+ * 固定費を契約ごとにまとめる。支払い元や繰り返し方を途中の月から変えると、
+ * 保存上は「終わった 1 件」と「始まる 1 件」に分かれる。別々に並べると、
+ * 同じ契約を 2 つ払っているように見える。
+ *
+ * @returns {object[][]} 契約ごとの並び（古い順）
+ */
+function contractsOf(items) {
+  const parts = new Map()
+  for (const x of items) {
+    // 1 回きりは続きの無い支払いなので、分けた相手とまとめない
+    const key = isOnce(x) ? `once:${x.id}` : seriesOf(x)
+    parts.set(key, [...(parts.get(key) ?? []), x])
+  }
+  const since = (x) => firstYmOf(x) ?? ''
+  return [...parts.values()].map((list) => list.sort((a, b) => (since(a) < since(b) ? -1 : 1)))
+}
+
+/** 分かれた契約を、金額の移り変わりを持つ 1 件に戻す。値上げを見るのに使う */
+function withWholeHistory(parts) {
+  const last = parts[parts.length - 1]
+  let history = last.amountHistory ?? []
+  for (let i = parts.length - 1; i > 0; i--) {
+    // 年払いに変えたときなど、1 回の額を比べても値上げとは言えない
+    if (intervalLabel(parts[i - 1]) !== intervalLabel(parts[i])) break
+    history = [
+      ...(parts[i - 1].amountHistory ?? []),
+      { until: addMonth(firstYmOf(parts[i]), -1), amount: parts[i - 1].amount },
+      ...history,
+    ]
+  }
+  return { ...last, amountHistory: history }
+}
+
+const slash = (ym) => ym.replace('-', '/')
+
+/** この 12 ヶ月の途中で変わること。無ければ空 */
+function changeNote(now, next, fromYm) {
+  if (isOnce(now)) return ''
+  const first = firstYmOf(now)
+  if (first > fromYm) return `${slash(first)}から`
+  if (next) {
+    return `${slash(firstYmOf(next))}から${next._cardId === now._cardId ? intervalLabel(next) : CARDS[next._cardId]?.shortName ?? ''}`
+  }
+  return now.endYm && now.endYm < addMonth(fromYm, 11) ? `${slash(now.endYm)}まで` : ''
 }
 
 /**
  * @param {string} fromYm 数え始める請求月（YYYY-MM）
  * @returns {{ rows: object[], annualTotal: number, monthlyAverage: number, increases: object[] }}
- *   rows は年額の大きい順。item に _cardId / _annual / _interval を付ける
+ *   rows は年額の大きい順で、1 契約 1 行。amount は fromYm の金額。item に
+ *   _cardId / _annual / _interval / _note（途中で始まる・終わる・変わるとき）を付ける。
+ *   もう終わったものは載せない
  */
 export function fixedInventory(fromYm) {
+  const all = CARD_LIST.flatMap((card) => loadFixed(card.id).map((x) => ({ ...x, _cardId: card.id })))
   const rows = []
-  for (const card of CARD_LIST) {
-    for (const item of loadFixed(card.id)) {
-      const annual = annualAmount(item, fromYm)
-      if (annual <= 0) continue
-      rows.push({ ...item, _cardId: card.id, _annual: annual, _interval: intervalLabel(item) })
-    }
+  const alive = []
+  for (const parts of contractsOf(all)) {
+    const annual = parts.reduce((s, x) => s + annualAmount(x, fromYm), 0)
+    if (annual <= 0) continue
+    alive.push(withWholeHistory(parts))
+    // 見ている月に効いている（まだ終わっていない）ほうを、その契約の 1 行にする
+    const at = parts.findIndex((x) => !x.endYm || x.endYm >= fromYm)
+    const now = parts[at]
+    rows.push({
+      ...now, amount: fixedAmountFor(now, fromYm),
+      _annual: annual, _interval: intervalLabel(now), _note: changeNote(now, parts[at + 1], fromYm),
+    })
   }
   rows.sort((a, b) => b._annual - a._annual)
 
@@ -58,6 +112,6 @@ export function fixedInventory(fromYm) {
     rows,
     annualTotal,
     monthlyAverage: Math.round(annualTotal / 12),
-    increases: priceIncreases(rows),
+    increases: recentIncreases(alive, fromYm),
   }
 }

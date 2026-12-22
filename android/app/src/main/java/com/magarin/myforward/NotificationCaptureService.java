@@ -8,7 +8,12 @@ import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
 
+import org.json.JSONException;
 import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * 他アプリの通知を受け取って、そのまま記録するだけのサービス。
@@ -46,7 +51,13 @@ public class NotificationCaptureService extends NotificationListenerService {
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
-        record(sbn);
+        try {
+            JSONObject record = toRecord(sbn);
+            if (record != null) NotificationStore.addRecords(this, Collections.singletonList(record));
+        } catch (Exception e) {
+            // 通知の取りこぼしでアプリを落とさない。1 件失敗しても次を受け続ける。
+            Log.w(TAG, "通知の記録に失敗しました", e);
+        }
     }
 
     /**
@@ -70,52 +81,58 @@ public class NotificationCaptureService extends NotificationListenerService {
         try {
             StatusBarNotification[] active = getActiveNotifications();
             if (active == null) return;
-            for (StatusBarNotification sbn : active) record(sbn);
+            List<JSONObject> records = new ArrayList<>();
+            for (StatusBarNotification sbn : active) {
+                try {
+                    JSONObject record = toRecord(sbn);
+                    if (record != null) records.add(record);
+                } catch (Exception e) {
+                    // 読めない 1 件のために、残りの通知まで捨てない
+                    Log.w(TAG, "通知の読み取りに失敗しました", e);
+                }
+            }
+            NotificationStore.addRecords(this, records);
         } catch (Exception e) {
             Log.w(TAG, "通知欄の読み直しに失敗しました", e);
         }
     }
 
-    private void record(StatusBarNotification sbn) {
-        try {
-            if (sbn == null || sbn.getNotification() == null) return;
+    /** 通知から記録を作る。残さない通知なら null */
+    private JSONObject toRecord(StatusBarNotification sbn) throws JSONException {
+        if (sbn == null || sbn.getNotification() == null) return null;
 
-            Notification notification = sbn.getNotification();
+        Notification notification = sbn.getNotification();
 
-            // 常駐通知（音楽再生・ダウンロード中など）は中身がないので捨てる。
-            // グループの見出しは捨てない。1 件だけの通知を見出しとして出すアプリがあり、
-            // 捨てると中身ごと消える。金額の無い見出し（「2件の新着メール」）は
-            // 読む側（parseCardNotification）が落とし、同じ買い物は受信箱で 1 件にまとまる
-            if ((notification.flags & Notification.FLAG_ONGOING_EVENT) != 0) return;
+        // 常駐通知（音楽再生・ダウンロード中など）は中身がないので捨てる。
+        // グループの見出しは捨てない。1 件だけの通知を見出しとして出すアプリがあり、
+        // 捨てると中身ごと消える。金額の無い見出し（「2件の新着メール」）は
+        // 読む側（parseCardNotification）が落とし、同じ買い物は受信箱で 1 件にまとまる
+        if ((notification.flags & Notification.FLAG_ONGOING_EVENT) != 0) return null;
 
-            String packageName = sbn.getPackageName();
-            if (packageName == null) return;
-            if (packageName.equals(getPackageName())) return; // 自分の通知は無視
-            // 送り主では絞らない。設定画面の送信元チップは「表示」の絞り込みで、
-            // 記録まで絞ると、押したことを忘れた送り主（Vpass）の利用通知が
-            // 黙って捨てられる。どの通知を使うかは読む側（parseCardNotification）が決める
+        String packageName = sbn.getPackageName();
+        if (packageName == null) return null;
+        if (packageName.equals(getPackageName())) return null; // 自分の通知は無視
+        // 送り主では絞らない。設定画面の送信元チップは「表示」の絞り込みで、
+        // 記録まで絞ると、押したことを忘れた送り主（Vpass）の利用通知が
+        // 黙って捨てられる。どの通知を使うかは読む側（parseCardNotification）が決める
 
-            Bundle extras = notification.extras;
+        Bundle extras = notification.extras;
 
-            JSONObject record = new JSONObject();
-            record.put("packageName", packageName);
-            record.put("postTime", sbn.getPostTime());
-            record.put("title", text(extras, Notification.EXTRA_TITLE));
-            record.put("text", text(extras, Notification.EXTRA_TEXT));
-            record.put("bigText", text(extras, Notification.EXTRA_BIG_TEXT));
-            record.put("subText", text(extras, Notification.EXTRA_SUB_TEXT));
-            record.put("infoText", text(extras, Notification.EXTRA_INFO_TEXT));
-            record.put("ticker", notification.tickerText == null ? "" : notification.tickerText.toString());
-            // 上の 6 個は決め打ちのキー。別の入れ物を使うアプリはそこに何も入れない
-            // （MyJCB の利用通知が実際に空で記録された）。取りこぼさないよう、
-            // extras に入っている文字を全部拾ったものも一緒に持つ。
-            record.put("allText", NotificationText.collect(extras));
+        JSONObject record = new JSONObject();
+        record.put("packageName", packageName);
+        record.put("postTime", sbn.getPostTime());
+        record.put("title", text(extras, Notification.EXTRA_TITLE));
+        record.put("text", text(extras, Notification.EXTRA_TEXT));
+        record.put("bigText", text(extras, Notification.EXTRA_BIG_TEXT));
+        record.put("subText", text(extras, Notification.EXTRA_SUB_TEXT));
+        record.put("infoText", text(extras, Notification.EXTRA_INFO_TEXT));
+        record.put("ticker", notification.tickerText == null ? "" : notification.tickerText.toString());
+        // 上の 6 個は決め打ちのキー。別の入れ物を使うアプリはそこに何も入れない
+        // （MyJCB の利用通知が実際に空で記録された）。取りこぼさないよう、
+        // extras に入っている文字を全部拾ったものも一緒に持つ。
+        record.put("allText", NotificationText.collect(extras));
 
-            NotificationStore.addRecord(this, record);
-        } catch (Exception e) {
-            // 通知の取りこぼしでアプリを落とさない。1 件失敗しても次を受け続ける。
-            Log.w(TAG, "通知の記録に失敗しました", e);
-        }
+        return record;
     }
 
     private static String text(Bundle extras, String key) {

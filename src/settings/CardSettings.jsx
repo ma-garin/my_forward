@@ -1,129 +1,337 @@
 import { useState } from 'react'
 import {
-  Box, Typography, Stack, Button, TextField, IconButton, Chip,
-  Dialog, DialogTitle, DialogContent, DialogActions,
-  FormControlLabel, Switch, Alert,
+  Alert, Box, Button, ButtonBase, Chip, Dialog, DialogActions, DialogContent, DialogTitle,
+  FormControlLabel, IconButton, Stack, Switch, TextField, Typography,
 } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
+import CheckIcon from '@mui/icons-material/Check'
 import DeleteIcon from '@mui/icons-material/Delete'
 import EditIcon from '@mui/icons-material/Edit'
-import { newId } from '../utils/finance'
-import { loadCards, saveCards, cardHasRecords } from '../utils/ccStorage'
-import { paymentCardKey, loadHiddenCards, setCardVisible } from '../utils/cardVisibility'
+import { loadAccounts } from '../utils/accounts'
 import { cutoffLabel, paymentLabel } from '../utils/billingCycle'
+import { loadHiddenCards, paymentCardKey, setCardVisible } from '../utils/cardVisibility'
+import {
+  cardHasRecords, countRebucket, loadCards, loadFixed, loadVar, primaryCard, rebucketVar, saveCards, varMonths,
+} from '../utils/ccStorage'
+import { fmt, newId } from '../utils/finance'
+import { toast, toastUndo } from '../utils/toast'
+import { trySave } from '../utils/trySave'
 
-const COLORS = ['#37474f', '#1b5e20', '#1a237e', '#4a148c', '#b71c1c', '#e65100']
+const COLORS = [
+  { value: '#37474f', label: 'グレー' }, { value: '#1b5e20', label: '緑' }, { value: '#1a237e', label: '紺' },
+  { value: '#4a148c', label: '紫' }, { value: '#b71c1c', label: '赤' }, { value: '#e65100', label: 'オレンジ' },
+]
 
-function CardDialog({ initial, onSave, onClose }) {
-  const [name,        setName]        = useState(initial?.name        ?? '')
-  const [shortName,   setShortName]   = useState(initial?.shortName   ?? '')
-  const [cutoffDay,   setCutoffDay]   = useState(initial?.cutoffDay   ?? 15)
-  const [paymentDay,  setPaymentDay]  = useState(initial?.paymentDay  ?? 10)
-  const [color,       setColor]       = useState(initial?.color       ?? COLORS[0])
-  // 残高払い（現金・PayPay・Suica）は締め日も支払日も持たない。
-  // クレジットカードと同じ扱いにすると、来ない支払日の通知が出る
-  const [noBilling,   setNoBilling]   = useState(initial?.noBilling   ?? false)
+// 29〜31 日は無い月があるので選ばせず「月末」にまとめる。保存する値は、
+// 締め日の月末が 0、支払日の月末が 31（日付の計算が、その月の末日に合わせる）
+const DAYS = Array.from({ length: 28 }, (_, i) => i + 1)
+const CUTOFF_END = 0
+const PAYMENT_END = 31
+const isDay = (d) => DAYS.includes(d)
 
-  const valid = name.trim() && shortName.trim()
+const toCutoffDay = (d) => (isDay(d) ? d : CUTOFF_END)
+const toPaymentDay = (d) => (isDay(d) ? d : PAYMENT_END)
+
+const ICON_BUTTON_SX = { width: 40, height: 40 }
+const DIALOG_ACTIONS_SX = { '& button': { minHeight: 40 } }
+
+/** カード 1 枚を差し込んだ一覧。月の区切りに使うのは 1 枚だけにする */
+function withCard(cards, card) {
+  const others = cards.map((c) => {
+    if (c.id === card.id || !card.primary || !c.primary) return c
+    const { primary: _, ...rest } = c
+    return rest
+  })
+  return others.some((c) => c.id === card.id)
+    ? others.map((c) => (c.id === card.id ? card : c))
+    : [...others, card]
+}
+
+function countRecords(cardId) {
+  return {
+    fixed: loadFixed(cardId).length,
+    variable: varMonths(cardId).reduce((s, ym) => s + loadVar(cardId, ym).length, 0),
+  }
+}
+
+function DaySelect({ label, value, endValue, onChange }) {
+  return (
+    <TextField select label={label} size="small" fullWidth value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}>
+      {DAYS.map((d) => <option key={d} value={d}>{d}日</option>)}
+      <option value={endValue}>月末</option>
+    </TextField>
+  )
+}
+
+function SwitchRow({ label, note, checked, disabled, onChange }) {
+  return (
+    <FormControlLabel
+      control={<Switch size="small" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)}
+        slotProps={{ input: { 'aria-label': label } }} />}
+      sx={{ minHeight: 40, mr: 0 }}
+      label={
+        <Box>
+          <Typography variant="body2">{label}</Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.4 }}>{note}</Typography>
+        </Box>
+      }
+    />
+  )
+}
+
+function ColorPicker({ value, onChange }) {
+  // 既定の支払い元は一覧に無い色を持つ。今の色を並べないと、選び直せない
+  const colors = COLORS.some((c) => c.value === value) ? COLORS : [{ value, label: '今の色' }, ...COLORS]
+  return (
+    <Box>
+      <Typography variant="caption" color="text.secondary">カラー</Typography>
+      <Stack direction="row" flexWrap="wrap" role="radiogroup" aria-label="カラー">
+        {colors.map((c) => (
+          <ButtonBase key={c.value} role="radio" aria-checked={value === c.value} aria-label={c.label}
+            onClick={() => onChange(c.value)} sx={{ width: 40, height: 40, borderRadius: '50%' }}>
+            <Box sx={{
+              width: 28, height: 28, borderRadius: '50%', bgcolor: c.value, color: '#fff',
+              border: '1px solid var(--divider)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              {value === c.value && <CheckIcon sx={{ fontSize: 18 }} />}
+            </Box>
+          </ButtonBase>
+        ))}
+      </Stack>
+    </Box>
+  )
+}
+
+function AccountSelect({ accounts, value, onChange }) {
+  if (accounts.length === 0) {
+    return (
+      <Box>
+        <Typography variant="body2">引き落とし口座</Typography>
+        <Typography variant="caption" color="text.secondary">家計タブの資産で口座を足すと選べます</Typography>
+      </Box>
+    )
+  }
+  return (
+    <TextField select label="引き落とし口座" size="small" fullWidth value={value}
+      onChange={(e) => onChange(e.target.value)}
+      helperText="支払日に残高が足りるかを、家計タブと通知で知らせます"
+      slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}>
+      <option value="">指定しない</option>
+      {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+    </TextField>
+  )
+}
+
+function CardDialog({ initial, isPrimary, onSave, onClose }) {
+  const [accounts] = useState(loadAccounts)
+  const [f, setF] = useState(() => ({
+    name:       initial?.name ?? '',
+    shortName:  initial?.shortName ?? '',
+    color:      initial?.color ?? COLORS[0].value,
+    // 残高払い（現金・PayPay・Suica）は締め日も支払日も持たない。
+    // クレジットカードと同じ扱いにすると、来ない支払日の通知が出る
+    noBilling:  initial?.noBilling ?? false,
+    cutoffDay:  toCutoffDay(initial?.cutoffDay ?? 15),
+    paymentDay: initial?.noBilling ? 10 : toPaymentDay(initial?.paymentDay ?? 10),
+    primary:    isPrimary,
+    // 消した口座を指したままなら、指定なしに見せる
+    accountId:  accounts.some((a) => a.id === initial?.accountId) ? initial.accountId : '',
+  }))
+  const set = (patch) => setF((prev) => ({ ...prev, ...patch }))
+
+  const name = f.name.trim()
+  const shortName = f.shortName.trim()
+
+  const save = () => {
+    // 付け外しする印は、外したときに元のカードの値が残らないよう一度落とす
+    const { noBilling: _n, primary: _p, accountId: _a, ...rest } = initial ?? { id: newId() }
+    onSave({
+      ...rest,
+      name, shortName, color: f.color,
+      cutoffDay:  f.noBilling ? 0 : f.cutoffDay,
+      paymentDay: f.noBilling ? 0 : f.paymentDay,
+      ...(f.noBilling && { noBilling: true }),
+      ...(f.primary && { primary: true }),
+      ...(!f.noBilling && f.accountId && { accountId: f.accountId }),
+    })
+  }
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xs">
       <DialogTitle>{initial ? 'カードを編集' : 'カードを追加'}</DialogTitle>
       <DialogContent>
         <Stack gap={1.5} sx={{ pt: 1 }}>
-          <TextField label="カード名" value={name} onChange={e => setName(e.target.value)} size="small" fullWidth />
-          <TextField label="略称（タブ表示名）" value={shortName} onChange={e => setShortName(e.target.value)} size="small" fullWidth />
-          <FormControlLabel
-            control={<Switch size="small" checked={noBilling}
-              onChange={(e) => setNoBilling(e.target.checked)} />}
-            label={
-              <Box>
-                <Typography variant="body2">残高払い・現金</Typography>
-                <Typography variant="caption" color="text.secondary">
-                  電子マネー（PayPay・Suica）や現金。締め日と支払日を持たない
-                </Typography>
-              </Box>
-            }
-          />
-          {!noBilling && (
-            <Stack direction="row" gap={1}>
-              <TextField
-                label="締め日" type="number" size="small" fullWidth
-                value={cutoffDay} onChange={e => setCutoffDay(Number(e.target.value))}
-                helperText="0=月末"
-                inputProps={{ min: 0, max: 31 }}
-              />
-              <TextField
-                label="支払い日" type="number" size="small" fullWidth
-                value={paymentDay} onChange={e => setPaymentDay(Number(e.target.value))}
-                inputProps={{ min: 1, max: 31 }}
-              />
-            </Stack>
+          <TextField label="カード名" value={f.name} onChange={(e) => set({ name: e.target.value })} size="small" fullWidth />
+          <TextField label="略称（タブ表示名）" value={f.shortName} onChange={(e) => set({ shortName: e.target.value })} size="small" fullWidth />
+          <SwitchRow label="残高払い・現金" checked={f.noBilling} onChange={(v) => set({ noBilling: v })}
+            note="電子マネー（PayPay・Suica）や現金。締め日と支払日を持たない" />
+          {!f.noBilling && (
+            <>
+              <Stack direction="row" gap={1}>
+                <DaySelect label="締め日" value={f.cutoffDay} endValue={CUTOFF_END} onChange={(v) => set({ cutoffDay: v })} />
+                <DaySelect label="支払日（翌月）" value={f.paymentDay} endValue={PAYMENT_END} onChange={(v) => set({ paymentDay: v })} />
+              </Stack>
+              <AccountSelect accounts={accounts} value={f.accountId} onChange={(v) => set({ accountId: v })} />
+            </>
           )}
-          <Box>
-            <Typography variant="caption" color="text.secondary">カラー</Typography>
-            <Stack direction="row" gap={1} sx={{ mt: 0.5 }}>
-              {COLORS.map(c => (
-                <Box key={c} onClick={() => setColor(c)}
-                  sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: c, cursor: 'pointer',
-                    border: color === c ? '3px solid #000' : '3px solid transparent' }} />
-              ))}
-            </Stack>
-          </Box>
+          {/* 外すだけだと、どのカードで区切るのか決まらない。ほかのカードで選んで移す */}
+          <SwitchRow label="家計の月の区切りに使う" checked={f.primary} disabled={isPrimary}
+            onChange={(v) => set({ primary: v })}
+            note={`生活費の週数・家計タブの月・ウィジェットを、このカードの締め日で区切ります。${
+              isPrimary ? '変えるときは、ほかのカードでオンにしてください' : '使えるのは 1 枚だけです'}`} />
+          <ColorPicker value={f.color} onChange={(v) => set({ color: v })} />
         </Stack>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>キャンセル</Button>
-        <Button variant="contained" disabled={!valid}
-          onClick={() => onSave({
-            name: name.trim(), shortName: shortName.trim(), color,
-            cutoffDay:  noBilling ? 0 : cutoffDay,
-            paymentDay: noBilling ? 0 : paymentDay,
-            ...(noBilling ? { noBilling: true } : {}),
-          })}>
-          保存
-        </Button>
+      <DialogActions sx={DIALOG_ACTIONS_SX}>
+        <Button onClick={onClose} color="inherit">キャンセル</Button>
+        <Button variant="contained" disableElevation disabled={!name || !shortName} onClick={save}>保存</Button>
       </DialogActions>
     </Dialog>
   )
 }
 
+/** 締め日を変えると記録の請求月が動く。何件動くかを見せてから変える */
+function CutoffConfirm({ from, card, count, onConfirm, onClose }) {
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="xs">
+      <DialogTitle sx={{ fontSize: 16 }}>{fmt(count)} 件の請求月が変わります</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" color="text.secondary">
+          {cutoffLabel(from)}から{cutoffLabel(card)}に変えると、登録済みの変動費 {fmt(count)} 件が新しい締め日の請求月に移ります。
+          日付と金額は変わりませんが、月ごとの合計は変わります。
+        </Typography>
+      </DialogContent>
+      <DialogActions sx={DIALOG_ACTIONS_SX}>
+        <Button onClick={onClose} color="inherit">戻る</Button>
+        <Button onClick={onConfirm} variant="contained" disableElevation>締め日を変える</Button>
+      </DialogActions>
+    </Dialog>
+  )
+}
+
+function DeleteConfirm({ card, records, isPrimary, onConfirm, onClose }) {
+  const counts = [
+    records.fixed > 0 && `固定費 ${fmt(records.fixed)} 件`,
+    records.variable > 0 && `変動費 ${fmt(records.variable)} 件`,
+  ].filter(Boolean).join('・')
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="xs">
+      <DialogTitle sx={{ fontSize: 16 }}>「{card.name}」を削除しますか？</DialogTitle>
+      <DialogContent>
+        <Alert severity="warning" sx={{ fontSize: 13 }}>
+          {counts ? `${counts}の記録があります。` : '記録があります。'}
+          削除すると、どの画面にも合計にも出なくなります。
+          {isPrimary && '家計の月の区切りは、残りのカードから選び直されます。'}
+        </Alert>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+          使わなくなっただけなら、一覧のスイッチで隠すと、過去の合計はそのまま残ります。
+        </Typography>
+      </DialogContent>
+      <DialogActions sx={DIALOG_ACTIONS_SX}>
+        <Button onClick={onClose} color="inherit">キャンセル</Button>
+        <Button onClick={onConfirm} color="error" variant="contained" disableElevation>削除する</Button>
+      </DialogActions>
+    </Dialog>
+  )
+}
+
+function CardRow({ card, accountName, isPrimary, visible, canDelete, onToggle, onEdit, onDelete }) {
+  return (
+    <Box sx={{ p: 1.5, border: '1px solid var(--divider)', borderRadius: 2, borderLeft: `4px solid ${card.color}` }}>
+      <Stack direction="row" alignItems="center" justifyContent="space-between" gap={0.5}>
+        <Box sx={{ minWidth: 0 }}>
+          <Stack direction="row" alignItems="center" gap={0.75}>
+            <Typography fontWeight={600} fontSize={14} noWrap sx={{ minWidth: 0 }}>{card.name}</Typography>
+            <Chip label={card.shortName} size="small"
+              sx={{ height: 20, fontSize: 11, fontWeight: 700, bgcolor: card.color, color: '#fff', maxWidth: 88 }} />
+          </Stack>
+          {/* 残高払いに締め日・支払日は無い。0 日払いと出すと嘘になる */}
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+            {card.noBilling ? '残高払い・現金（締め日なし）' : `${cutoffLabel(card)} ${paymentLabel(card)}`}
+          </Typography>
+          {accountName && (
+            <Typography noWrap variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              引き落とし口座: {accountName}
+            </Typography>
+          )}
+          {isPrimary && (
+            <Typography variant="caption" sx={{ display: 'block', fontWeight: 700 }}>家計の月の区切り</Typography>
+          )}
+        </Box>
+        <Stack direction="row" alignItems="center" sx={{ flexShrink: 0 }}>
+          {/* 隠すのは並びだけ。合計や家計タブの合算からは外さない */}
+          <Switch size="small" checked={visible} onChange={(e) => onToggle(e.target.checked)}
+            slotProps={{ input: { 'aria-label': `${card.name} を表示` } }} />
+          <IconButton aria-label={`${card.name} を編集`} onClick={onEdit} sx={ICON_BUTTON_SX}>
+            <EditIcon fontSize="small" />
+          </IconButton>
+          <IconButton aria-label={`${card.name} を削除`} disabled={!canDelete} onClick={onDelete} sx={ICON_BUTTON_SX}>
+            <DeleteIcon fontSize="small" />
+          </IconButton>
+        </Stack>
+      </Stack>
+    </Box>
+  )
+}
+
 export default function CardSettings() {
   const [cards, setCards] = useState(loadCards)
-  const [dlg, setDlg] = useState(null) // null | { mode: 'add' | 'edit', initial? }
-  const [confirm, setConfirm] = useState(null) // 記録があるカードを消す前の確認
+  const [accounts] = useState(loadAccounts)
+  const [dlg, setDlg] = useState(null)           // null | { initial? }
+  const [cutoff, setCutoff] = useState(null)     // 締め日の変更の確認 { from, card, count }
+  const [deleting, setDeleting] = useState(null) // 記録があるカードを消す前の確認 { card, records }
   // 隠しているものの一覧。消すのと違い、隠すだけなら合計は変わらない
   const [hidden, setHidden] = useState(loadHiddenCards)
+  // 選んでいないときに自動で決まるカードも含めて、今どれで区切っているか
+  const primaryId = primaryCard()?.id
 
   const toggleVisible = (id, visible) => {
     setCardVisible(paymentCardKey(id), visible)
     setHidden(loadHiddenCards())
   }
 
-  const handleSave = (data) => {
-    let next
-    if (dlg.mode === 'add') {
-      next = [...cards, { id: newId(), ...data }]
-    } else {
-      next = cards.map(c => c.id === dlg.initial.id ? { ...c, ...data } : c)
+  const commit = (card) => {
+    if (!saveCards(withCard(cards, card))) return
+    // 締め日と記録の置き場所は必ず一緒に変える。記録を移せなかったら締め日も戻す
+    const from = cards.find((c) => c.id === card.id)
+    let moved = 0
+    if (from && from.cutoffDay !== card.cutoffDay
+      && !trySave(() => { moved = rebucketVar(card.id, card.cutoffDay) })) {
+      saveCards(cards)
+      return
     }
-    setCards(next)
-    saveCards(next)
+    setCards(loadCards())
+    setCutoff(null)
     setDlg(null)
+    toast(moved > 0 ? `${fmt(moved)} 件を新しい請求月に移しました` : `「${card.name}」を保存しました`)
   }
 
-  // 記録のある支払い元を消すと、その固定費・変動費が読めなくなる。
-  // 確かめてから消す
+  const handleSave = (card) => {
+    const from = cards.find((c) => c.id === card.id)
+    const count = from && from.cutoffDay !== card.cutoffDay ? countRebucket(card.id, card.cutoffDay) : 0
+    if (count > 0) setCutoff({ from, card, count })
+    else commit(card)
+  }
+
+  const remove = (card) => {
+    setDeleting(null)
+    const index = cards.findIndex((c) => c.id === card.id)
+    const rest = cards.filter((c) => c.id !== card.id)
+    // 1 枚も無いと、記録の付け先も月の区切りも決まらない
+    if (rest.length === 0 || !saveCards(rest)) return
+    setCards(loadCards())
+    toastUndo(`「${card.name}」を削除しました`, () => {
+      const now = loadCards().filter((c) => c.id !== card.id)
+      const list = [...now.slice(0, index), card, ...now.slice(index)]
+      if (saveCards(withCard(list, card))) setCards(loadCards())
+    })
+  }
+
   const handleDelete = (card) => {
-    if (cardHasRecords(card.id)) { setConfirm(card); return }
-    remove(card.id)
-  }
-
-  const remove = (id) => {
-    const next = cards.filter(c => c.id !== id)
-    setCards(next)
-    saveCards(next)
-    setConfirm(null)
+    if (cardHasRecords(card.id)) setDeleting({ card, records: countRecords(card.id) })
+    else remove(card)
   }
 
   return (
@@ -131,8 +339,7 @@ export default function CardSettings() {
       <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 2 }}>カード設定</Typography>
 
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
-        クレジットカードのほか、現金・電子マネー（PayPay・Suica）も支払い元として
-        足せます。ここで足したものは支出の入力・集計・グラフすべてに出ます。
+        クレジットカードのほか、現金・電子マネーも支払い元として足せます。
         使わないものはスイッチで隠せます（合計は変わりません）。
       </Typography>
 
@@ -143,64 +350,39 @@ export default function CardSettings() {
       )}
 
       <Stack gap={1} sx={{ mb: 2 }}>
-        {cards.map(card => (
-          <Box key={card.id} sx={{ p: 1.5, border: '1px solid var(--divider)', borderRadius: 2,
-            borderLeft: `4px solid ${card.color}` }}>
-            <Stack direction="row" alignItems="center" justifyContent="space-between">
-              <Box sx={{ minWidth: 0 }}>
-                <Stack direction="row" alignItems="center" gap={0.75}>
-                  <Typography fontWeight={600} fontSize={14} noWrap>{card.name}</Typography>
-                  <Chip label={card.shortName} size="small"
-                    sx={{ height: 18, fontSize: 10, fontWeight: 700, bgcolor: card.color, color: '#fff' }} />
-                </Stack>
-                {/* 残高払いに締め日・支払日は無い。0 日払いと出すと嘘になる */}
-                <Typography variant="caption" color="text.secondary">
-                  {card.noBilling
-                    ? '残高払い・現金（締め日なし）'
-                    : `${cutoffLabel(card)} ${paymentLabel(card)}`}
-                </Typography>
-              </Box>
-              <Stack direction="row" alignItems="center">
-                {/* 隠すのは並びだけ。合計や家計タブの合算からは外さない */}
-                <Switch
-                  size="small"
-                  checked={!hidden.includes(paymentCardKey(card.id))}
-                  onChange={(e) => toggleVisible(card.id, e.target.checked)}
-                  slotProps={{ input: { 'aria-label': `${card.name} を表示` } }}
-                />
-                <IconButton size="small" aria-label="カードを編集" onClick={() => setDlg({ mode: 'edit', initial: card })}>
-                  <EditIcon fontSize="small" />
-                </IconButton>
-                <IconButton size="small" aria-label="カードを削除" onClick={() => handleDelete(card)}>
-                  <DeleteIcon fontSize="small" />
-                </IconButton>
-              </Stack>
-            </Stack>
-          </Box>
+        {cards.map((card) => (
+          <CardRow
+            key={card.id}
+            card={card}
+            accountName={card.noBilling ? undefined : accounts.find((a) => a.id === card.accountId)?.name}
+            isPrimary={card.id === primaryId}
+            visible={!hidden.includes(paymentCardKey(card.id))}
+            canDelete={cards.length > 1}
+            onToggle={(v) => toggleVisible(card.id, v)}
+            onEdit={() => setDlg({ initial: card })}
+            onDelete={() => handleDelete(card)}
+          />
         ))}
       </Stack>
+      {cards.length === 1 && (
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
+          最後の 1 枚は消せません。入れ替えるときは、先に新しいカードを追加してください。
+        </Typography>
+      )}
 
-      <Button variant="outlined" startIcon={<AddIcon />} fullWidth onClick={() => setDlg({ mode: 'add' })}>
+      <Button variant="outlined" startIcon={<AddIcon />} fullWidth sx={{ minHeight: 44 }} onClick={() => setDlg({})}>
         カードを追加
       </Button>
 
-      {dlg && <CardDialog initial={dlg.initial} onSave={handleSave} onClose={() => setDlg(null)} />}
-
-      <Dialog open={!!confirm} onClose={() => setConfirm(null)} fullWidth maxWidth="xs">
-        <DialogTitle sx={{ fontSize: 15 }}>{confirm?.name} を削除しますか</DialogTitle>
-        <DialogContent>
-          <Alert severity="warning" sx={{ fontSize: 12 }}>
-            この支払い元には記録があります。削除すると、その固定費・変動費は
-            どの画面にも出なくなります（データ自体は消えません）。
-          </Alert>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setConfirm(null)} size="small">キャンセル</Button>
-          <Button onClick={() => remove(confirm.id)} color="error" variant="contained" size="small">
-            削除する
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {dlg && (
+        <CardDialog initial={dlg.initial} isPrimary={!!dlg.initial && dlg.initial.id === primaryId}
+          onSave={handleSave} onClose={() => setDlg(null)} />
+      )}
+      {cutoff && <CutoffConfirm {...cutoff} onConfirm={() => commit(cutoff.card)} onClose={() => setCutoff(null)} />}
+      {deleting && (
+        <DeleteConfirm {...deleting} isPrimary={deleting.card.id === primaryId}
+          onConfirm={() => remove(deleting.card)} onClose={() => setDeleting(null)} />
+      )}
     </Box>
   )
 }

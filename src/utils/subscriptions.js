@@ -1,5 +1,7 @@
-import { addMonth } from './finance'
-import { bumpDataVersion, loadFixed, loadVar } from './ccStorage'
+import { addMonth } from './date'
+import { countsAsSpending } from './finance'
+import { loadFixed, loadVar } from './ccStorage'
+import { readJson, writeJson } from './storage'
 
 /**
  * サブスクらしい変動費の検出。
@@ -21,23 +23,15 @@ export function subscriptionKey(item) {
   return `${(item.payee || item.name || '').trim()}|${item.amount}`
 }
 
-export function loadDismissed() {
-  try {
-    const v = JSON.parse(localStorage.getItem(DISMISSED_KEY) ?? '[]')
-    return Array.isArray(v) ? v : []
-  } catch {
-    return []
-  }
-}
+const loadDismissed = () => readJson(DISMISSED_KEY, [])
 
-export function dismissSubscription(key) {
-  try {
-    localStorage.setItem(DISMISSED_KEY, JSON.stringify([...new Set([...loadDismissed(), key])]))
-    bumpDataVersion()
-  } catch {
-    // 記録できなくても提案が再表示されるだけなので続ける
-  }
-}
+/** @returns {boolean} 保存できたか。できなくても提案がまた出るだけなので知らせない */
+export const dismissSubscription = (key) =>
+  writeJson(DISMISSED_KEY, [...new Set([...loadDismissed(), key])], { quiet: true })
+
+/** 「非表示」の取り消し。次からまた提案に出る */
+export const restoreSubscription = (key) =>
+  writeJson(DISMISSED_KEY, loadDismissed().filter((k) => k !== key))
 
 /**
  * 固定費化の候補を返す。
@@ -51,18 +45,19 @@ export function detectSubscriptions(cardId, ym) {
 
   // 月ごとに「この識別子が現れたか」を数える。同月の複数回は 1 回と数える
   // （毎週のスーパーはサブスクではない。月をまたいで同額が続くものだけ拾う）
-  const seen = new Map() // key -> { item, monthCount, monthsHit: Set }
+  const seen = new Map() // key -> { item, monthsHit }
   months.forEach((m) => {
     const perMonth = new Map()
     loadVar(cardId, m).forEach((item) => {
-      if (item.sign === 1) return          // 返金は対象外
+      // 返金と、毎月のチャージ（振替）は対象外。振替を固定費にすると支出に化ける
+      if (item.sign === 1 || !countsAsSpending(item)) return
       if (!(item.payee || item.name)) return
       perMonth.set(subscriptionKey(item), item)
     })
     perMonth.forEach((item, key) => {
+      // 新しい月から見ているので、最初に見つけたものが最新（項目名・支払日を使う）
       const entry = seen.get(key) ?? { item, monthsHit: 0 }
       entry.monthsHit += 1
-      entry.item = item                    // 最新の月の情報を残す
       seen.set(key, entry)
     })
   })

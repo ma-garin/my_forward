@@ -1,6 +1,10 @@
-import { addMonth, fmt, getCCTotal } from './finance'
+import { yen } from './expenseTotals'
+import { getCCTotal } from './finance'
 import { CARD_LIST, getBillingYmForDate } from './ccStorage'
 import { cycleDatesForYm, daysUntil, fmtCycleDate } from './billingCycle'
+import { addMonth, toDateStr } from './date'
+import { UNPAID_MONTHS_BACK, paymentCoverage } from './payability'
+import { writeItem } from './storage'
 
 /**
  * 締め日・支払日のリマインダー。
@@ -18,14 +22,12 @@ export const REMINDERS_KEY = 'cc_reminders_enabled'
 // 通知 ID はカードと月から決める。組み直すたびに同じ ID を上書きするので、
 // 消し忘れた予定が二重に残らない
 const ID_BASE = 7100
-const MONTHS_AHEAD = 3     // 何ヶ月先まで組むか
+const MONTHS_AHEAD = 2     // 今の請求月から何ヶ月先まで組むか
+const CYCLES = UNPAID_MONTHS_BACK + MONTHS_AHEAD + 1
 const ID_RANGE = 1000      // このリマインダーが使う ID の幅
 
 const CUTOFF_HOUR = 9      // 締め日当日の朝
 const PAY_EVE_HOUR = 20    // 支払日の前日の夜（残高を用意する時間を取る）
-
-const pad = (n) => String(n).padStart(2, '0')
-const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
 export function loadRemindersEnabled() {
   try {
@@ -35,13 +37,9 @@ export function loadRemindersEnabled() {
   }
 }
 
-export function saveRemindersEnabled(on) {
-  try {
-    localStorage.setItem(REMINDERS_KEY, on ? '1' : '0')
-  } catch {
-    // 保存できなくても、その場の設定は効いているので黙って続ける
-  }
-}
+/** @returns {boolean} 保存できたか */
+export const saveRemindersEnabled = (on) =>
+  writeItem(REMINDERS_KEY, on ? '1' : '0', { bump: false })
 
 /** このリマインダーが登録した通知か。他の用途の予定を消さないために使う */
 export function isReminderId(id) {
@@ -54,6 +52,15 @@ const at = (date, hour) =>
 const dayBefore = (date) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1)
 
+/** 引き落としに足りないときだけ、本文に足す一言 */
+function shortageNote(coverage, card, ym) {
+  for (const { balance, rows } of coverage) {
+    const row = rows.find((r) => r.card.id === card.id && r.ym === ym)
+    if (row && row.after < 0) return `。口座残高 ${yen(balance)}・不足 ${yen(-row.after)}`
+  }
+  return ''
+}
+
 /**
  * これから届く予定を組み立てる。通知を出さずに一覧を作れるので、
  * 設定画面のプレビューとテストの両方から同じものを使える。
@@ -63,35 +70,37 @@ const dayBefore = (date) =>
  */
 export function buildSchedule(now = new Date()) {
   const out = []
+  const coverage = paymentCoverage(now)
 
   CARD_LIST.forEach((card, cardIndex) => {
     // 現金など請求サイクルを持たないものに締め日・支払日は無い
     if (card.noBilling) return
-    // 前月ぶんの支払いがまだ残っていることがあるので 1 ヶ月前から見る
-    const startYm = addMonth(getBillingYmForDate(ymd(now), card.cutoffDay), -1)
+    // 締めたぶんの支払いがまだ残っていることがある
+    const startYm = addMonth(getBillingYmForDate(toDateStr(now), card.cutoffDay), -UNPAID_MONTHS_BACK)
 
-    for (let i = 0; i <= MONTHS_AHEAD; i++) {
+    for (let i = 0; i < CYCLES; i++) {
       const ym = addMonth(startYm, i)
       const { cutoffDate, payDate } = cycleDatesForYm(card, ym)
       const total = getCCTotal(card.id, ym).total
-      const slot = ID_BASE + (cardIndex * (MONTHS_AHEAD + 1) + i) * 2
+      const slot = ID_BASE + (cardIndex * CYCLES + i) * 2
 
       if (daysUntil(cutoffDate, now) >= 0) {
         out.push({
           id: slot,
           at: at(cutoffDate, CUTOFF_HOUR),
           title: `${card.shortName} 今日が締め日`,
-          body: `ここまでの利用 ¥${fmt(total)}。今日を過ぎた分は翌月の請求になります。`,
+          body: `ここまでの利用 ${yen(total)}。今日を過ぎた分は翌月の請求になります。`,
         })
       }
 
       const eve = dayBefore(payDate)
-      if (daysUntil(eve, now) >= 0) {
+      // 使っていないカードや返金が上回った月は、引き落とし自体が無い
+      if (total > 0 && daysUntil(eve, now) >= 0) {
         out.push({
           id: slot + 1,
           at: at(eve, PAY_EVE_HOUR),
           title: `${card.shortName} 明日が引き落とし`,
-          body: `¥${fmt(total)}（${fmtCycleDate(payDate)}）`,
+          body: `${yen(total)}（${fmtCycleDate(payDate)}）${shortageNote(coverage, card, ym)}`,
         })
       }
     }

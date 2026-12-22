@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- バックアップの範囲は 2 つの xml で決める（12 以上 / 9〜11）。
+         片方だけ直すと、機種によって通知の記録が外へ出る -->
     <application
-        android:allowBackup="true"
+        android:allowBackup="@bool/allow_backup"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/full_backup_content"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"

@@ -1,132 +1,143 @@
-import { useState } from 'react'
-import { Box, Typography, Button, Stack, Divider, Alert } from '@mui/material'
+import { useRef, useState } from 'react'
+import { Box, Button, Collapse, Divider, Stack, Typography } from '@mui/material'
 import DownloadIcon from '@mui/icons-material/Download'
 import UploadFileIcon from '@mui/icons-material/UploadFile'
-import { isBackupKey, getAllKeys, createExportData, restoreExportData } from '../utils/backup'
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
+import { GROUPS, createBackup, exportStatus, hasRecords, markExported, parseBackup } from '../utils/backup'
+import { isAutoBackupAvailable } from '../utils/autoBackup'
+import { toDateStr } from '../utils/date'
+import { backupDateLabel } from '../utils/restoreFlow'
 import { saveFile } from '../utils/saveFile'
+import { toast } from '../utils/toast'
 import AutoBackupList from '../components/AutoBackupList'
+import RestoreDialog from '../components/RestoreDialog'
 
-const isActiveKey = isBackupKey
+const FILE_NAMES = { card: 'myforward_card', history: 'myforward_salary_history', salary: 'myforward_salary' }
+const SAVED = { saved: 'ダウンロードしました', shared: '保存先に渡しました' }
 
-function buildBlob(keys, filename) {
-  const data = createExportData(keys)
-  return {
-    blob: new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
-    fileName: `${filename}_${new Date().toISOString().slice(0, 10)}.json`,
-  }
+/** 書き出す。共有をやめたときは false */
+async function exportFile(fileName, options, now) {
+  const blob = new Blob([JSON.stringify(createBackup({ ...options, now }), null, 2)], { type: 'application/json' })
+  const message = SAVED[await saveFile(blob, `${fileName}_${toDateStr(now)}.json`)]
+  if (message) toast(message)
+  return !!message
 }
 
-// 保存の結果をそのまま画面の文言にする
-const SAVE_MESSAGE = { saved: 'ダウンロードしました', shared: '保存先に渡しました', cancelled: '' }
-
-async function exportJson(keys, filename) {
-  const { blob, fileName } = buildBlob(keys, filename)
-  return SAVE_MESSAGE[await saveFile(blob, fileName)] ?? ''
+function lastExportText({ lastAt, days }) {
+  if (!lastAt) return 'まだ書き出していません'
+  return `最後に書き出した日: ${toDateStr(lastAt).replaceAll('-', '/')}${days > 0 ? `（${days} 日前）` : ''}`
 }
 
-function importFile(file) {
-  const reader = new FileReader()
-  reader.onload = (ev) => {
+function ExportSection() {
+  const [status, setStatus] = useState(() => exportStatus())
+  // 記録が無いうちは急がせない
+  const [filled] = useState(() => hasRecords())
+  const [parts] = useState(() => GROUPS.map((g) => (
+    { ...g, empty: Object.keys(createBackup({ groups: [g.id] }).data).length === 0 })))
+  const [busy, setBusy] = useState(false)
+  const [partsOpen, setPartsOpen] = useState(false)
+
+  const run = async (fileName, options, onSaved) => {
+    setBusy(true)
     try {
-      const n = restoreExportData(JSON.parse(ev.target.result))
-      alert(`${n}件を読み込みました。アプリを再読み込みします。`)
-      window.location.reload()
+      const now = new Date()
+      if (await exportFile(fileName, options, now)) onSaved?.(now)
     } catch (e) {
-      alert(`ファイルの読み込みに失敗しました\n${e.message ?? ''}`)
+      toast(`書き出せませんでした: ${e.message ?? ''}`, { severity: 'error' })
+    } finally {
+      setBusy(false)
     }
   }
-  reader.readAsText(file)
+
+  // 一部だけの書き出しでは全部は戻せないので、書き出した日に数えない
+  const exportAll = () => run('myforward_backup', {}, (now) => {
+    markExported(now)
+    setStatus(exportStatus(now))
+  })
+
+  return (
+    <Box component="section">
+      <Typography variant="body2" fontWeight={700} sx={{ mb: 0.5 }}>書き出す</Typography>
+      <Typography variant="caption" color="text.secondary" component="p">
+        すべての記録と設定を 1 つのファイルにまとめます。{lastExportText(status)}
+      </Typography>
+      {status.stale && filled && (
+        <Typography variant="body2" sx={{ mt: 1, px: 1.5, py: 1, borderRadius: 1, bgcolor: 'var(--tint-orange)' }}>
+          {status.lastAt ? `${status.days} 日書き出していません。` : ''}
+          {isAutoBackupAvailable()
+            ? '機種変更や故障に備えて、書き出しておくと安心です。'
+            : 'Web 版には自動の控えがありません。書き出しておくと安心です。'}
+        </Typography>
+      )}
+      <Button fullWidth variant="contained" disableElevation startIcon={<DownloadIcon />}
+        onClick={exportAll} disabled={busy} sx={{ mt: 1, minHeight: 44 }}>
+        書き出す
+      </Button>
+      <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>
+        ファイルは暗号化されていません。給与や口座の残高も入るので、置き場所に気をつけてください。
+      </Typography>
+
+      <Button size="small" color="inherit" onClick={() => setPartsOpen((v) => !v)} aria-expanded={partsOpen}
+        endIcon={<ExpandMoreIcon sx={{ transform: partsOpen ? 'rotate(180deg)' : 'none' }} />}
+        sx={{ minHeight: 40, fontSize: 12, px: 0.5 }}>
+        一部だけ書き出す
+      </Button>
+      <Collapse in={partsOpen} unmountOnExit>
+        <Stack direction="row" gap={1} flexWrap="wrap">
+          {parts.map((g) => (
+            <Button key={g.id} variant="outlined" size="small" disabled={busy || g.empty}
+              onClick={() => run(FILE_NAMES[g.id], { groups: [g.id] })}
+              sx={{ minHeight: 40, fontSize: 12 }}>
+              {g.label}
+            </Button>
+          ))}
+        </Stack>
+      </Collapse>
+    </Box>
+  )
 }
 
-function DataRow({ label, exportFilename, filterKeys }) {
-  const [message, setMessage] = useState('')
-  const keys = filterKeys(getAllKeys())
+function ImportSection() {
+  const inputRef = useRef(null)
+  const [target, setTarget] = useState(null)
 
-  const handleExport = async () => {
-    setMessage('')
+  const readFile = async (e) => {
+    const file = e.target.files?.[0]
+    // 同じファイルを選び直しても反応するように空に戻す
+    e.target.value = ''
+    if (!file) return
     try {
-      setMessage(await exportJson(keys, exportFilename))
-    } catch (e) {
-      setMessage(`保存できませんでした: ${e.message ?? ''}`)
+      const parsed = parseBackup(await file.text())
+      const date = backupDateLabel(parsed, file.name)
+      setTarget({ parsed, title: date ? `${date} の書き出し` : file.name })
+    } catch (err) {
+      toast(err.message, { severity: 'error', duration: 6000 })
     }
   }
 
   return (
-    <Box sx={{ py: 1 }}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} flexWrap="wrap">
-        <Typography fontSize={14} fontWeight={500} sx={{ flex: '1 1 120px' }}>{label}</Typography>
-        <Stack direction="row" gap={1} flexWrap="wrap" justifyContent="flex-end">
-          <Button size="small" variant="outlined" startIcon={<DownloadIcon />}
-            onClick={handleExport}
-            sx={{ fontSize: 12 }}>
-            出力
-          </Button>
-          <Button size="small" variant="outlined" startIcon={<UploadFileIcon />}
-            component="label" sx={{ fontSize: 12 }}>
-            読込
-            <input type="file" accept="*/*" hidden
-              onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile(f); e.target.value = '' }} />
-          </Button>
-        </Stack>
-      </Stack>
-      {message && <Alert severity="success" sx={{ py: 0.25, mt: 0.5, fontSize: 12 }}>{message}</Alert>}
+    <Box component="section">
+      <Typography variant="body2" fontWeight={700} sx={{ mb: 0.5 }}>読み込む</Typography>
+      <Typography variant="caption" color="text.secondary" component="p">
+        書き出したファイルの内容に戻します。中身を確かめてから置き換えます。
+      </Typography>
+      <Button fullWidth variant="outlined" startIcon={<UploadFileIcon />}
+        onClick={() => inputRef.current?.click()} sx={{ mt: 1, minHeight: 44 }}>
+        ファイルを選ぶ
+      </Button>
+      {/* 種類で絞らない。ドライブ経由だと JSON と判定されず選べないことがある */}
+      <input ref={inputRef} type="file" hidden aria-label="読み込むファイル" onChange={readFile} />
+      <RestoreDialog target={target} onClose={() => setTarget(null)} />
     </Box>
   )
 }
 
 export default function DataSettings() {
-  const activeKeys = getAllKeys().filter(isActiveKey)
-  const [bulkMessage, setBulkMessage] = useState('')
-
-  const handleBulkExport = async () => {
-    setBulkMessage('')
-    try {
-      setBulkMessage(await exportJson(activeKeys, 'myforward_backup'))
-    } catch (e) {
-      setBulkMessage(`保存できませんでした: ${e.message ?? ''}`)
-    }
-  }
-
   return (
-    <Box sx={{ p: 2 }}>
-      <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 2 }}>データ管理</Typography>
-
-      <Box sx={{ p: 2, bgcolor: 'var(--tint-green)', borderRadius: 2, mb: 2 }}>
-        <Typography variant="body2" fontWeight={700} sx={{ mb: 0.5 }}>全データ一括</Typography>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-          ダウンロードで JSON ファイルとして保存できます。
-        </Typography>
-        {bulkMessage && <Alert severity="success" sx={{ mb: 1, py: 0.5, fontSize: 12 }}>{bulkMessage}</Alert>}
-        <Stack direction="row" gap={1} flexWrap="wrap">
-          <Button variant="contained" startIcon={<DownloadIcon />}
-            sx={{ bgcolor: '#43a047', '&:hover': { bgcolor: '#388e3c' }, flex: '1 1 150px' }}
-            onClick={handleBulkExport}>
-            一括エクスポート
-          </Button>
-          <Button variant="contained" startIcon={<UploadFileIcon />} component="label"
-            sx={{ flex: '1 1 150px' }}>
-            一括インポート
-            <input type="file" accept="*/*" hidden
-              onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile(f); e.target.value = '' }} />
-          </Button>
-        </Stack>
-      </Box>
-
+    <Stack sx={{ p: 2 }} gap={2} divider={<Divider />}>
+      <ExportSection />
+      <ImportSection />
       <AutoBackupList />
-
-      <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ display: 'block', mb: 0.5 }}>
-        個別データ
-      </Typography>
-      <Box sx={{ border: '1px solid var(--divider)', borderRadius: 2, px: 2 }}>
-        <DataRow label="給与シミュレーション" exportFilename="myforward_salary"
-          filterKeys={(keys) => keys.filter(k => k === 'salary_simulation' || k === 'salary_simulation_monthly')} />
-        <Divider />
-        <DataRow label="カード" exportFilename="myforward_card"
-          filterKeys={(keys) => keys.filter(k => k.startsWith('cc_'))} />
-        <Divider />
-        <DataRow label="給与履歴" exportFilename="myforward_salary_history"
-          filterKeys={(keys) => keys.filter(k => k.startsWith('salary_base_') || k.startsWith('salary_extra_'))} />
-      </Box>
-    </Box>
+    </Stack>
   )
 }

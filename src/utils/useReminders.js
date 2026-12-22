@@ -87,33 +87,50 @@ export function useReminderSync() {
   }, [])
 }
 
+/**
+ * 端末の通知許可の今の状態（'granted' | 'denied' | 'prompt'）。聞きはしない。
+ * アプリ版でないとき・調べられなかったときは null
+ */
+async function readPermission() {
+  if (!isRemindersAvailable()) return null
+  try {
+    return (await LocalNotifications.checkPermissions()).display
+  } catch {
+    return null
+  }
+}
+
 /** 設定画面用。有効・無効と、次に届く予定を扱う */
 export function useReminderSettings() {
   const [enabled, setEnabled] = useState(loadRemindersEnabled)
-  const [granted, setGranted] = useState(true)
+  const [permission, setPermission] = useState(null)
   // 初回ぶんはここで組む。効果の中で入れると 1 回よけいに描き直しになる
   const [schedule, setSchedule] = useState(() => (loadRemindersEnabled() ? buildSchedule() : []))
 
-  const refresh = useCallback(() => {
-    setSchedule(loadRemindersEnabled() ? buildSchedule() : [])
+  // 許可は端末の設定で外される。オンのまま届かない状態に気づけるよう、開いた
+  // ときに調べる。端末の設定から戻ってきたときも見直す（直したのに警告が残る）
+  useEffect(() => {
+    let alive = true
+    const check = () => readPermission().then((p) => { if (alive) setPermission(p) })
+    const onVisible = () => { if (document.visibilityState === 'visible') check() }
+    check()
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      alive = false
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [])
 
   const toggle = useCallback(async (next) => {
+    const allowed = !next || await ensurePermission()
+    if (next) setPermission(await readPermission())
+    if (!allowed || !saveRemindersEnabled(next)) return
     setEnabled(next)
-    saveRemindersEnabled(next)
-    if (next) {
-      const ok = await ensurePermission()
-      setGranted(ok)
-      if (!ok) {
-        setEnabled(false)
-        saveRemindersEnabled(false)
-        setSchedule([])
-        return
-      }
-    }
+    setSchedule(next ? buildSchedule() : [])
     await syncReminders()
-    refresh()
-  }, [refresh])
+  }, [])
 
-  return { enabled, granted, schedule, toggle }
+  // まだ聞いていない（prompt）だけなら、オンにするときに聞けるので警告しない
+  const blocked = permission === 'denied' || (enabled && permission === 'prompt')
+  return { enabled, blocked, schedule, toggle }
 }

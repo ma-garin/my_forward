@@ -1,6 +1,6 @@
-import { bumpDataVersion, CARDS } from './ccStorage'
-import { getCCTotal } from './finance'
-import { cutoffDateForYm, startOfDay } from './billingCycle'
+import { CARDS } from './ccStorage'
+import { isCycleClosed } from './billingCycle'
+import { removeItem, writeItem } from './storage'
 
 /**
  * カード明細との突合。
@@ -26,14 +26,13 @@ export function loadStatement(cardId, ym) {
   }
 }
 
+/** @returns {boolean} 保存できたか */
 export function saveStatement(cardId, ym, amount) {
-  try {
-    if (amount === null || amount === '') localStorage.removeItem(key(cardId, ym))
-    else localStorage.setItem(key(cardId, ym), String(Math.round(Number(amount) || 0)))
-    bumpDataVersion()
-  } catch (e) {
-    console.warn('saveStatement failed', e)
+  if (amount === null || amount === '') {
+    removeItem(key(cardId, ym))
+    return true
   }
+  return writeItem(key(cardId, ym), String(Math.round(Number(amount) || 0)))
 }
 
 /**
@@ -43,7 +42,7 @@ export function saveStatement(cardId, ym, amount) {
 export function isClosed(cardId, ym, now = new Date()) {
   const card = CARDS[cardId]
   if (!card || card.noBilling) return false
-  return startOfDay(now) > startOfDay(cutoffDateForYm(card, ym))
+  return isCycleClosed(card, ym, now)
 }
 
 /**
@@ -59,20 +58,6 @@ export function compare(recorded, statement) {
   if (statement === null || statement === undefined) return { diff: null, matched: null }
   const diff = statement - recorded
   return { diff, matched: diff === 0 }
-}
-
-/**
- * 記録と請求額を突き合わせる（記録は保存から数え直す）。
- *
- * @returns {{
- *   closed: boolean, recorded: number, statement: number|null,
- *   diff: number|null, matched: boolean|null,
- * }}
- */
-export function reconcile(cardId, ym, now = new Date()) {
-  const recorded = getCCTotal(cardId, ym).total
-  const statement = loadStatement(cardId, ym)
-  return { closed: isClosed(cardId, ym, now), recorded, statement, ...compare(recorded, statement) }
 }
 
 /** 差の向きを言葉にする（画面ごとに書き分けない） */

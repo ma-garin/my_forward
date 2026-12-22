@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { payeeKey, suggestFromPayee } from './payeeMemory'
+import { payeeKey, recentNames, recentPayees, suggestFromPayee } from './payeeMemory'
 import { saveVar } from './ccStorage'
 import { currentBillingYm, addMonth } from './finance'
+import { ymOfDate } from './date'
 
 beforeEach(() => localStorage.clear())
 
-const NOW_YM = () => currentBillingYm()
+const NOW_YM = () => currentBillingYm(15)
 
 const put = (ym, list) => saveVar('jcb', ym, list.map((x, i) => ({
   id: `v${i}`, amount: 1000, spendType: '消費', ...x,
@@ -81,5 +82,27 @@ describe('過去の登録から思い出す', () => {
   it('2文字以下は部分一致で拾わない（どこにでも含まれるため）', () => {
     put(NOW_YM(), [{ payee: 'ローソン', name: '朝食', category: '食費', date: '2026-09-01' }])
     expect(suggestFromPayee('ソン')).toBeNull()
+  })
+})
+
+describe('最近使った順の候補', () => {
+  it('支払先は使った日の新しい順。同じ相手は 1 回だけ、同じ日は後から入れたほうが先', () => {
+    const ym = NOW_YM()
+    put(ym, [
+      { payee: 'スシロー', name: '昼食', category: '食費', date: `${ym}-20` },
+      { payee: 'ローソン', name: '朝食', category: '食費', date: `${ym}-18` },
+      { payee: 'ローソン', name: '朝食', category: '食費', date: `${ym}-21` },
+      { payee: 'ユニクロ', name: '衣類', category: '衣類', date: `${ym}-21` },
+      { payee: '', name: '', category: '食費', date: `${ym}-22` },
+    ])
+    expect(recentPayees()).toEqual(['ユニクロ', 'ローソン', 'スシロー'])
+    // 項目名を省いたとき（＝カテゴリ名）は候補に出さない
+    expect(recentNames()).toEqual(['朝食', '昼食'])
+  })
+
+  it('月末締めのカードの今月ぶんも見る', () => {
+    const ym = ymOfDate()
+    saveVar('smbc', ym, [{ id: 'a', amount: 1, payee: 'ニトリ', name: '棚', category: '日用品', date: `${ym}-01` }])
+    expect(suggestFromPayee('ニトリ')?.name).toBe('棚')
   })
 })

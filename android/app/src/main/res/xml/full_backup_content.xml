@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 9〜11 のバックアップと機種変更の決まり（12 以上は data_extraction_rules.xml）。
+
+    条件（requireFlags）は include にしか付けられず、include を 1 つでも書くと書いたものだけが
+    対象になる。1 行に 2 つの条件を並べると「両方」の意味になるので、クラウド（端末で暗号化
+    できるとき）と端末間の移行を別の行に書く。root は WebView の localStorage、
+    file はアプリ内の自動バックアップ、sharedpref は予約通知とウィジェットの控え。
+-->
+<full-backup-content>
+    <include domain="root" path="." requireFlags="clientSideEncryption" />
+    <include domain="root" path="." requireFlags="deviceToDeviceTransfer" />
+    <include domain="file" path="." requireFlags="clientSideEncryption" />
+    <include domain="file" path="." requireFlags="deviceToDeviceTransfer" />
+    <include domain="sharedpref" path="." requireFlags="clientSideEncryption" />
+    <include domain="sharedpref" path="." requireFlags="deviceToDeviceTransfer" />
+    <exclude domain="sharedpref" path="notification_capture.xml" />
+</full-backup-content>

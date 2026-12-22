@@ -1,119 +1,174 @@
-import { useMemo, useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import {
-  Box, Card, CardContent, Typography, Stack, Divider, IconButton, Button, TextField,
-  Dialog, DialogTitle, DialogContent, DialogActions,
+  Box, Button, ButtonBase, Card, CardContent, Dialog, DialogActions, DialogContent, DialogTitle,
+  Divider, Stack, TextField, Typography,
 } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
-import DeleteIcon from '@mui/icons-material/Delete'
+import { parseAmount } from '../utils/amount'
+import AmountField from './AmountField'
 import CardHeaderBar from './CardHeaderBar'
-import AmountField, { parseAmount } from './AmountField'
-import { fmt, getCCTotal, newId } from '../utils/finance'
-import { CARD_LIST } from '../utils/ccStorage'
-import { loadAccounts, saveAccounts, totalBalance, recordNetWorth, loadNetWorthHistory } from '../utils/accounts'
+import { HeaderAction } from './CollapsibleHeader'
 import NetWorthTrend from './NetWorthTrend'
+import {
+  balanceDate, loadAccounts, loadNetWorthHistory, recordNetWorth, removeAccount, saveAccounts, totalBalance,
+} from '../utils/accounts'
+import { ymOfDate } from '../utils/date'
+import { fmt, newId } from '../utils/finance'
+import { unpaidTotal } from '../utils/payability'
+import { toastUndo } from '../utils/toast'
+import { trySave } from '../utils/trySave'
+
+const NUM_SX = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }
+
+function AccountRow({ account, onClick }) {
+  const date = balanceDate(account.updatedAt)
+  return (
+    <ButtonBase onClick={onClick}
+      sx={{ width: '100%', minHeight: 44, py: 0.5, gap: 1, justifyContent: 'space-between', textAlign: 'left' }}>
+      <Box sx={{ minWidth: 0 }}>
+        <Typography noWrap fontSize={13}>{account.name}</Typography>
+        <Typography fontSize={11} color={date && !date.stale ? 'text.secondary' : 'warning.main'}>
+          {date ? `${date.label} の値` : 'いつの値か分かりません'}
+        </Typography>
+      </Box>
+      <Typography fontSize={13} fontWeight={600} sx={NUM_SX}>¥{fmt(account.balance)}</Typography>
+    </ButtonBase>
+  )
+}
+
+function TotalRow({ label, children }) {
+  return (
+    <Stack direction="row" justifyContent="space-between" gap={1} sx={{ py: 0.4 }}>
+      <Typography fontSize={12} color="text.secondary">{label}</Typography>
+      <Typography fontSize={12} color="text.secondary" sx={NUM_SX}>{children}</Typography>
+    </Stack>
+  )
+}
+
+function AccountDialog({ account, onSave, onDelete, onClose }) {
+  const [name, setName] = useState(account?.name ?? '')
+  const [balance, setBalance] = useState(account ? String(account.balance) : '')
+  const [entered, setEntered] = useState(false)
+  const trimmed = name.trim()
+
+  const save = () => onSave({
+    name: trimmed,
+    balance: parseAmount(balance),
+    // 額が同じでも、確かめて保存したなら今日の残高。名前だけ直したときは違う
+    confirmed: entered || trimmed === account?.name,
+  })
+
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="xs">
+      <DialogTitle sx={{ pb: 1, fontSize: 16 }}>{account ? '残高を更新' : '口座を追加'}</DialogTitle>
+      <DialogContent sx={{ pt: '8px !important' }}>
+        <Stack gap={2}>
+          <TextField label="名前" size="small" fullWidth placeholder="例: ゆうちょ / 現金"
+            value={name} onChange={(e) => setName(e.target.value)} />
+          <AmountField label="残高" value={balance} allowZero
+            onChange={(v) => { setBalance(v); setEntered(true) }} />
+          {account && (
+            <Typography variant="caption" color="text.secondary">
+              額が変わっていなければ、そのまま保存すると今日の残高として記録します。
+            </Typography>
+          )}
+        </Stack>
+      </DialogContent>
+      <DialogActions sx={{ '& button': { minHeight: 40 } }}>
+        {account && <Button color="error" onClick={onDelete} sx={{ mr: 'auto' }}>削除</Button>}
+        <Button onClick={onClose} color="inherit">キャンセル</Button>
+        <Button onClick={save} variant="contained" disableElevation disabled={!trimmed}>保存</Button>
+      </DialogActions>
+    </Dialog>
+  )
+}
 
 /**
  * 口座残高と純資産。
  *
  * 銀行とはつながらないので残高は手入力。行をタップして更新する。
- * 純資産 = 口座残高の合計 − カードの未払い（表示中の請求月の利用合計）。
+ * 純資産 = 口座残高の合計 − カードの未払い（まだ引き落とされていない分ぜんぶ）。
+ * 残高は今の値しか持たないので、見ている月に関係なく「今」を出す。以前は
+ * 見ている請求月の利用だけを引いていて、締めたあと引き落としを待っている
+ * 前の月の分が、使えるお金に見えていた。
  * 現金は「口座」として残高を持たせる（現金支出はカード側の集計に入るので、
  * ここで二重には引かない）。
+ *
+ * @param {() => void} [onChanged] 口座を直したことを画面に知らせる（引き落とし予定も変わる）
  */
-export default function NetWorthCard({ billingYm, isCurrentMonth = false }) {
+export default function NetWorthCard({ onChanged = () => {} }) {
   const [accounts, setAccounts] = useState(loadAccounts)
-  const [dlg, setDlg] = useState(null)   // null | { id?, name, balance }
-
-  // 未払い = 請求サイクルを持つカードの、表示中請求月の利用合計
-  const unpaid = useMemo(
-    () => CARD_LIST.filter((c) => !c.noBilling)
-      .reduce((s, c) => s + getCCTotal(c.id, billingYm).total, 0),
-    [billingYm],
-  )
+  const [editing, setEditing] = useState(null)   // null | {} （追加） | 口座
 
   const balance = totalBalance(accounts)
+  const unpaid = unpaidTotal()
   const netWorth = balance - unpaid
+  const hasStale = accounts.some((a) => balanceDate(a.updatedAt)?.stale ?? true)
 
-  // 今月ぶんの純資産を記録して推移にする。
-  // 過去の月を開いているときは未払いがその月のものになるので記録しない
-  // （振り返っただけで履歴が書き換わってしまう）。
   const [history, setHistory] = useState(loadNetWorthHistory)
   useEffect(() => {
-    if (!isCurrentMonth || accounts.length === 0) return
+    if (accounts.length === 0) return
     // 記録は描画のあとに回す。effect の中で同期に state を更新すると
     // 開くたびに描画が 1 回増える
-    const timer = setTimeout(() => {
-      const now = new Date()
-      const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-      setHistory(recordNetWorth(netWorth, ym))
-    }, 0)
+    const timer = setTimeout(() => setHistory(recordNetWorth(netWorth, ymOfDate())), 0)
     return () => clearTimeout(timer)
-  }, [isCurrentMonth, netWorth, accounts.length])
+  }, [netWorth, accounts.length])
 
-  const commit = (next) => {
-    setAccounts(next)
-    saveAccounts(next)
+  const reload = () => {
+    setAccounts(loadAccounts())
+    onChanged()
   }
 
-  const handleSave = () => {
-    const amount = parseAmount(dlg.balance)
-    if (!dlg.name.trim()) return
-    if (dlg.id) commit(accounts.map((a) => (a.id === dlg.id ? { ...a, name: dlg.name.trim(), balance: amount } : a)))
-    else commit([...accounts, { id: newId(), name: dlg.name.trim(), balance: amount }])
-    setDlg(null)
+  const handleSave = ({ confirmed, ...fields }) => {
+    const { id = newId() } = editing
+    const next = { ...editing, ...fields, id, ...(confirmed && { updatedAt: new Date().toISOString() }) }
+    const list = editing.id ? accounts.map((a) => (a.id === id ? next : a)) : [...accounts, next]
+    if (!saveAccounts(list)) return
+    setEditing(null)
+    reload()
   }
 
   const handleDelete = () => {
-    commit(accounts.filter((a) => a.id !== dlg.id))
-    setDlg(null)
+    const { id, name } = editing
+    setEditing(null)
+    trySave(() => {
+      const { undo } = removeAccount(id)
+      reload()
+      toastUndo(`「${name}」を削除しました`, () => trySave(() => { undo(); reload() }))
+    })
   }
 
   return (
     <Card sx={{ mb: 1.5 }}>
       <CardHeaderBar
         title="資産"
-        right={
-          <IconButton size="small" aria-label="口座を追加"
-            onClick={() => setDlg({ name: '', balance: '' })} sx={{ p: 0.5, color: '#fff' }}>
-            <AddIcon sx={{ fontSize: 18 }} />
-          </IconButton>
-        }
+        sx={{ py: 0.25, pr: 0.5 }}
+        right={<HeaderAction label="口座を追加" onClick={() => setEditing({})}><AddIcon /></HeaderAction>}
       />
       <CardContent sx={{ px: 2, py: 1.5, '&:last-child': { pb: 1.5 } }}>
         {accounts.length === 0 ? (
-          <Typography variant="caption" color="text.disabled" sx={{ display: 'block', py: 1, textAlign: 'center' }}>
-            右上の + から口座（銀行・現金）の残高を登録すると、純資産が出ます
-          </Typography>
+          <Stack alignItems="center" gap={1} sx={{ py: 1 }}>
+            <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>
+              口座（銀行・現金）の残高を入れると、純資産と、カードの引き落としに足りるかが出ます
+            </Typography>
+            <Button variant="outlined" sx={{ minHeight: 40 }} onClick={() => setEditing({})}>残高を入れる</Button>
+          </Stack>
         ) : (
           <>
-            {accounts.map((a) => (
-              <Stack key={a.id} direction="row" justifyContent="space-between" alignItems="center"
-                onClick={() => setDlg({ id: a.id, name: a.name, balance: String(a.balance) })}
-                sx={{ py: 0.6, cursor: 'pointer', '&:active': { opacity: 0.6 } }}>
-                <Typography fontSize={13}>{a.name}</Typography>
-                <Typography fontSize={13} fontWeight={600} sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                  ¥{fmt(a.balance)}
-                </Typography>
-              </Stack>
-            ))}
+            {accounts.map((a) => <AccountRow key={a.id} account={a} onClick={() => setEditing(a)} />)}
+            {hasStale && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', py: 0.5 }}>
+                残高が古くなっています。口座を押すと今の額に直せます
+              </Typography>
+            )}
             <Divider sx={{ my: 0.75 }} />
-            <Stack direction="row" justifyContent="space-between" sx={{ py: 0.4 }}>
-              <Typography fontSize={12} color="text.secondary">口座残高 合計</Typography>
-              <Typography fontSize={12} color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                ¥{fmt(balance)}
-              </Typography>
-            </Stack>
-            <Stack direction="row" justifyContent="space-between" sx={{ py: 0.4 }}>
-              <Typography fontSize={12} color="text.secondary">カード未払い（{billingYm} 請求）</Typography>
-              <Typography fontSize={12} color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                −¥{fmt(unpaid)}
-              </Typography>
-            </Stack>
+            <TotalRow label="口座残高 合計">¥{fmt(balance)}</TotalRow>
+            <TotalRow label="カードの未払い（引き落とし前の分）">{unpaid < 0 ? '+' : '−'}¥{fmt(Math.abs(unpaid))}</TotalRow>
             <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ pt: 0.6 }}>
               <Typography fontSize={13} fontWeight={700}>純資産</Typography>
-              <Typography fontSize={18} fontWeight={700}
-                sx={{ fontVariantNumeric: 'tabular-nums', color: netWorth < 0 ? 'error.main' : 'inherit' }}>
-                ¥{fmt(netWorth)}
+              <Typography data-testid="net-worth" fontSize={18} fontWeight={700}
+                sx={{ ...NUM_SX, color: netWorth < 0 ? 'error.main' : 'inherit' }}>
+                {netWorth < 0 ? '−' : ''}¥{fmt(Math.abs(netWorth))}
               </Typography>
             </Stack>
 
@@ -122,30 +177,9 @@ export default function NetWorthCard({ billingYm, isCurrentMonth = false }) {
         )}
       </CardContent>
 
-      {dlg && (
-        <Dialog open onClose={() => setDlg(null)} fullWidth maxWidth="xs">
-          <DialogTitle sx={{ pb: 1, fontSize: 15 }}>{dlg.id ? '残高を更新' : '口座を追加'}</DialogTitle>
-          <DialogContent sx={{ pt: '8px !important' }}>
-            <Stack gap={2}>
-              <TextField label="名前" size="small" fullWidth placeholder="例: ゆうちょ / 現金"
-                value={dlg.name} onChange={(e) => setDlg({ ...dlg, name: e.target.value })} />
-              <AmountField label="残高" value={dlg.balance}
-                onChange={(v) => setDlg((prev) => ({ ...prev, balance: v }))} allowZero />
-            </Stack>
-          </DialogContent>
-          <DialogActions>
-            {dlg.id && (
-              <IconButton size="small" aria-label="口座を削除" onClick={handleDelete}
-                sx={{ mr: 'auto', color: 'error.main' }}>
-                <DeleteIcon fontSize="small" />
-              </IconButton>
-            )}
-            <Button onClick={() => setDlg(null)} color="inherit" size="small">キャンセル</Button>
-            <Button onClick={handleSave} variant="contained" size="small" disabled={!dlg.name.trim()}>
-              保存
-            </Button>
-          </DialogActions>
-        </Dialog>
+      {editing && (
+        <AccountDialog account={editing.id ? editing : null}
+          onSave={handleSave} onDelete={handleDelete} onClose={() => setEditing(null)} />
       )}
     </Card>
   )

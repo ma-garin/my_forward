@@ -1,4 +1,5 @@
-import { List, ListItem, ListItemButton, ListItemText, ListItemIcon, Divider, Typography, Box } from '@mui/material'
+import { useEffect, useState } from 'react'
+import { List, ListItem, ListItemButton, ListItemText, ListItemIcon, Chip, Typography, Box, Card } from '@mui/material'
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet'
 import CreditCardIcon from '@mui/icons-material/CreditCard'
 import HistoryIcon from '@mui/icons-material/History'
@@ -10,53 +11,157 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined'
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined'
 import AppsOutlinedIcon from '@mui/icons-material/AppsOutlined'
-import { isNativeApp } from '../utils/notificationCapture'
+import { APP_ICONS, getAppIcon } from '../utils/appIcon'
+import { isUpdateCheckDue } from '../utils/appUpdate'
+import { backupLabel, listBackups } from '../utils/autoBackup'
+import { exportStatus } from '../utils/backup'
+import { loadHiddenCards } from '../utils/cardVisibility'
+import { CARD_LIST, primaryCutoffDay } from '../utils/ccStorage'
+import { currentBillingYm, fmt } from '../utils/finance'
+import { takeHomeFor } from '../utils/income'
+import { isNativeApp, isPermissionGranted } from '../utils/notificationCapture'
+import { loadRemindersEnabled } from '../utils/reminders'
+import { loadBase, loadExtra } from '../utils/salaryHistory'
+import { loadThemeMode, THEME_MODE_LABELS } from '../utils/useColorMode'
 
-const ITEMS = [
-  { key: 'salary',        label: '給与設定',   sub: '基本給・支給項目・控除項目',    icon: <AccountBalanceWalletIcon /> },
-  { key: 'card',          label: 'カード設定',  sub: '保有カード・締め日・支払い日',   icon: <CreditCardIcon /> },
-  { key: 'salaryHistory', label: '給与履歴',    sub: '給与明細の履歴・推移グラフ',    icon: <HistoryIcon /> },
-  { key: 'data',          label: 'データ管理',  sub: 'エクスポート・インポート・暗号化バックアップ', icon: <CloudDownloadIcon /> },
-  { key: 'appearance',    label: '外観',        sub: 'ライト / ダークの切り替え',      icon: <DarkModeOutlinedIcon /> },
-  { key: 'cards',         label: '表示するカード', sub: '使わないカードを隠す',        icon: <TuneOutlinedIcon /> },
-  { key: 'appInfo',       label: 'アプリ情報',  sub: 'バージョン・変更履歴・ライセンス', icon: <InfoOutlinedIcon /> },
+// ─── 今の状態 ───────────────────────────────────────────
+// 開かなくても今どうなっているか分かるように、各行に 1 つだけ添える。
+// 端末に聞かないと分からないもの（控え・許可・アイコン）は Promise を返す。
+
+function salaryStatus() {
+  const ym = currentBillingYm(primaryCutoffDay())
+  const { amount, isActual } = takeHomeFor(ym)
+  if (!(amount > 0)) return 'まだ入力していません'
+  return `${Number(ym.slice(5))}月の手取り${isActual ? '' : '見込み'} ¥${fmt(amount)}`
+}
+
+function cardStatus() {
+  if (CARD_LIST.length === 0) return 'まだ登録していません'
+  const names = CARD_LIST.slice(0, 3).map((c) => c.shortName).join('・')
+  return CARD_LIST.length > 3 ? `${names} ほか${CARD_LIST.length - 3}件` : names
+}
+
+function salaryHistoryStatus() {
+  const slips = [...loadBase(), ...loadExtra()].filter((s) => s.year && s.month)
+  if (slips.length === 0) return 'まだ取り込んでいません'
+  const latest = slips.reduce((a, b) => (b.year * 100 + b.month > a.year * 100 + a.month ? b : a))
+  return `最新 ${latest.year}年${latest.month}月分`
+}
+
+// 端末ごと失ったときに戻せるのは書き出したファイルだけなので、そちらを先に出す
+function backupStatus() {
+  const { lastAt } = exportStatus()
+  const exported = lastAt ? `最後の書き出し ${lastAt.getMonth() + 1}/${lastAt.getDate()}` : 'まだ書き出していません'
+  if (!isNativeApp()) return exported
+  return listBackups().then(([newest]) =>
+    (newest ? `${exported}・端末内の控え ${backupLabel(newest.name)}` : exported))
+}
+
+function hiddenStatus() {
+  const n = loadHiddenCards().length
+  return n === 0 ? 'すべて表示しています' : `${n}件を隠しています`
+}
+
+async function iconStatus() {
+  const id = await getAppIcon()
+  return APP_ICONS.find((i) => i.id === id)?.label ?? ''
+}
+
+// 開く回数の多い順。通知とアイコンは Android アプリ版だけの機能なので、
+// Web 版では項目ごと出さない（開いても「使えません」と出るだけの行を並べない）
+const GROUPS = [
+  {
+    title: 'お金',
+    items: [
+      { key: 'card',          label: 'カード設定', icon: <CreditCardIcon />, status: cardStatus },
+      { key: 'salary',        label: '給与設定',   icon: <AccountBalanceWalletIcon />, status: salaryStatus },
+      { key: 'salaryHistory', label: '給与履歴',   icon: <HistoryIcon />, status: salaryHistoryStatus },
+    ],
+  },
+  {
+    title: 'データ',
+    items: [{ key: 'data', label: 'データ管理', icon: <CloudDownloadIcon />, status: backupStatus }],
+  },
+  {
+    title: '通知',
+    native: true,
+    items: [
+      { key: 'notifications', label: '通知の取り込み', icon: <NotificationsActiveOutlinedIcon />,
+        status: async () => ((await isPermissionGranted()) ? '取り込んでいます' : '通知の読み取りが許可されていません') },
+      { key: 'reminders', label: '通知', icon: <AlarmOutlinedIcon />,
+        status: () => `締め日・支払日の知らせ ${loadRemindersEnabled() ? 'オン' : 'オフ'}` },
+    ],
+  },
+  {
+    title: '見た目',
+    items: [
+      { key: 'cards',      label: '表示するカード', icon: <TuneOutlinedIcon />, status: hiddenStatus },
+      { key: 'appearance', label: '外観', icon: <DarkModeOutlinedIcon />, status: () => THEME_MODE_LABELS[loadThemeMode()] },
+      { key: 'icon',       label: 'アイコン', native: true, icon: <AppsOutlinedIcon />, status: iconStatus },
+    ],
+  },
+  {
+    title: 'このアプリ',
+    items: [
+      { key: 'appInfo', label: 'アプリ情報', icon: <InfoOutlinedIcon />, status: () => `バージョン ${__APP_VERSION__}`,
+        badge: () => (isUpdateCheckDue() ? '更新を確認' : null) },
+    ],
+  },
 ]
 
-// 通知まわりは Android アプリ版だけの機能。Web 版では項目自体を出さない
-// （開いても「使えません」と出るだけの行を並べない）。
-const NATIVE_ITEMS = [
-  { key: 'reminders',     label: '通知',          sub: '締め日・支払日の知らせ',
-    icon: <AlarmOutlinedIcon /> },
-  { key: 'notifications', label: '通知の取り込み', sub: 'クレカ利用通知の記録（Androidアプリのみ）',
-    icon: <NotificationsActiveOutlinedIcon /> },
-  { key: 'icon',          label: 'アイコン',      sub: 'ホーム画面のアイコンを選ぶ',
-    icon: <AppsOutlinedIcon /> },
-]
+const forPlatform = (list, native) => list.filter((x) => native || !x.native)
 
 export default function SettingsMain({ onNavigate }) {
-  const items = isNativeApp() ? [...ITEMS, ...NATIVE_ITEMS] : ITEMS
+  const native = isNativeApp()
   return (
-    <Box>
-      <Box sx={{ px: 2, py: 2, borderBottom: 1, borderColor: 'divider' }}>
-        <Typography variant="h6" fontWeight={700}>設定</Typography>
-      </Box>
-      <List disablePadding>
-        {items.map((item, i) => (
-          <Box key={item.key}>
-            <ListItem disablePadding>
-              <ListItemButton onClick={() => onNavigate(item.key)} sx={{ py: 1.5 }}>
-                <ListItemIcon sx={{ minWidth: 40, color: 'primary.main' }}>{item.icon}</ListItemIcon>
-                <ListItemText
-                  primary={<Typography fontWeight={600} fontSize={14}>{item.label}</Typography>}
-                  secondary={<Typography fontSize={11} color="text.secondary">{item.sub}</Typography>}
-                />
-                <ChevronRightIcon sx={{ color: 'text.disabled' }} />
-              </ListItemButton>
-            </ListItem>
-            {i < items.length - 1 && <Divider />}
-          </Box>
-        ))}
-      </List>
+    <Box sx={{ p: 2, pb: 4, minHeight: '100%', bgcolor: 'background.default' }}>
+      {forPlatform(GROUPS, native).map((group) => (
+        <Box key={group.title} component="section" aria-label={group.title} sx={{ mb: 2 }}>
+          <Typography component="h3" fontSize={12} fontWeight={600} color="text.secondary" sx={{ px: 1, mb: 0.75 }}>
+            {group.title}
+          </Typography>
+          <Card>
+            <List disablePadding>
+              {forPlatform(group.items, native).map((item, i) => (
+                <SettingsRow key={item.key} item={item} divided={i > 0} onClick={() => onNavigate(item.key)} />
+              ))}
+            </List>
+          </Card>
+        </Box>
+      ))}
     </Box>
+  )
+}
+
+function SettingsRow({ item, divided, onClick }) {
+  const [initial] = useState(() => item.status())
+  const pending = typeof initial !== 'string'
+  const [status, setStatus] = useState(pending ? '' : initial)
+  const badge = item.badge?.()
+
+  useEffect(() => {
+    if (!pending) return
+    let alive = true
+    initial.then((v) => { if (alive) setStatus(v) }, () => {})
+    return () => { alive = false }
+  }, [initial, pending])
+
+  return (
+    <ListItem disablePadding sx={divided ? { borderTop: 1, borderColor: 'divider' } : undefined}>
+      <ListItemButton onClick={onClick} sx={{ py: 1, minHeight: 60 }}>
+        <ListItemIcon sx={{ minWidth: 40, color: 'primary.main' }}>{item.icon}</ListItemIcon>
+        <ListItemText
+          primary={item.label}
+          // 端末の答えを待つ間も 1 行ぶん空けておく（届いたときに行がずれない）
+          secondary={status || '\u00a0'}
+          slotProps={{
+            primary: { fontSize: 14, fontWeight: 600 },
+            secondary: { fontSize: 12, noWrap: true },
+          }}
+        />
+        {badge && <Chip label={badge} size="small" color="warning" variant="outlined" sx={{ fontSize: 11, mr: 0.5 }} />}
+        <ChevronRightIcon sx={{ color: 'text.disabled' }} />
+      </ListItemButton>
+    </ListItem>
   )
 }

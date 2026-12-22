@@ -1,0 +1,103 @@
+name: CI
+
+# PR を出したとき・更新したときに自動で走る確認。公開（APK・Pages）はしない。
+# Actions の画面からも回せる（Run workflow。このときは Android も必ず組み立てる）。
+#
+#   check    … lint・テスト・ビルド。必ず走る
+#   android  … Android に関わるファイルが変わった PR だけ。release の APK を作れるところまで見る
+#
+# 秘密鍵は渡さない。鍵が無いときは build.gradle がその場で作る鍵で署名するので、
+# フォークからの PR でも通る。ここで出来た APK は配らない。
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同じ PR に続けて push したら、古い方の実行は結果に意味が無いので止める
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npx vite build
+      # アプリ版は base と plugins が違う。片方だけ壊れることがあるので両方通す
+      - run: npx vite build --outDir dist-android
+        env:
+          BUILD_TARGET: capacitor
+
+  # PR で変わったファイルに Android のものがあるかを調べる。
+  # on: の paths で絞ると上の check まで走らなくなるので、job で分ける
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      android: ${{ steps.diff.outputs.android }}
+    steps:
+      # PR では「マージした結果」が取れる。1 つ目の親がマージ先なので、差が PR の中身になる
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            echo "android=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          FILES=$(git diff --name-only HEAD^1 HEAD)
+          echo "$FILES"
+          # package.json は Capacitor の版とアプリのバージョンの出どころ。
+          # vite.config.js・scripts/・index.html・public/ は build:android の材料
+          if grep -qE '^(android/|capacitor\.config\.|package(-lock)?\.json$|vite\.config\.js$|scripts/|index\.html$|public/|\.github/workflows/(ci|android)\.yml$)' <<< "$FILES"; then
+            echo "android=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "android=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  android:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - run: npm ci
+      - run: npm run build:android
+
+      - name: Test and build release APK
+        working-directory: android
+        run: ./gradlew :app:testReleaseUnitTest :app:assembleRelease --no-daemon

@@ -49,10 +49,20 @@ android {
                 signingConfig signingConfigs.ciDebug
             }
         }
+        // 配布するのはこちら。debug ビルドは debuggable=true で、USB でつなげば
+        // アプリのデータを取り出せてしまう。
+        // 鍵は debug のときと同じ固定鍵。変えると、配布済みのアプリに上書きできなくなる。
+        // 鍵を渡さない手元と PR では、AGP がその場で作る debug 鍵で署名する
+        // （署名なしの APK は端末に入れて確かめられない）。
         release {
+            signingConfig ciKeystorePath ? signingConfigs.ciDebug : signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+    }
+    lint {
+        // 静的検査は配布物の中身に関わらない。外部の規則の更新で配布を止めない
+        checkReleaseBuilds false
     }
 }
 
@@ -69,6 +79,8 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
+    // 手元のテストで使う android.jar の org.json は中身が空なので、実物を足す
+    testImplementation 'org.json:json:20250517'
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')

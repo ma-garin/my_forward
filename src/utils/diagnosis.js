@@ -1,14 +1,15 @@
-import { CARD_LIST, loadVar } from './ccStorage'
-import { getCCTotal, addMonth, countsAsSpending } from './finance'
+import { CARD_LIST, loadFixed, loadVar } from './ccStorage'
+import { getCCTotal, addMonth } from './finance'
+import { spendTypeShares } from './expenseTotals'
 import { monthlyBalance } from './monthly'
-import { loadPriceLog } from './priceLog'
+import { fixedInventory } from './fixedInventory'
 
 /**
  * 家計診断。その請求月の家計を 5 つの観点で採点する。
  *
  * 数字はすべて既存の出どころから読む（monthlyBalance / getCCTotal /
- * loadPriceLog）。ここで足し直すと、収支サマリーと違う数字で診断する
- * ことになり、点数と画面が食い違う。
+ * fixedInventory）。ここで足し直すと、収支サマリーや棚卸しと違う数字で
+ * 診断することになり、点数と画面が食い違う。
  *
  * 基準は一般的な家計の目安に置く:
  * - 貯蓄率は手取りの 2 割が目安（1 割を切ると貯まらない）
@@ -27,11 +28,12 @@ const item = (key, label, status, value, advice) =>
 /** 貯蓄率。手取りが無い月は判定しない */
 function diagnoseSaving(b) {
   if (b.income <= 0) return item('saving', '貯蓄率', 'na', '', '収入が未記録のため判定できません')
-  const v = `${b.savingRate}%`
+  const v = `${b.savingRate < 0 ? '−' : ''}${Math.abs(b.savingRate)}%`
+  // 率は丸めてあるので、わずかな赤字は 0% になる。赤字かどうかは額で決める
+  if (b.balance < 0) return item('saving', '貯蓄率', 'bad', v, '赤字です。今月の大きな支出を確かめてください')
   if (b.savingRate >= 20) return item('saving', '貯蓄率', 'good', v, '手取りの2割を貯められています')
   if (b.savingRate >= 10) return item('saving', '貯蓄率', 'ok', v, 'あと少しで目安の2割です')
-  if (b.savingRate >= 0)  return item('saving', '貯蓄率', 'warn', v, '1割を切っています。固定費から見直すのが近道です')
-  return item('saving', '貯蓄率', 'bad', v, '赤字です。今月の大きな支出を確かめてください')
+  return item('saving', '貯蓄率', 'warn', v, '1割を切っています。固定費から見直すのが近道です')
 }
 
 /** 固定費比率 = (固定費内訳 + カードの固定費) ÷ 手取り */
@@ -46,14 +48,11 @@ function diagnoseFixedRatio(b, ym) {
   return item('fixedRatio', '固定費の重さ', 'bad', v, '手取りの6割を超えています。住居・通信・保険から見直しを')
 }
 
-/** 浪費の割合（変動費のみ。返金・振替は除く） */
+/** 浪費の割合（変動費のみ）。案内先の消費分類グラフと同じ数え方で、返金は引く */
 function diagnoseWaste(ym) {
-  const rows = CARD_LIST.flatMap((c) => loadVar(c.id, ym))
-    .filter((x) => x.sign !== 1 && countsAsSpending(x))
-  const total = rows.reduce((s, x) => s + x.amount, 0)
-  if (total <= 0) return item('waste', '浪費の割合', 'na', '', '変動費が未記録のため判定できません')
-  const waste = rows.filter((x) => x.spendType === '浪費').reduce((s, x) => s + x.amount, 0)
-  const ratio = Math.round((waste / total) * 100)
+  const rows = spendTypeShares(CARD_LIST.flatMap((c) => loadVar(c.id, ym)))
+  if (rows.every((r) => r.amount <= 0)) return item('waste', '浪費の割合', 'na', '', '変動費が未記録のため判定できません')
+  const ratio = rows.find((r) => r.label === '浪費').pct ?? 0
   const v = `変動費の${ratio}%`
   if (ratio <= 5)  return item('waste', '浪費の割合', 'good', v, '健全です')
   if (ratio <= 15) return item('waste', '浪費の割合', 'ok', v, '楽しみの範囲です')
@@ -77,9 +76,10 @@ function diagnoseStreak(ym) {
 
 /** 固定費の値上げ（直近3ヶ月の記録） */
 function diagnosePriceUp(ym) {
-  const recent = new Set([ym, addMonth(ym, -1), addMonth(ym, -2)])
-  const ups = loadPriceLog().filter((e) => e.to > e.from && recent.has(e.ym))
-  const names = [...new Set(ups.map((e) => e.name))]
+  if (CARD_LIST.every((c) => loadFixed(c.id).length === 0)) {
+    return item('priceUp', '固定費の値上げ', 'na', '', 'カードの固定費が未登録のため判定できません')
+  }
+  const names = [...new Set(fixedInventory(ym).increases.map((e) => e.name))]
   if (names.length === 0) return item('priceUp', '固定費の値上げ', 'good', 'なし', '直近3ヶ月に値上げはありません')
   const v = `${names.length}件`
   const list = names.slice(0, 3).join('・')
@@ -92,7 +92,7 @@ function diagnosePriceUp(ym) {
  * @returns {{
  *   score: number|null, grade: 'A'|'B'|'C'|'D'|null,
  *   items: { key, label, status: 'good'|'ok'|'warn'|'bad'|'na', value, advice }[],
- * }} score は判定できた観点だけで 100 点に換算。全部 na なら null
+ * }} score は判定できた観点だけで 100 点に換算。記録が足りなければ null
  */
 export function diagnose(ym) {
   const b = monthlyBalance(ym)
@@ -105,7 +105,8 @@ export function diagnose(ym) {
   ]
 
   const judged = items.filter((x) => x.status !== 'na')
-  if (judged.length === 0) return { score: null, grade: null, items }
+  // 値上げが無いことだけでは家計の良し悪しを言えない（記録の無い月が 100 点になる）
+  if (judged.every((x) => x.key === 'priceUp')) return { score: null, grade: null, items }
 
   const max = judged.reduce((s, x) => s + WEIGHTS[x.key], 0)
   const got = judged.reduce((s, x) => s + WEIGHTS[x.key] * STATUS_POINT[x.status], 0)

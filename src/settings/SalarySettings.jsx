@@ -1,196 +1,115 @@
 import { useState } from 'react'
 import {
-  Box, Typography, TextField, Divider, Stack, Button, InputAdornment,
-  IconButton, Dialog, DialogTitle, DialogContent, DialogActions, List,
-  ListItem, ListItemText,
+  Box, Button, Divider, FormControl, FormControlLabel, FormLabel,
+  Radio, RadioGroup, Stack, Typography,
 } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
-import DeleteIcon from '@mui/icons-material/Delete'
-import { DEFAULT_FIXED, currentBillingYm, loadSalaryMonth, newId, saveSalaryMonth } from '../utils/finance'
+import { AddSalaryItemDialog, OvertimeUnitField, SalaryAmountField, SalaryItemRow } from '../components/SalaryFields'
+import { primaryCutoffDay } from '../utils/ccStorage'
+import { currentBillingYm, loadPayMonthOffset, savePayMonthOffset } from '../utils/finance'
+import { useSalaryMonth } from '../utils/useSalaryMonth'
 
-function loadAll(ym) {
-  const p = loadSalaryMonth(ym)
-  return {
-    fixed:      { ...DEFAULT_FIXED, ...p.fixed },
-    payItems:   p.payItems ?? [],
-    dedItems:   p.dedItems ?? [],
-    customUnit: p.customUnit ?? '',
-  }
-}
-
-function saveAll(ym, fixed, payItems, dedItems, customUnit) {
-  const current = loadSalaryMonth(ym)
-  saveSalaryMonth(ym, { ...current, fixed, payItems, dedItems, customUnit })
-}
-
-const FIXED_FIELDS = [
-  { section: '支給項目（固定）' },
-  { key: 'shokunokyuu',   label: '基本給（職能給）', note: '残業単価・雇用保険の計算に使用' },
+const PAY_FIELDS = [
+  { key: 'shokunokyuu',   label: '基本給（職能給）', note: '残業単価と雇用保険の計算にも使います' },
   { key: 'jyuutakuteate', label: '住宅手当' },
-  { key: 'tsuukinteate',  label: '通勤手当',          note: '課税対象外' },
+  { key: 'tsuukinteate',  label: '通勤手当', note: '所得税はかかりません' },
   { key: 'shinyateate',   label: '深夜手当' },
   { key: 'tokumei',       label: '特命手当' },
-  { section: '控除項目（固定）' },
+]
+const DEDUCTION_FIELDS = [
   { key: 'kenkouhoken',   label: '健康保険' },
   { key: 'kouseinenkin',  label: '厚生年金' },
   { key: 'jyuuminzei',    label: '住民税' },
-  { key: 'kumiaifi',      label: '組合費',   note: '0にすると給与タブから非表示' },
-  { key: 'shokuhi',       label: '食費控除',  note: '0にすると給与タブから非表示' },
+  { key: 'kumiaifi',      label: '組合費',   note: '0 円なら給与タブに出しません' },
+  { key: 'shokuhi',       label: '食事補助', note: '0 円なら給与タブに出しません' },
 ]
 
-function AddItemDialog({ open, onClose, onAdd }) {
-  const [label, setLabel] = useState('')
-  const [amount, setAmount] = useState('')
-
-  const handleAdd = () => {
-    const n = parseInt(amount.replace(/,/g, ''), 10)
-    if (label.trim() && !isNaN(n) && n > 0) {
-      onAdd({ id: newId(), label: label.trim(), amount: n })
-      setLabel(''); setAmount('')
-      onClose()
-    }
-  }
-
+function Section({ title, children }) {
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
-      <DialogTitle sx={{ pb: 1, fontSize: 15 }}>項目を追加</DialogTitle>
-      <DialogContent sx={{ pt: '8px !important', display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <TextField label="項目名" size="small" fullWidth autoFocus
-          value={label} onChange={e => setLabel(e.target.value)} />
-        <TextField label="金額（円）" size="small" fullWidth type="number" inputProps={{ min: 0 }}
-          value={amount} onChange={e => setAmount(e.target.value)}
-          InputProps={{ startAdornment: <InputAdornment position="start">¥</InputAdornment> }} />
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} size="small">キャンセル</Button>
-        <Button onClick={handleAdd} variant="contained" size="small"
-          disabled={!label.trim() || !amount}>追加</Button>
-      </DialogActions>
-    </Dialog>
-  )
-}
-
-function CustomSection({ title, items, onAdd, onDelete }) {
-  const [dialogOpen, setDialogOpen] = useState(false)
-
-  return (
-    <Box sx={{ mb: 0.5 }}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 0.5 }}>
-        <Typography variant="caption" color="text.secondary" fontWeight={700}>{title}</Typography>
-        <Button size="small" startIcon={<AddIcon />} onClick={() => setDialogOpen(true)}
-          sx={{ fontSize: 11, py: 0.25, minWidth: 0 }}>追加</Button>
-      </Stack>
-      {items.length === 0 ? (
-        <Typography variant="caption" color="text.disabled" sx={{ pl: 1, fontSize: 11 }}>
-          項目なし
-        </Typography>
-      ) : (
-        <List dense disablePadding sx={{ border: '1px solid var(--divider)', borderRadius: 1 }}>
-          {items.map((item, i) => (
-            <ListItem key={item.id} divider={i < items.length - 1}
-              secondaryAction={
-                <IconButton size="small" onClick={() => onDelete(item.id)}>
-                  <DeleteIcon fontSize="small" />
-                </IconButton>
-              }
-              sx={{ py: 0.5 }}>
-              <ListItemText
-                primary={<Typography fontSize={13}>{item.label}</Typography>}
-                secondary={<Typography fontSize={11} color="text.secondary">¥{item.amount.toLocaleString('ja-JP')}</Typography>}
-              />
-            </ListItem>
-          ))}
-        </List>
-      )}
-      <AddItemDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onAdd={onAdd} />
+    <Box component="section" sx={{ mb: 2 }}>
+      <Typography variant="body2" component="h3" color="text.secondary" fontWeight={700} sx={{ mb: 0.5 }}>
+        {title}
+      </Typography>
+      {children}
+      <Divider sx={{ mt: 2 }} />
     </Box>
   )
 }
 
+function PayMonthSetting() {
+  const [offset, setOffset] = useState(loadPayMonthOffset)
+  const change = (e) => {
+    const next = Number(e.target.value)
+    if (savePayMonthOffset(next)) setOffset(next)
+  }
+  return (
+    <FormControl>
+      <FormLabel id="pay-month-label" sx={{ fontSize: 13 }}>たとえば 12 月分の給与は</FormLabel>
+      <RadioGroup aria-labelledby="pay-month-label" value={String(offset)} onChange={change}>
+        <FormControlLabel value="0" control={<Radio />} label="その月（12 月）に受け取る" />
+        <FormControlLabel value="1" control={<Radio />} label="翌月（1 月）に受け取る" />
+      </RadioGroup>
+      <Typography variant="caption" color="text.secondary">
+        所得税の税額表（受け取る日の年で決まります）と、社会保険料の予告に使います。
+      </Typography>
+    </FormControl>
+  )
+}
+
 export default function SalarySettings() {
-  const [initial] = useState(() => {
-    const initialYm = currentBillingYm()
-    return { ym: initialYm, data: loadAll(initialYm) }
-  })
-  const [ym] = useState(initial.ym)
-  const [fixed,    setFixed]    = useState(initial.data.fixed)
-  const [payItems, setPayItems] = useState(initial.data.payItems)
-  const [dedItems, setDedItems] = useState(initial.data.dedItems)
-  const [customUnit, setCustomUnit] = useState(initial.data.customUnit)
-  const [saved, setSaved] = useState(false)
+  const [ym] = useState(() => currentBillingYm(primaryCutoffDay()))
+  const { data, update, setFixed, addItem, editItem, removeItem } = useSalaryMonth(ym)
+  const [adding, setAdding] = useState(null) // 'payItems' | 'dedItems' | null
+  const [year, month] = ym.split('-').map(Number)
 
-  const handleChange = (key, val) => {
-    const n = parseInt(val.replace(/,/g, ''), 10)
-    setFixed(prev => ({ ...prev, [key]: isNaN(n) ? 0 : n }))
-    setSaved(false)
-  }
+  const amountFields = (fields) => fields.map((f) => (
+    <SalaryAmountField key={f.key} label={f.label} note={f.note}
+      value={data.fixed[f.key]} onCommit={(n) => setFixed(f.key, n)} />
+  ))
 
-  const handleSave = () => {
-    saveAll(ym, fixed, payItems, dedItems, customUnit)
-    setSaved(true)
-  }
-
-  const addPay = (item) => { const next = [...payItems, item]; setPayItems(next); saveAll(ym, fixed, next, dedItems, customUnit); setSaved(false) }
-  const addDed = (item) => { const next = [...dedItems, item]; setDedItems(next); saveAll(ym, fixed, payItems, next, customUnit); setSaved(false) }
-  const delPay = (id)   => { const next = payItems.filter(x => x.id !== id); setPayItems(next); saveAll(ym, fixed, next, dedItems, customUnit); setSaved(false) }
-  const delDed = (id)   => { const next = dedItems.filter(x => x.id !== id); setDedItems(next); saveAll(ym, fixed, payItems, next, customUnit); setSaved(false) }
+  const customItems = (listKey) => (
+    <>
+      {data[listKey].map((item) => (
+        <SalaryItemRow key={item.id} item={item} withTax={listKey === 'payItems'}
+          onEdit={(fields) => editItem(listKey, item.id, fields)}
+          onDelete={() => removeItem(listKey, item.id)} />
+      ))}
+      <Button startIcon={<AddIcon />} onClick={() => setAdding(listKey)} sx={{ minHeight: 40, fontSize: 12 }}>
+        {listKey === 'payItems' ? '支給の項目を追加' : '控除の項目を追加'}
+      </Button>
+    </>
+  )
 
   return (
     <Box sx={{ p: 2 }}>
-      <Typography variant="subtitle1" fontWeight={700}>給与設定</Typography>
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
-        {ym} の給与設定
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        {year}年{month}月の給与から使います。入れた内容はその場で保存され、先の月にも引き継がれます。
       </Typography>
 
-      {FIXED_FIELDS.map((f, i) =>
-        f.section ? (
-          <Box key={i}>
-            {i > 0 && <Divider sx={{ my: 2 }} />}
-            <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ mb: 1, display: 'block' }}>
-              {f.section}
-            </Typography>
-          </Box>
-        ) : (
-          <TextField
-            key={f.key}
-            label={f.note ? `${f.label}（${f.note}）` : f.label}
-            value={fixed[f.key] === 0 ? '' : fixed[f.key].toLocaleString('ja-JP')}
-            onChange={(e) => handleChange(f.key, e.target.value)}
-            size="small" fullWidth sx={{ mb: 1.5 }}
-            InputProps={{ startAdornment: <InputAdornment position="start">¥</InputAdornment> }}
-          />
-        )
-      )}
+      <Section title="給与の月と支給日"><PayMonthSetting /></Section>
 
-      <Divider sx={{ my: 2 }} />
-      <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ mb: 1, display: 'block' }}>
-        残業
-      </Typography>
-      <TextField
-        label="残業単価（時給）"
-        size="small" fullWidth sx={{ mb: 2 }}
-        InputProps={{ startAdornment: <InputAdornment position="start">¥</InputAdornment> }}
-        value={customUnit}
-        onChange={(e) => {
-          setCustomUnit(e.target.value)
-          saveAll(ym, fixed, payItems, dedItems, e.target.value)
-          setSaved(false)
-        }}
+      <Section title="毎月の支給">
+        <Stack>{amountFields(PAY_FIELDS)}</Stack>
+        {customItems('payItems')}
+      </Section>
+
+      <Section title="残業">
+        <OvertimeUnitField fixed={data.fixed} value={data.customUnit}
+          onCommit={(customUnit) => update(() => ({ customUnit }))} />
+      </Section>
+
+      <Section title="毎月の控除">
+        <Stack>{amountFields(DEDUCTION_FIELDS)}</Stack>
+        {customItems('dedItems')}
+      </Section>
+
+      <AddSalaryItemDialog
+        open={adding !== null}
+        withTax={adding === 'payItems'}
+        title={adding === 'dedItems' ? '控除の項目を追加' : '支給の項目を追加'}
+        onClose={() => setAdding(null)}
+        onAdd={(item) => addItem(adding, item)}
       />
-
-      <Divider sx={{ my: 2 }} />
-      <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ mb: 1.5, display: 'block' }}>
-        カスタム項目（給与タブに反映されます）
-      </Typography>
-      <Stack spacing={2}>
-        <CustomSection title="支給項目（カスタム）" items={payItems} onAdd={addPay} onDelete={delPay} />
-        <CustomSection title="控除項目（カスタム）" items={dedItems} onAdd={addDed} onDelete={delDed} />
-      </Stack>
-
-      <Divider sx={{ my: 2 }} />
-      <Button variant="contained" fullWidth onClick={handleSave}>
-        {saved ? '保存しました ✓' : '保存する'}
-      </Button>
     </Box>
   )
 }

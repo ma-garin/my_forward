@@ -1,5 +1,5 @@
-import { CARD_LIST, loadVar, getDataVersion } from './ccStorage'
-import { currentBillingYm, addMonth } from './finance'
+import { CARD_LIST, getDataVersion, loadVar, varMonths } from './ccStorage'
+import { addMonth, ymOfDate } from './date'
 
 /**
  * 過去に登録した支出から、支払先・項目名・分類を思い出す。
@@ -31,35 +31,49 @@ export function payeeKey(s) {
 let cache = null
 let cacheVersion = -1
 
+// 支払先・項目名ごとに、いちばん新しい 1 件を残す。並びは古い順
+// （入れ直して後ろへ送るので、いちばん最後が最近使ったもの）。
+// 同じ日の記録は後から入れたほうを新しいとみなす
 function index() {
   if (cache && cacheVersion === getDataVersion()) return cache
 
-  const map = new Map()
-  let ym = currentBillingYm()
-  for (let i = 0; i < MONTHS; i++) {
-    for (const card of CARD_LIST) {
-      for (const item of loadVar(card.id, ym)) {
-        const key = payeeKey(item.payee)
-        if (!key) continue
-        // 同じ支払先が何度も出てくるので、いちばん新しい1件を残す
-        const prev = map.get(key)
-        if (prev && (prev.date ?? '') >= (item.date ?? '')) continue
-        map.set(key, {
-          payee: item.payee,
-          name: item.name ?? '',
-          category: item.category ?? '',
-          spendType: item.spendType ?? '',
-          date: item.date ?? '',
-        })
-      }
-    }
-    ym = addMonth(ym, -1)
+  // 締め日はカードごとに違うので、請求月ではなく今日の年月から数える。
+  // 先の月ぶんが先に貯まる月末締めのカードも落とさない
+  const from = addMonth(ymOfDate(), -MONTHS)
+  const rows = CARD_LIST
+    .flatMap((card) => varMonths(card.id).filter((ym) => ym >= from).flatMap((ym) => loadVar(card.id, ym)))
+    .map((x) => ({
+      payee: x.payee ?? '',
+      name: x.name ?? '',
+      category: x.category ?? '',
+      spendType: x.spendType ?? '',
+      date: x.date ?? '',
+    }))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+
+  const payees = new Map()
+  const names = new Map()
+  const put = (map, key, row) => {
+    if (!key) return
+    map.delete(key)
+    map.set(key, row)
+  }
+  for (const row of rows) {
+    put(payees, payeeKey(row.payee), row)
+    // 項目名を省いた記録にはカテゴリ名が入っている。候補に出しても意味が無い
+    if (row.name !== row.category) put(names, row.name.trim(), row)
   }
 
-  cache = map
+  cache = { payees, names }
   cacheVersion = getDataVersion()
-  return map
+  return cache
 }
+
+/** 支払先の候補。最近使った順 */
+export const recentPayees = () => [...index().payees.values()].reverse().map((x) => x.payee)
+
+/** 項目名の候補。最近使った順 */
+export const recentNames = () => [...index().names.keys()].reverse()
 
 /**
  * 支払先から、前に同じ相手で登録した内容を返す。無ければ null。
@@ -73,7 +87,7 @@ export function suggestFromPayee(raw) {
   const key = payeeKey(raw)
   if (!key) return null
 
-  const map = index()
+  const map = index().payees
   const hit = map.get(key)
   if (hit) return hit
 
@@ -83,7 +97,7 @@ export function suggestFromPayee(raw) {
   for (const [k, v] of map) {
     if (k.length <= 2) continue
     if (!k.includes(key) && !key.includes(k)) continue
-    if (k.length > bestLen) { best = v; bestLen = k.length }
+    if (k.length >= bestLen) { best = v; bestLen = k.length }
   }
   return best
 }

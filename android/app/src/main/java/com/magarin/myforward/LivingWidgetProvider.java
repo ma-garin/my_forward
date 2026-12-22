@@ -1,13 +1,9 @@
 package com.magarin.myforward;
 
-import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
-import android.content.ComponentName;
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
-import android.net.Uri;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -44,11 +40,7 @@ public class LivingWidgetProvider extends AppWidgetProvider {
 
     /** アプリ側から数字が変わったときに呼ぶ */
     static void refreshAll(Context context) {
-        AppWidgetManager manager = AppWidgetManager.getInstance(context);
-        ComponentName provider = new ComponentName(context, LivingWidgetProvider.class);
-        int[] ids = manager.getAppWidgetIds(provider);
-        if (ids.length == 0) return;
-        manager.updateAppWidget(ids, buildViews(context));
+        WidgetCommon.refresh(context, LivingWidgetProvider.class, buildViews(context));
     }
 
     private static RemoteViews buildViews(Context context) {
@@ -62,16 +54,16 @@ public class LivingWidgetProvider extends AppWidgetProvider {
             int budget = prefs.getInt(KEY_BUDGET, 0);
             int remain = prefs.getInt(KEY_REMAIN, 0);
             if (budget <= 0) {
-                views.setTextViewText(R.id.widget_value, yen(prefs.getInt(KEY_USED, 0)));
+                views.setTextViewText(R.id.widget_value, WidgetCommon.yen(prefs.getInt(KEY_USED, 0)));
                 views.setTextViewText(R.id.widget_sub, "予算未設定");
             } else if (remain <= 0) {
-                views.setTextViewText(R.id.widget_value, "超過 " + yen(-remain));
-                views.setTextViewText(R.id.widget_sub, yen(prefs.getInt(KEY_USED, 0)) + " / " + yen(budget));
+                views.setTextViewText(R.id.widget_value, "超過 " + WidgetCommon.yen(-remain));
+                views.setTextViewText(R.id.widget_sub, WidgetCommon.yen(prefs.getInt(KEY_USED, 0)) + " / " + WidgetCommon.yen(budget));
             } else {
                 // 今日使える額は日付が変わるだけで動くので、アプリの計算を待たずにここで割る
                 int days = daysLeft(prefs.getString(KEY_WEEK_TO, null));
-                views.setTextViewText(R.id.widget_value, "今日 " + yen(remain / days));
-                views.setTextViewText(R.id.widget_sub, "残り " + yen(remain) + "・あと" + days + "日");
+                views.setTextViewText(R.id.widget_value, "今日 " + WidgetCommon.yen(remain / days));
+                views.setTextViewText(R.id.widget_sub, "残り " + WidgetCommon.yen(remain) + "・あと" + days + "日");
             }
             views.setProgressBar(R.id.widget_bar, 100, clamp(prefs.getInt(KEY_PCT, 0)), false);
             views.setViewVisibility(R.id.widget_bar, budget > 0 ? View.VISIBLE : View.GONE);
@@ -82,8 +74,8 @@ public class LivingWidgetProvider extends AppWidgetProvider {
             views.setViewVisibility(R.id.widget_bar, View.GONE);
         }
 
-        views.setOnClickPendingIntent(R.id.widget_root, openIntent(context, null));
-        views.setOnClickPendingIntent(R.id.widget_add, openIntent(context, "myforward://add"));
+        views.setOnClickPendingIntent(R.id.widget_root, WidgetCommon.open(context, null, 0));
+        views.setOnClickPendingIntent(R.id.widget_add, WidgetCommon.open(context, "myforward://add", 1));
         return views;
     }
 
@@ -92,7 +84,7 @@ public class LivingWidgetProvider extends AppWidgetProvider {
         String from = prefs.getString(KEY_WEEK_FROM, null);
         String to = prefs.getString(KEY_WEEK_TO, null);
         if (from == null || to == null) return false;
-        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        String today = WidgetCommon.today();
         return from.compareTo(today) <= 0 && today.compareTo(to) <= 0;
     }
 
@@ -101,7 +93,7 @@ public class LivingWidgetProvider extends AppWidgetProvider {
         if (to == null) return 1;
         try {
             SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-            Date today = f.parse(f.format(new Date()));
+            Date today = f.parse(WidgetCommon.today());
             Date end = f.parse(to);
             long days = Math.round((end.getTime() - today.getTime()) / 86_400_000.0) + 1;
             return (int) Math.max(1, days);
@@ -110,24 +102,7 @@ public class LivingWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    private static PendingIntent openIntent(Context context, String data) {
-        Intent intent = new Intent(context, MainActivity.class);
-        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        if (data != null) {
-            intent.setAction(Intent.ACTION_VIEW);
-            intent.setData(Uri.parse(data));
-        }
-        // 行き先ごとに requestCode を分ける。同じだと後から作ったほうに置き換わる
-        int requestCode = data == null ? 0 : 1;
-        return PendingIntent.getActivity(
-            context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-    }
-
     private static int clamp(int pct) {
         return Math.max(0, Math.min(100, pct));
-    }
-
-    private static String yen(int amount) {
-        return "¥" + String.format(Locale.JAPAN, "%,d", amount);
     }
 }

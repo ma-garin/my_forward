@@ -15,7 +15,11 @@ const light = {
   background: { default: '#eceff1', paper: '#ffffff' },
   text: { primary: '#263238', secondary: '#546e7a' },
   error: { main: '#b71c1c' },
+  // 既定の橙は白い地の上で 3:1 しかなく、小さい字が読めない
+  warning: { main: '#b45309' },
   success: { main: '#2e7d32' },
+  // 知らせの地。白文字との差が既定の水色では 3.9:1 しかない
+  info:    { main: '#0277bd' },
   divider: '#e0e0e0',
   surface: { subtle: '#fafafa', muted: '#f0f0f0', line: '#f5f5f5', header: '#37474f' },
   // 淡い塗り分け（表の強調行・種別チップ）。暗い側では同じ色相のまま
@@ -38,7 +42,9 @@ const dark = {
   background: { default: '#12171a', paper: '#1b2226' },
   text: { primary: '#e2e7ea', secondary: '#9dabb3' },
   error: { main: '#ef9a9a' },
+  warning: { main: '#ffb74d' },
   success: { main: '#81c784' },
+  info:    { main: '#29b6f6', dark: '#0277bd' },
   divider: '#333c42',
   surface: { subtle: '#232b30', muted: '#2b343a', line: '#262f34', header: '#2f3c43' },
   tint: {
@@ -70,6 +76,8 @@ export function buildTheme(mode = 'light') {
           // 面と淡色は CSS 変数で配る。画面側は var(--…) を書くだけで
           // 明暗の両方に追随する（sx ごとに mode を見る分岐を持たない）。
           ':root': {
+            // 日付の選択やスクロールバーなど、ブラウザが描く部品の明暗
+            colorScheme: mode,
             '--bg-paper': palette.background.paper,
             '--surface-subtle': palette.surface.subtle,
             '--surface-muted': palette.surface.muted,
@@ -123,16 +131,25 @@ export function buildTheme(mode = 'light') {
         styleOverrides: {
           root: {
             minWidth: 0,
-            '&.Mui-selected': {
-              color: mode === 'dark' ? palette.primary.light : '#37474f',
+            // 色の差だけだと、どのタブにいるか屋外で見分けられない。
+            // アイコンの下地と文字の太さでも示す
+            '& .MuiSvgIcon-root': {
+              boxSizing: 'content-box',
+              padding: '3px 16px',
+              borderRadius: 16,
             },
+            '&.Mui-selected': {
+              color: mode === 'dark' ? palette.primary.light : palette.primary.dark,
+              '& .MuiSvgIcon-root': { backgroundColor: palette.divider },
+            },
+          },
+          label: {
+            fontSize: 11,
+            // 選ぶと文字が大きくなる既定をやめ、押すたびに並びが動かないようにする
+            '&.Mui-selected': { fontSize: 11, fontWeight: 700 },
           },
         },
       },
     },
   })
 }
-
-export const classicTheme = buildTheme('light')
-
-export default classicTheme

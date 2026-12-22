@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { Capacitor } from '@capacitor/core'
 import { App } from '@capacitor/app'
 
@@ -34,6 +34,62 @@ function syncBackHandler() {
 export function pushScreen(state) {
   window.history.pushState(state, '')
   syncBackHandler()
+  listeners.forEach((fn) => fn())
+}
+
+// 画面を積んだことは popstate では分からないので、pushScreen からも知らせる
+const listeners = new Set()
+function subscribe(fn) {
+  listeners.add(fn)
+  window.addEventListener('popstate', fn)
+  return () => {
+    listeners.delete(fn)
+    window.removeEventListener('popstate', fn)
+  }
+}
+
+/** その画面（履歴の state の名前。'addExpenseOpen' など）が開いているか */
+export const useScreenOpen = (name) => useSyncExternalStore(subscribe, () => !!window.history.state?.[name])
+
+// 開いているダイアログの数と、閉じたダイアログの段を戻している最中か
+let openDialogs = 0
+let leaving = false
+
+/**
+ * ダイアログを開いている間、履歴を 1 段だけ積む。積まないと、戻るで下の画面（検索など）の
+ * 段が無くなり、手前のダイアログごと閉じてしまう。
+ *
+ * 下の画面の印は残したまま積むので、下の画面は自分の段がまだあると分かる。
+ *
+ * @param {boolean} open
+ * @param {() => void} onBack 戻るで閉じる
+ */
+export function useDialogStep(open, onBack) {
+  const onBackRef = useRef(onBack)
+  useEffect(() => { onBackRef.current = onBack })
+
+  useEffect(() => {
+    if (!open) return
+    openDialogs += 1
+    // 前のダイアログの段を戻している最中（戻るは遅れて効く）なら、その段は使えない
+    if (leaving || !window.history.state?.dialogOpen) {
+      pushScreen({ ...window.history.state, dialogOpen: true })
+    }
+    const onPop = () => { if (!window.history.state?.dialogOpen) onBackRef.current() }
+    window.addEventListener('popstate', onPop)
+    return () => {
+      window.removeEventListener('popstate', onPop)
+      openDialogs -= 1
+      // 画面の「閉じる」で閉じたときは、積んだ段を自分で片づける。すぐ次のダイアログが
+      // 開くこともあるので（編集 → 固定費のやめ方）、開かないと分かってから戻る
+      setTimeout(() => {
+        if (openDialogs > 0 || leaving || !window.history.state?.dialogOpen) return
+        leaving = true
+        window.addEventListener('popstate', () => { leaving = false }, { once: true })
+        window.history.back()
+      }, 0)
+    }
+  }, [open])
 }
 
 export function useAndroidBack() {

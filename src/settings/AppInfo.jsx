@@ -3,10 +3,11 @@ import { Box, Typography, Divider, Stack, Chip, Button, Alert, CircularProgress,
 import { Capacitor } from '@capacitor/core'
 import SmartphoneIcon from '@mui/icons-material/Smartphone'
 import StorageIcon from '@mui/icons-material/Storage'
-import LockIcon from '@mui/icons-material/Lock'
+import LockOpenIcon from '@mui/icons-material/LockOpen'
+import CloudOutlinedIcon from '@mui/icons-material/CloudOutlined'
 import WifiOffIcon from '@mui/icons-material/WifiOff'
 import SystemUpdateIcon from '@mui/icons-material/SystemUpdate'
-import { checkForUpdate, buildNumber, APK_URL, downloadApk, installApk, canInstall, openInstallSettings } from '../utils/appUpdate'
+import { checkForUpdate, buildNumber, APK_URL, downloadApk, installApk, canInstall, openInstallSettings, lastUpdateCheckAt, isUpdateCheckDue } from '../utils/appUpdate'
 // 変更履歴は git の履歴から作る（scripts/gen-changelog.mjs）。
 // 手書きすると書き忘れて止まる（実際に 1.4 で止まっていた）
 import CHANGELOG from '../changelog.json'
@@ -14,13 +15,35 @@ import CHANGELOG from '../changelog.json'
 // バージョンの出どころは package.json（vite.config.js が注入する）
 const APP_VERSION = __APP_VERSION__
 
-
 const TECH_STACK = [
   { label: 'React 19', color: 'var(--tint-blue)' },
   { label: 'Vite 8',   color: 'var(--tint-green)' },
-  { label: 'MUI v6',   color: '#fce4ec' },
-  { label: 'WebCrypto API', color: 'var(--tint-orange)' },
+  { label: 'MUI v6',   color: 'var(--tint-red)' },
   { label: 'PWA',      color: 'var(--tint-purple)' },
+]
+
+const isNative = Capacitor.isNativePlatform()
+
+/** データの扱い。実際にやっていることだけを書く（安全かどうかの判断に使われる） */
+const DATA_POLICY = [
+  {
+    icon: StorageIcon, title: '記録は端末の中だけ',
+    text: `家計や給与の記録は、この端末の${isNative ? 'アプリ' : 'ブラウザ'}の中にだけ保存します。${isNative ? 'アプリの削除' : 'ブラウザのデータ消去'}で消えるので、データ管理からの書き出しをおすすめします。`,
+  },
+  {
+    icon: WifiOffIcon, title: isNative ? '通信は「更新を確認」を押したときだけ' : '記録は通信で送りません',
+    text: isNative
+      ? '新しい版があるかを調べ、「更新」を押したときに取り込みます。記録は送りません。それ以外の操作は電波が無くても使えます。'
+      : '通信するのは、アプリそのものを読み込むときと新しい版に入れ替えるときだけです。一度開けば電波が無くても使えます。',
+  },
+  {
+    icon: LockOpenIcon, title: '書き出したファイルは暗号化されていません',
+    text: 'データ管理で書き出したファイルは、開けば誰でも中身を読めます。給与や口座の残高も入るので、置き場所や送り先に気をつけてください。',
+  },
+  ...(isNative ? [{
+    icon: CloudOutlinedIcon, title: 'Android のクラウドバックアップ',
+    text: '端末の画面ロックで暗号化できるときだけ、Android の機能で Google アカウントに控えが残ります。取り込んだ通知の文は含めません。',
+  }] : []),
 ]
 
 /**
@@ -35,6 +58,7 @@ function UpdateSection() {
   const [phase, setPhase] = useState('idle')   // idle | downloading | needPermission | installing
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState('')
+  const lastCheck = lastUpdateCheckAt()
   // 取得済みの APK。許可を取り直した後の再実行で 13MB を落とし直さない
   const apkRef = useRef('')
 
@@ -88,11 +112,15 @@ function UpdateSection() {
 
       <Button
         variant="outlined" size="small" fullWidth
-        onClick={check} disabled={!!state?.loading || busy}
+        onClick={check} disabled={!!state?.loading || busy} sx={{ minHeight: 40 }}
         startIcon={state?.loading ? <CircularProgress size={14} /> : <SystemUpdateIcon />}
       >
         {state?.loading ? '確認中…' : '更新を確認'}
       </Button>
+      <Typography variant="caption" color={isUpdateCheckDue() ? 'warning.main' : 'text.secondary'}
+        sx={{ display: 'block', mt: 0.5, fontSize: 11 }}>
+        {lastCheck ? `前回の確認: ${lastCheck.getMonth() + 1}/${lastCheck.getDate()}` : 'まだ確認していません'}
+      </Typography>
 
       {state?.error && (
         <Alert severity="error" sx={{ mt: 1, fontSize: 12 }}>{state.error}</Alert>
@@ -159,40 +187,26 @@ export default function AppInfo() {
       <Divider sx={{ mb: 2 }} />
 
       {/* 更新（アプリ版のみ。Web版はリロードで最新になる） */}
-      {Capacitor.isNativePlatform() && <UpdateSection />}
+      {isNative && <UpdateSection />}
 
       {/* アプリ概要 */}
       <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>アプリ概要</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2, lineHeight: 1.7 }}>
         クレジットカードの固定費・変動費と給与をまとめて管理する個人向け家計アプリです。
-        すべてのデータは端末内にのみ保存されます。家計のデータを外部へ送ることはありません。
       </Typography>
 
-      {/* データの取り扱い */}
-      <Box sx={{ bgcolor: 'var(--tint-green)', borderRadius: 2, p: 2, mb: 2 }}>
-        <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>データの取り扱い</Typography>
-        <Stack spacing={1.25}>
-          <Stack direction="row" spacing={1.5} alignItems="flex-start">
-            <WifiOffIcon sx={{ fontSize: 18, color: '#2e7d32', mt: 0.25 }} />
-            <Box>
-              <Typography variant="body2" fontWeight={600} fontSize={13}>オフラインで動作</Typography>
-              <Typography variant="caption" color="text.secondary">インターネット接続なしで完全動作します。通信するのは更新を確認したときだけで、送信する情報はありません。</Typography>
-            </Box>
-          </Stack>
-          <Stack direction="row" spacing={1.5} alignItems="flex-start">
-            <StorageIcon sx={{ fontSize: 18, color: '#2e7d32', mt: 0.25 }} />
-            <Box>
-              <Typography variant="body2" fontWeight={600} fontSize={13}>端末内 localStorage のみ使用</Typography>
-              <Typography variant="caption" color="text.secondary">データはブラウザの localStorage に保存されます。ブラウザのデータ消去で失われるためバックアップを推奨します。</Typography>
-            </Box>
-          </Stack>
-          <Stack direction="row" spacing={1.5} alignItems="flex-start">
-            <LockIcon sx={{ fontSize: 18, color: '#2e7d32', mt: 0.25 }} />
-            <Box>
-              <Typography variant="body2" fontWeight={600} fontSize={13}>暗号化バックアップ対応</Typography>
-              <Typography variant="caption" color="text.secondary">設定 → データ管理から AES-256-GCM 暗号化ファイルとしてエクスポートできます。iCloud Drive / Google Drive 経由でデバイス間転送が可能です。</Typography>
-            </Box>
-          </Stack>
+      <Box sx={{ bgcolor: 'var(--surface-subtle)', borderRadius: 2, p: 2, mb: 2 }}>
+        <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>データの扱い</Typography>
+        <Stack spacing={1.5}>
+          {DATA_POLICY.map((row) => (
+            <Stack key={row.title} direction="row" spacing={1.5} alignItems="flex-start">
+              <row.icon sx={{ fontSize: 18, color: 'text.secondary', mt: 0.25 }} />
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="body2" fontWeight={600} fontSize={13}>{row.title}</Typography>
+                <Typography variant="caption" color="text.secondary">{row.text}</Typography>
+              </Box>
+            </Stack>
+          ))}
         </Stack>
       </Box>
 
@@ -218,7 +232,7 @@ export default function AppInfo() {
                     px: 1, py: 0.25, borderRadius: 1, fontSize: 11 }}>
               {release.label}
             </Typography>
-            <Typography variant="caption" color="text.secondary" fontSize={10}>
+            <Typography variant="caption" color="text.secondary" fontSize={11}>
               {release.date} · {release.items.length}件
             </Typography>
           </Stack>
@@ -226,7 +240,7 @@ export default function AppInfo() {
             {release.items.map((item, i) => (
               <Typography key={i} variant="caption" color="text.secondary"
                 sx={{ display: 'block', lineHeight: 1.8, fontSize: 12 }}>
-                <Box component="span" sx={{ color: 'text.disabled', mr: 0.5 }}>{item.kind}</Box>
+                <Box component="span" sx={{ color: 'text.secondary', mr: 0.5 }}>{item.kind}</Box>
                 {item.text}
               </Typography>
             ))}

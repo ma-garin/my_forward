@@ -1,4 +1,5 @@
-import { bumpDataVersion, CARD_LIST } from './ccStorage'
+import { CARD_LIST } from './ccStorage'
+import { readJson, writeJson } from './storage'
 
 /**
  * 画面のカード（収支サマリー・家計診断など）の表示 / 非表示。
@@ -18,6 +19,7 @@ export const HIDEABLE_CARDS = [
     tab: 'クレカ',
     items: [
       { id: 'cc.summary',   label: '使用額サマリー' },
+      { id: 'cc.icGap',     label: 'チャージと記録の差' },
       { id: 'cc.statement', label: '明細と突合' },
       { id: 'cc.budget',    label: '予算内訳' },
       { id: 'cc.inbox',     label: '未確定の支出' },
@@ -36,11 +38,13 @@ export const HIDEABLE_CARDS = [
     items: [
       { id: 'kk.income',      label: '収支サマリー' },
       { id: 'kk.diagnosis',   label: '家計診断' },
-      { id: 'kk.combined',    label: '支出合計（2枚合計）' },
+      { id: 'kk.combined',    label: '支出合計' },
+      { id: 'kk.payability',  label: '引き落とし予定' },
       { id: 'kk.networth',    label: '資産（純資産）' },
       { id: 'kk.living',      label: '生活費' },
       { id: 'kk.trend',       label: '支出トレンド' },
       { id: 'kk.yearlyReview', label: '年次の振り返り' },
+      { id: 'kk.furusato',    label: 'ふるさと納税' },
       { id: 'kk.inventory',   label: '固定費の棚卸し' },
       { id: 'kk.spendType',   label: '消費分類' },
       { id: 'kk.categoryChart', label: 'カテゴリ別グラフ' },
@@ -59,8 +63,11 @@ export const HIDEABLE_CARDS = [
     tab: '給与',
     items: [
       { id: 'sal.result',    label: '手取りサマリー' },
+      { id: 'sal.shaho',     label: '9月からの社会保険料' },
+      { id: 'sal.bonus',     label: '賞与' },
       { id: 'sal.overtime',  label: '残業時間' },
       { id: 'sal.pay',       label: '支給項目' },
+      { id: 'sal.residentTax', label: '6月からの住民税' },
       { id: 'sal.deduction', label: '控除項目' },
     ],
   },
@@ -88,27 +95,15 @@ export function visibleCardList(keepId) {
   return shown.length > 0 ? shown : CARD_LIST
 }
 
-export function loadHiddenCards() {
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? '[]')
-    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []
-  } catch {
-    return []
-  }
-}
+export const loadHiddenCards = () =>
+  readJson(KEY, []).filter((x) => typeof x === 'string')
 
-export function isCardVisible(id) {
-  return !loadHiddenCards().includes(id)
-}
+export const isCardVisible = (id) => !loadHiddenCards().includes(id)
 
+/** @returns {boolean} 保存できたか */
 export function setCardVisible(id, visible) {
-  try {
-    const set = new Set(loadHiddenCards())
-    if (visible) set.delete(id)
-    else set.add(id)
-    localStorage.setItem(KEY, JSON.stringify([...set]))
-    bumpDataVersion()
-  } catch (e) {
-    console.warn('setCardVisible failed', e)
-  }
+  const set = new Set(loadHiddenCards())
+  if (visible) set.delete(id)
+  else set.add(id)
+  return writeJson(KEY, [...set])
 }

@@ -35,8 +35,6 @@ export default function IconSettings() {
 
   return (
     <Box sx={{ p: 2 }}>
-      <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 2 }}>アイコン</Typography>
-
       {!available && (
         <Alert severity="info" sx={{ mb: 2, fontSize: 12 }}>
           アイコンの切り替えは Android アプリ版でのみ使えます。
@@ -49,20 +47,23 @@ export default function IconSettings() {
         </Alert>
       )}
 
-      <Stack direction="row" gap={1.5} sx={{ flexWrap: 'wrap' }}>
+      <Stack direction="row" gap={1.5} role="radiogroup" aria-label="アイコン" sx={{ flexWrap: 'wrap' }}>
         {APP_ICONS.map((icon) => {
           const selected = icon.id === current
           return (
             <Stack
               key={icon.id}
+              component="button"
+              type="button"
               alignItems="center"
               gap={0.5}
-              onClick={() => available && choose(icon.id)}
+              disabled={!available || busy}
+              onClick={() => choose(icon.id)}
               role="radio"
               aria-checked={selected}
               aria-label={icon.label}
               sx={{
-                width: 72,
+                width: 72, p: 0.5, border: 0, bgcolor: 'transparent', color: 'inherit', font: 'inherit',
                 cursor: available && !busy ? 'pointer' : 'default',
                 opacity: available ? (busy && !selected ? 0.5 : 1) : 0.45,
               }}

@@ -1,0 +1,77 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import AutoBackupList from './AutoBackupList'
+import RestoreOffer from './RestoreOffer'
+import ToastHost from './ToastHost'
+import { parseBackup } from '../utils/backup'
+
+const BODY = JSON.stringify({ cc_cards: '[{"id":"jcb"}]', cc_fixed_jcb: '[{"id":"a","amount":100}]' })
+const NAME = 'myforward_auto_2026-12-20_211005.json'
+const device = vi.hoisted(() => ({ native: true, list: [], body: '' }))
+
+vi.mock('../utils/autoBackup', async (original) => ({
+  ...(await original()),
+  isAutoBackupAvailable: () => device.native,
+  listBackups: async () => device.list,
+  readBackup: async () => device.body,
+}))
+
+beforeEach(() => {
+  Object.assign(device, {
+    native: true, body: BODY,
+    list: [
+      { name: 'myforward_before_2026-12-21_080000.json', size: 2048, beforeRestore: true },
+      { name: NAME, size: 2048, beforeRestore: false },
+    ],
+  })
+})
+
+describe('自動バックアップの一覧', () => {
+  it('最後に取った日時と件数を見出しに出す', async () => {
+    render(<AutoBackupList />)
+    expect(await screen.findByText('自動バックアップ（最後: 12/20 21:10・残り 2 件）')).toBeInTheDocument()
+    expect(screen.getByText(/置き換える前の控え/)).toBeInTheDocument()
+  })
+
+  it('中身を確認してから復元する', async () => {
+    render(<><AutoBackupList /><ToastHost /></>)
+    fireEvent.click(await screen.findByRole('button', { name: '12/20 21:10 の控えから復元' }))
+    expect(await screen.findByText('記録 1 件・カード 1 枚')).toBeInTheDocument()
+    expect(localStorage.getItem('cc_fixed_jcb')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '置き換える' }))
+    expect(await screen.findByText(/データを置き換えました/)).toBeInTheDocument()
+    expect(localStorage.getItem('cc_fixed_jcb')).toBe('[{"id":"a","amount":100}]')
+  })
+
+  it('壊れた控えは理由を出して開かない', async () => {
+    device.body = '{"cc_'
+    render(<><AutoBackupList /><ToastHost /></>)
+    fireEvent.click(await screen.findByRole('button', { name: '12/20 21:10 の控えから復元' }))
+    expect(await screen.findByText(/控えを読めませんでした/)).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('Web 版では自動の控えが無いことを伝える', () => {
+    device.native = false
+    render(<AutoBackupList />)
+    expect(screen.getByText(/Android アプリ版だけの機能です/)).toBeInTheDocument()
+  })
+})
+
+describe('起動時の復元の提案', () => {
+  it('控えの日時と中身を見せて、1 タップで戻す', async () => {
+    render(<><RestoreOffer backup={{ name: NAME, parsed: parseBackup(BODY) }} onDismiss={() => {}} /><ToastHost /></>)
+    expect(screen.getByText('12/20 21:10 の控え')).toBeInTheDocument()
+    expect(screen.getByText('記録 1 件・カード 1 枚')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '復元する' }))
+    expect(await screen.findByText(/データを置き換えました/)).toBeInTheDocument()
+    expect(localStorage.getItem('cc_fixed_jcb')).not.toBeNull()
+  })
+
+  it('あとで を選ぶと閉じる', () => {
+    const onDismiss = vi.fn()
+    render(<RestoreOffer backup={{ name: NAME, parsed: parseBackup(BODY) }} onDismiss={onDismiss} />)
+    fireEvent.click(screen.getByRole('button', { name: 'あとで' }))
+    expect(onDismiss).toHaveBeenCalled()
+  })
+})

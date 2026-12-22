@@ -22,6 +22,11 @@ describe('金額の取り出し', () => {
     expect(parseExpenseText('スーパーで買い物').amount).toBe(0)
   })
 
+  it('全角の数字と区切りも読み、項目名に残さない', () => {
+    expect(parseExpenseText('Amazon １，２３４円')).toEqual({ amount: 1234, name: 'Amazon' })
+    expect(parseExpenseText('スーパー\n￥９８０')).toEqual({ amount: 980, name: 'スーパー' })
+  })
+
   it('0 円は入力として意味が無いので 0 のまま', () => {
     expect(parseExpenseText('¥0').amount).toBe(0)
   })
@@ -34,6 +39,21 @@ describe('見出しの取り出し', () => {
 
   it('金額だけの行は飛ばす', () => {
     expect(parseExpenseText('¥620\nスターバックス').name).toBe('スターバックス')
+  })
+
+  it.each([
+    ['セブンイレブン ¥1,234', 'セブンイレブン'],
+    ['￥980 スーパー', 'スーパー'],
+    ['コメダ珈琲：1,480円', 'コメダ珈琲'],
+    ['スターバックス（¥620）', 'スターバックス'],
+    ['300円ショップ ¥880', '300円ショップ'],
+    ['セブン-イレブン 1234 円', 'セブン-イレブン'],
+  ])('同じ行の金額は項目名に入れない: %s', (text, name) => {
+    expect(parseExpenseText(text).name).toBe(name)
+  })
+
+  it('金額の見出しだけの行は飛ばす', () => {
+    expect(parseExpenseText('ご利用金額：¥620\nスターバックス').name).toBe('スターバックス')
   })
 
   it('長い行は切り詰める', () => {

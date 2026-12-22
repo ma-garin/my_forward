@@ -28,4 +28,10 @@ export default defineConfig([
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
     },
   },
+  {
+    // ビルド設定と scripts は Node で動く。画面のコード（src）には process を
+    // 許さない（書けてしまうと、ブラウザで初めて ReferenceError になる）
+    files: ['*.config.js', 'scripts/**/*.{js,mjs}'],
+    languageOptions: { globals: globals.node },
+  },
 ])
