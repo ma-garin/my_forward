@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { createTheme } from '@mui/material'
 import { toast, toastUndo } from '../utils/toast'
 import { pushScreen } from '../utils/useAndroidBack'
 import ToastHost from './ToastHost'
@@ -75,5 +76,16 @@ describe('出す場所', () => {
       window.dispatchEvent(new PopStateEvent('popstate', { state: null }))
     })
     expect(bar()).toHaveClass('MuiSnackbar-anchorOriginBottomCenter')
+  })
+
+  it('閉じるまで残る知らせは、設定より上・ダイアログより下に出す（ダイアログのボタンをふさがない）', () => {
+    const { zIndex } = createTheme()
+    const level = () => Number(getComputedStyle(bar()).zIndex)
+    render(<ToastHost />)
+    show(() => toast('書き出せませんでした', { severity: 'error', duration: null }))
+    expect(level()).toBeGreaterThan(zIndex.drawer)
+    expect(level()).toBeLessThan(zIndex.modal)
+    show(() => toast('保存しました'))
+    expect(level()).toBeGreaterThan(zIndex.modal)
   })
 })
