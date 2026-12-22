@@ -373,6 +373,9 @@ function parseWithholding(rows, items, name, text) {
   }
 }
 
+// 読み取りの版。無い記録は、隣の欄の金額を拾うことがあった前の版で取り込んだもの
+const READER = 2
+
 /**
  * @param {{ text: string, x0: number, top: number, width?: number, height?: number }[]} items
  * @param {string} fileName
@@ -388,7 +391,7 @@ export function parseSlipItems(items, fileName) {
     const data = parseWithholding(rows, items, name, text)
     if (!data.year) throw new Error('何年分の源泉徴収票か読めませんでした')
     if (data.totalPay == null) throw new Error('支払金額が読めませんでした')
-    return { type: 'withholding', data }
+    return { type: 'withholding', data: { ...data, reader: READER } }
   }
 
   const data = parseSlip(rows, name, text)
@@ -399,7 +402,7 @@ export function parseSlipItems(items, fileName) {
   if (!data.year || !data.month) {
     throw new Error('何年何月の明細か読めませんでした（ファイル名を「2026年10月.pdf」のようにすると読めます）')
   }
-  return { type: 'salary', data }
+  return { type: 'salary', data: { ...data, reader: READER } }
 }
 
 // ─── 読めなかった項目 ────────────────────────────────────

@@ -77,10 +77,10 @@ describe('見出しの月', () => {
 describe('前の版から上げたときの知らせ', () => {
   const NOTE = /月の見出しを、カードの請求月に合わせました/
 
-  it('どの月に出るかを今の月で示し、閉じたら出さない', () => {
-    localStorage.setItem('cc_month_label_note', '1')
+  it('どの月に出るかを、上げた月で示し、閉じたら出さない', () => {
+    localStorage.setItem('cc_month_label_note', '2026-10')
     const { unmount } = render(<Kakeibo />)
-    expect(screen.getByText(NOTE)).toHaveTextContent('前の版で「12月」に出ていた手取りや支出は、「11月」に出ます')
+    expect(screen.getByText(NOTE)).toHaveTextContent('前の版で「10月」に出ていた手取りとその他収入は、「9月」に出ます')
     expect(screen.queryByText(/入れてあった賞与/)).toBeNull()
     fireEvent.click(within(screen.getByText(NOTE).parentElement).getByRole('button', { name: '閉じる' }))
     expect(screen.queryByText(NOTE)).toBeNull()
@@ -90,7 +90,7 @@ describe('前の版から上げたときの知らせ', () => {
   })
 
   it('収入に数えるようになった賞与があれば、月と金額も出す', () => {
-    localStorage.setItem('cc_month_label_note', '1')
+    localStorage.setItem('cc_month_label_note', '2026-12')
     // 6 月に入れてあっても、数えるのは 5 月（賞与の月の設定どおり）
     saveSalaryMonth('2026-06', { fixed: {}, bonusTakeHome: '300,000' })
     render(<Kakeibo />)

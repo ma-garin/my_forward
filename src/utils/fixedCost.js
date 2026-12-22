@@ -67,15 +67,17 @@ export function firstYmOf(item) {
 }
 
 const YM_FIELDS = ['startYm', 'endYm', 'baseYm', 'targetYm']
+// 読めない値はそのまま残す（計算すると NaN になり、元の値が分からなくなる）
+const shiftYm = (ym, n) => (/^\d{4}-\d{2}$/.test(ym) ? addMonth(ym, n) : ym)
 
 /** 持っている年月（いつから・いつまで・基準月・対象月・前の金額）をまとめて n ヶ月ずらす */
 export function shiftFixed(item, n) {
-  const moved = YM_FIELDS.filter((k) => item[k]).map((k) => [k, addMonth(item[k], n)])
+  const moved = YM_FIELDS.filter((k) => item[k]).map((k) => [k, shiftYm(item[k], n)])
   return {
     ...item,
     ...Object.fromEntries(moved),
-    ...(item.amountHistory && {
-      amountHistory: item.amountHistory.map((h) => ({ ...h, until: addMonth(h.until, n) })),
+    ...(Array.isArray(item.amountHistory) && {
+      amountHistory: item.amountHistory.map((h) => ({ ...h, until: shiftYm(h?.until, n) })),
     }),
   }
 }

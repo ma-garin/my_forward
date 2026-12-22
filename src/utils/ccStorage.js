@@ -1,5 +1,5 @@
 import { currentBillingYm, newId, signedAmount } from './finance'
-import { addMonth, toDateStr } from './date'
+import { addMonth, toDateStr, ymOfDate } from './date'
 import {
   activeFixed, applyFixedEdit, carryFixedEdit, endFixedAt, firstYmOf, fitPeriods, isLaterPart, isUnscheduled,
   mergeFixedEdit, shiftFixed, startsBefore, tidyFixed,
@@ -832,18 +832,23 @@ function normalizeCutoffs() {
  * 請求月（11 月）の中身が出ていた。値は動かしていないので、前に入れた手取りは 1 つ前の
  * 月に出る。知らせないと、消えたと思って入れ直してしまう。
  *
- * 前の版から上げたかは、置き直しの印（VAR_PLACED_KEY）がまだ無いことで見分けるので、
- * placeVarByDate より先に調べる。
+ * 印が無いのに入力があれば、前の版から上げた端末（新しく使い始めた端末は、何も入れない
+ * うちに '0' が付く）。上げた月を持つのは、いつ開いても、最後に見ていた月で説明するため。
  */
 const MONTH_LABEL_NOTE_KEY = 'cc_month_label_note'
+const MONTHLY_INPUT_KEYS = [salaryOverrideMonthlyKey, otherIncomeKey, 'salary_simulation_monthly']
 
 function noteMonthLabelChange() {
   if (localStorage.getItem(MONTH_LABEL_NOTE_KEY) !== null) return
-  const upgraded = localStorage.getItem(VAR_PLACED_KEY) === null && CARD_LIST.some((c) => cardHasRecords(c.id))
-  writeItem(MONTH_LABEL_NOTE_KEY, upgraded ? '1' : '0', READ_ONLY)
+  const used = MONTHLY_INPUT_KEYS.some((k) => localStorage.getItem(k)) || CARD_LIST.some((c) => cardHasRecords(c.id))
+  writeItem(MONTH_LABEL_NOTE_KEY, used ? ymOfDate() : '0', READ_ONLY)
 }
 
-export const monthLabelNoteNeeded = () => localStorage.getItem(MONTH_LABEL_NOTE_KEY) === '1'
+/** 前の版から上げた月（YYYY-MM）。知らせるものが無ければ null */
+export function monthLabelNoteYm() {
+  const v = localStorage.getItem(MONTH_LABEL_NOTE_KEY)
+  return !v || v === '0' ? null : v
+}
 export const dismissMonthLabelNote = () => writeItem(MONTH_LABEL_NOTE_KEY, '0')
 
 /**

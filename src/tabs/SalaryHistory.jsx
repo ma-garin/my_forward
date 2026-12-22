@@ -10,7 +10,7 @@ import UploadFileIcon from '@mui/icons-material/UploadFile'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import CardHeaderBar from '../components/CardHeaderBar'
 import {
-  combine, loadBase, loadBaseWH, loadExtra, loadExtraWH, replaceBy, saveExtra, saveExtraWH, slipKey, whKey,
+  combine, isDated, loadBase, loadBaseWH, loadExtra, loadExtraWH, replaceBy, saveExtra, saveExtraWH, slipKey, whKey,
 } from '../utils/salaryHistory'
 import { slipNotes, periodLabel } from '../utils/salarySlip'
 import { toast, toastUndo } from '../utils/toast'
@@ -18,8 +18,6 @@ import { toast, toastUndo } from '../utils/toast'
 // ─── 記録の呼び方 ─────────────────────────────────────────
 
 const kindOf = (r) => (r.type === 'bonus' ? '賞与' : '給与')
-// 前の版の読み取りは、年月が読めないままでも保存していた
-const isDated = (r) => Boolean(r.year && r.month)
 const slipName = (r) =>
   `${r.year ? `${r.year}年` : ''}${r.month ? `${r.month}月` : ''}${isDated(r) ? 'の' : '（年月が不明）の'}${kindOf(r)}明細`
 const whName = (r) => (r.year ? `${r.year}年分の源泉徴収票` : '何年分か不明の源泉徴収票')
@@ -253,16 +251,27 @@ function PickChip({ label, picked, onClick }) {
 }
 
 // ─── 取り込んだ明細の一覧（確認と削除） ───────────────────
-function ImportedList({ title, note, slips, whs, onRemoveSlip, onRemoveWH }) {
+function ImportedList({ title, note, slips, whs, shown, onRemoveSlip, onRemoveWH }) {
+  // 金額は、上の表と同じもの（以前の取り込み分と合わせたあと）を出す。消すのは取り込んだ 1 件だけ
+  const used = (keyOf, list, r) => list.find((x) => keyOf(x) === keyOf(r)) ?? r
+  const borrowed = (r, u) => (Object.keys(u).some((k) => u[k] != null && u[k] !== r[k])
+    ? ['以前の取り込み分の金額を使っています'] : [])
   const entries = [
-    ...slips.map((r) => ({
-      key: slipKey(r), title: `${r.month ? `${r.month}月 ` : ''}${kindOf(r)}`, name: slipName(r),
-      amount: `手取り ${yen(r.takeHome)}`, notes: slipNotes(r), remove: () => onRemoveSlip(r),
-    })),
-    ...whs.map((w) => ({
-      key: `wh-${whKey(w)}`, title: '源泉徴収票', name: whName(w),
-      amount: `支払金額 ${yen(w.totalPay)}`, notes: [], remove: () => onRemoveWH(w),
-    })),
+    ...slips.map((r) => {
+      const u = used(slipKey, shown.slips, r)
+      return {
+        key: slipKey(r), name: slipName(r), remove: () => onRemoveSlip(r),
+        title: `${r.year && !r.month ? `${r.year}年 ` : ''}${r.month ? `${r.month}月 ` : ''}${kindOf(r)}`,
+        amount: `手取り ${yen(u.takeHome)}`, notes: [...slipNotes(u), ...borrowed(r, u)],
+      }
+    }),
+    ...whs.map((w) => {
+      const u = used(whKey, shown.whs, w)
+      return {
+        key: `wh-${whKey(w)}`, title: '源泉徴収票', name: whName(w),
+        amount: `支払金額 ${yen(u.totalPay)}`, notes: borrowed(w, u), remove: () => onRemoveWH(w),
+      }
+    }),
   ]
   if (!entries.length) return null
   return (
@@ -574,7 +583,7 @@ export default function SalaryHistory() {
 
           <ImportedList title="PDFから取り込んだ明細"
             slips={extraSalary.filter((r) => isDated(r) && r.year === year).sort((a, b) => a.month - b.month)}
-            whs={extraWH.filter((w) => w.year === year)}
+            whs={extraWH.filter((w) => w.year === year)} shown={{ slips: salaries.concat(bonuses), whs: allWH }}
             onRemoveSlip={removeSlip} onRemoveWH={removeWH} />
 
           <OvertimeSection salaries={salaries} />
@@ -616,8 +625,8 @@ export default function SalaryHistory() {
       )}
 
       <ImportedList title="年月が分からない明細"
-        note="年か月が読めず、どの月にも入っていません。ファイル名に「2026年10月」のように入れて取り込み直したら、これは消してください"
-        slips={extraSalary.filter((r) => !isDated(r))} whs={extraWH.filter((w) => !w.year)}
+        note="年か月が読めないため、どの計算にも入れていません。ファイル名に「2026年10月」のように入れて取り込み直したら、これは消してください"
+        slips={extraSalary.filter((r) => !isDated(r))} whs={extraWH.filter((w) => !w.year)} shown={{ slips: [], whs: [] }}
         onRemoveSlip={removeSlip} onRemoveWH={removeWH} />
     </Box>
   )

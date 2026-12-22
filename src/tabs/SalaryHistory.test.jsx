@@ -22,8 +22,9 @@ beforeEach(() => {
   return onToast((t) => toasts.push(t))
 })
 
-const importPdf = (result) => {
-  parsed.value = { salaries: [], withholding: [], errors: [], ...result }
+const importPdf = ({ salaries = [], ...result }) => {
+  // いまの読み方で取り込んだ記録には reader が付く
+  parsed.value = { withholding: [], errors: [], ...result, salaries: salaries.map((r) => ({ ...r, reader: 2 })) }
   fireEvent.change(screen.getByLabelText('給与明細のPDF'), { target: { files: [new File(['x'], 'a.pdf')] } })
 }
 const pickedYear = () => screen.getByRole('button', { pressed: true, name: /^\d{4}年$/ })
@@ -112,11 +113,20 @@ describe('給与履歴', () => {
     expect(await screen.findByLabelText('2026年10月の給与明細を消す')).toBeInTheDocument()
   })
 
-  it('前の版が読み落とした手取りは、以前の取り込み分の金額で出す', () => {
-    localStorage.setItem('salary_base_data', JSON.stringify([slip(2026, 10, { takeHome: 211111 })]))
-    saveExtra([slip(2026, 10, { takeHome: null })])
+  it('以前の取り込み分の金額を使った明細は、一覧にも同じ金額と、そのことを出す', () => {
+    localStorage.setItem('salary_base_data', JSON.stringify([slip(2026, 10, { takeHome: 211111 }), slip(2026, 11)]))
+    saveExtra([slip(2026, 10, { takeHome: null }), slip(2026, 12)])
     render(<SalaryHistory />)
     expect(screen.getAllByText('¥211,111')).not.toHaveLength(0)
+    const row = within(screen.getByText('手取り ¥211,111').closest('.MuiStack-root').parentElement)
+    expect(row.getByText('以前の取り込み分の金額を使っています')).toBeInTheDocument()
+    expect(row.queryByText(/手取りが読めませんでした/)).toBeNull()
+    expect(screen.getAllByText('以前の取り込み分の金額を使っています')).toHaveLength(1)
+    // 消すのは、取り込んだ 1 件だけ
+    fireEvent.click(screen.getByLabelText('2026年10月の給与明細を消す'))
+    expect(loadExtra()).toEqual([slip(2026, 12)])
+    act(() => toasts.at(-1).action.onClick())
+    expect(loadExtra()).toContainEqual(slip(2026, 10, { takeHome: null }))
   })
 
   it('年月が読めなかった明細も、分けて出して消せる', async () => {
@@ -130,6 +140,7 @@ describe('給与履歴', () => {
     const card = within(screen.getByText('年月が分からない明細').closest('.MuiCard-root'))
     expect(card.getByText('手取り ¥123,456')).toBeInTheDocument()
     expect(card.getByText('手取り ¥234,567')).toBeInTheDocument()
+    expect(card.getByText('2026年 給与')).toBeInTheDocument()
     expect(card.getByText('手取り ¥345,678')).toBeInTheDocument()
     expect(card.getByText('支払金額 ¥4,567,890')).toBeInTheDocument()
     // 月の合計には入れない

@@ -121,7 +121,7 @@ describe('給与明細を読む', () => {
     expect(parseSlipItems(items(TWO_PER_ROW), '2026年10月_給与明細.pdf')).toEqual({
       type: 'salary',
       data: {
-        year: 2026, month: 10, type: 'salary',
+        reader: 2, year: 2026, month: 10, type: 'salary',
         totalPay: 338000, totalDed: 66200, takeHome: 271800,
         basePay: 280000, overtime: 30000, overtimeHours: 12.5, workDays: 20,
         health: 14900, pension: 27450, employment: 1800, income: 6750, resident: 12300, union: 3000,
@@ -131,7 +131,7 @@ describe('給与明細を読む', () => {
 
   it('項目名の下に値がある様式は列で読み、空欄に隣の値を入れない', () => {
     expect(parseSlipItems(items(NAMES_ON_TOP), 'meisai.pdf').data).toEqual({
-      year: 2026, month: 11, type: 'salary',
+      reader: 2, year: 2026, month: 11, type: 'salary',
       totalPay: 318000, totalDed: 50900, takeHome: 267100,
       basePay: 280000, overtime: 30000, overtimeHours: 15.5, workDays: 19,
       health: 14900, pension: 27450, employment: 1800, income: 6750, resident: null, union: null,
@@ -220,7 +220,7 @@ describe('項目名の下に金額がある表', () => {
   it('項目名が左寄せ・金額が右寄せの PDF で、隣の項目の金額を入れない', () => {
     const data = readSlip(LEFT_NAMES_RIGHT_AMOUNTS, 'a.pdf')
     expect(data).toEqual({
-      year: 2026, month: 11, type: 'salary',
+      reader: 2, year: 2026, month: 11, type: 'salary',
       totalPay: 338000, totalDed: 63090, takeHome: 274910,
       basePay: 280000, overtime: 30000, overtimeHours: 12.5, workDays: 20,
       health: 14900, pension: 27450, employment: 1690, income: 6750, resident: 12300, union: null,
@@ -325,7 +325,7 @@ describe('源泉徴収票を読む', () => {
   const expected = {
     type: 'withholding',
     data: {
-      year: 2025, totalPay: 5123456, afterDeduction: 3650400, deductionTotal: 1280000,
+      reader: 2, year: 2025, totalPay: 5123456, afterDeduction: 3650400, deductionTotal: 1280000,
       incomeTax: 120300, socialInsurance: 765432,
     },
   }

@@ -25,7 +25,7 @@
 | `cc_other_income_by_ym` | `{ [ym: string]: string }` | 月別のその他収入 | `loadOtherIncome(ym)` / `saveOtherIncome(v, ym)` |
 | `cc_summary_fixed` | `SummaryItem[]` | 家計タブ固定費内訳（家賃など、カードを通さない固定費）。既定は空。カードの固定費と同じ「いつから・いつまで」を持つ。月を見せる画面は `summaryFixedForYm(ym)` で読む | `loadSummaryFixed()` / `upsertSummaryItem` / `removeSummaryItem` |
 | `cc_summary_fixed_dropped` | `'0' \| '1'` | 以前の版が既定で入れていた固定費内訳を、一度も編集していない端末から外した印。`'1'` の間は家計タブで入れ直しを案内する | `summaryFixedDropped()` / `dismissSummaryFixedDropped()` |
-| `cc_month_label_note` | `'0' \| '1'` | 家計タブの見出しを請求月に合わせた版へ、前の版から上げた端末の印。`'1'` の間は、前の版の「12月」が「11月」に出ることを家計タブで知らせる | `monthLabelNoteNeeded()` / `dismissMonthLabelNote()` |
+| `cc_month_label_note` | `'0' \| string` | 家計タブの見出しを請求月に合わせた版へ、前の版から上げた月（YYYY-MM）。その月を例に、前の版の「12月」の手取りが「11月」に出ることを家計タブで知らせる。`'0'` は閉じたか、新しく使い始めた端末 | `monthLabelNoteYm()` / `dismissMonthLabelNote()` |
 | `cc_living_unit` | `number` | 週予算（円）。**唯一の出どころ**。旧 `life_weekly_budget` は初回読み込みで引き継ぎ、保存時に消す | `loadLivingUnit()` / `saveLivingUnit(v)` |
 | `cc_living_override_jcb_{ym}` | `number` | その請求月の生活費予算の上書き。家計全体で 1 つ。キーの `jcb` は昔の名残で、カードの意味は無い（選び直すたびに読めなくなるので、名前は固定のまま使う） | `loadLivingOverride(ym)` / `saveLivingOverride(ym, v)` |
 | `life_weekly_budget` | `number` | 旧形式: 週予算。`cc_living_unit` に統合済み（読み込み時に自動で引き継ぐ） | 自動移行 |
@@ -58,7 +58,7 @@
 | `salary_simulation_monthly` | `{ version: 1, migratedLegacy: boolean, months: { [ym: string]: SimData } }` | 月別給与シミュレーション |
 | `salary_base_data` | `BaseItem[]` | 月別給与ベースデータ（SalaryHistory） |
 | `salary_base_withholding` | `WHItem[]` | 源泉徴収票データ（SalaryHistory） |
-| `salary_extra_data` | `ExtraItem[]` | 画面から取り込んだ給与・賞与の明細（SalaryHistory）。同じ月を取り込み直すと置き換わり、`salary_base_data` より優先する（読めなかった項目だけ `salary_base_data` の値で埋める。まとめ方は `salaryHistory.js` の `combine`）。前の版が年か月の無いまま保存した明細は、どの月にも入れず、給与履歴の下に「年月が分からない明細」として出す。`mismatch` は内訳の合計が明細の合計と合わなかった項目（画面で確かめてもらう） |
+| `salary_extra_data` | `ExtraItem[]` | 画面から取り込んだ給与・賞与の明細（SalaryHistory）。同じ月を取り込み直すと置き換わる。`reader` は読み取りの版で、あれば `salary_base_data` より優先する。無いもの（隣の欄の金額を拾うことがあった前の版で取り込んだもの）は `salary_base_data` のほうを使う。どちらでも、無い項目はもう一方の金額で埋める（`salaryHistory.js` の `combine`）。前の版が年か月の無いまま保存した明細は計算に入れず、給与履歴の下に「年月が分からない明細」として出す。`mismatch` は内訳の合計が明細の合計と合わなかった項目（画面で確かめてもらう） |
 | `salary_extra_withholding` | `WHItem[]` | 画面から取り込んだ源泉徴収票。同じ年を取り込み直すと置き換わる |
 | `salary_bonus_cycle_settings` | `object` | 賞与サイクル設定（`finance.js` の `BONUS_CYCLE_KEY`） |
 | `cc_salary_pay_month_offset` | `0 \| 1` | 給与タブの月と支給月のずれ（1 = 翌月に受け取る）。源泉徴収の税額表と社会保険料の予告に使う（`loadPayMonthOffset` / `savePayMonthOffset` / `payYmFor`） |
