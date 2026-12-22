@@ -22,6 +22,11 @@ describe('金額の取り出し', () => {
     expect(parseExpenseText('スーパーで買い物').amount).toBe(0)
   })
 
+  it('全角の数字と区切りも読み、項目名に残さない', () => {
+    expect(parseExpenseText('Amazon １，２３４円')).toEqual({ amount: 1234, name: 'Amazon' })
+    expect(parseExpenseText('スーパー\n￥９８０')).toEqual({ amount: 980, name: 'スーパー' })
+  })
+
   it('0 円は入力として意味が無いので 0 のまま', () => {
     expect(parseExpenseText('¥0').amount).toBe(0)
   })

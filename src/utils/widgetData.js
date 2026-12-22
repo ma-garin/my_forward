@@ -1,7 +1,8 @@
 import { CARD_LIST, loadVar, primaryCard } from './ccStorage'
+import { cyclePeriodFor } from './cyclePeriod'
 import { addMonth, toDateStr } from './date'
 import { currentBillingYm, signedAmount } from './finance'
-import { forecastCycle, cycleRange } from './forecast'
+import { forecastCycle } from './forecast'
 import { loadInbox } from './inbox'
 import { weeklyLivingSummary } from './livingSummary'
 
@@ -35,15 +36,13 @@ export function spendWidgetData(now = new Date()) {
   const pastVarTotals = [1, 2, 3].map(k => addMonth(ym, -k)).filter(hasRecords).map(allCardsVar)
 
   const fc = forecastCycle({ card, ym, varTotal, fixedTotal: 0, pastVarTotals, now })
-  const { end } = cycleRange(card, ym)
-
   return {
     ym,
     used: Math.round(varTotal),
     // 予測が出せない時期（サイクルの頭・終わった月）は 0。表示側で出し分ける
     forecast: fc ? Math.round(fc.forecast) : 0,
     remainDays: fc ? fc.remainingDays : 0,
-    validTo: toDateStr(end),
+    validTo: toDateStr(cyclePeriodFor(ym, card.cutoffDay).to),
   }
 }
 

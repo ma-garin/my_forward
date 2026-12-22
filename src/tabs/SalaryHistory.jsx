@@ -365,7 +365,7 @@ export default function SalaryHistory() {
 
   const fileRef = useRef(null)
   const [uploading, setUploading] = useState(false)
-  const [report, setReport] = useState(null) // { slips: [{ name, notes }], errors: string[] }
+  const [report, setReport] = useState(null) // { slips: [{ name, notes }], errors: string[], needsReload?: boolean }
 
   // 保存できたときだけ画面に出す（出してから失敗すると、次に開いたとき消えている）
   const storeSlips = (list) => { const ok = saveExtra(list); if (ok) setExtraSalary(list); return ok }
@@ -376,8 +376,16 @@ export default function SalaryHistory() {
     if (!files.length) return
     setUploading(true)
     try {
-      const { parseMultiplePdfs } = await import('../utils/parseSalaryPdf')
-      const { salaries, withholding, errors } = await parseMultiplePdfs(files)
+      // 開いたまま新しい版が公開されると、古い版の部品は取れなくなる
+      const pdf = await import('../utils/parseSalaryPdf').catch((err) => {
+        console.warn('PDFを読む部品を取得できませんでした', err)
+        return null
+      })
+      if (!pdf) {
+        setReport({ slips: [], errors: [], needsReload: true })
+        return
+      }
+      const { salaries, withholding, errors, needsReload } = await pdf.parseMultiplePdfs(files)
       const slips = replaceBy(slipKey, [], salaries)
       const whs = replaceBy(whKey, [], withholding)
 
@@ -396,9 +404,10 @@ export default function SalaryHistory() {
         toast(`${savedSlips.length + savedWH.length} 件取り込みました（${what}）`)
       }
       const notes = savedSlips.map((r) => ({ name: slipName(r), notes: slipNotes(r) })).filter((x) => x.notes.length)
-      if (notes.length || errors.length) setReport({ slips: notes, errors })
+      if (notes.length || errors.length || needsReload) setReport({ slips: notes, errors, needsReload })
     } catch (err) {
-      setReport({ slips: [], errors: [err.message] })
+      console.error('明細を取り込めませんでした', err)
+      setReport({ slips: [], errors: ['取り込めませんでした。もう一度PDFを選んでください'] })
     } finally {
       setUploading(false)
       // 同じファイルをもう一度選んでも change が起きるように空にする
@@ -480,10 +489,19 @@ export default function SalaryHistory() {
             {report?.errors.map((e) => (
               <Alert key={e} severity="error" sx={{ py: 0.25, overflowWrap: 'anywhere' }}>{e}</Alert>
             ))}
+            {report?.needsReload && (
+              <Alert severity="info" sx={{ py: 0.25 }}>
+                <Typography sx={{ fontSize: 13, fontWeight: 700 }}>アプリが新しくなりました。読み直してください</Typography>
+                <Typography sx={{ fontSize: 13 }}>読み直したあと、もう一度PDFを選ぶと取り込めます。記録は消えません。</Typography>
+              </Alert>
+            )}
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setReport(null)} variant="contained" sx={{ minHeight: 40 }}>閉じる</Button>
+          <Button onClick={() => setReport(null)} variant={report?.needsReload ? 'text' : 'contained'} sx={{ minHeight: 40 }}>閉じる</Button>
+          {report?.needsReload && (
+            <Button onClick={() => window.location.reload()} variant="contained" sx={{ minHeight: 40 }}>読み直す</Button>
+          )}
         </DialogActions>
       </Dialog>
 

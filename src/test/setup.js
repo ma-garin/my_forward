@@ -8,9 +8,18 @@ import { cleanup, configure } from '@testing-library/react'
 // 画面を丸ごと描くテストは、並列で回すと 1 秒では描き終わらないことがある
 configure({ asyncUtilTimeout: 5000 })
 
-afterEach(() => {
+// テストが時計を止めていても待てるよう、本物を控えておく
+const realSetTimeout = globalThis.setTimeout
+
+afterEach(async () => {
   // 先に画面を外す。順が逆だと、外れるときの保存が次のテストに残る
   cleanup()
+  // 閉じたダイアログは、積んだ履歴を少し遅れて戻る（useDialogStep）。待たずに次へ
+  // 進むと、次のテストで開いた画面を閉じてしまう
+  if (window.history.state) {
+    await new Promise((r) => { realSetTimeout(r, 30) })
+    window.history.replaceState(null, '')
+  }
   localStorage.clear()
   sessionStorage.clear()
 })

@@ -6,7 +6,7 @@ import { ymOfDate } from './date'
 
 beforeEach(() => localStorage.clear())
 
-const NOW_YM = () => currentBillingYm()
+const NOW_YM = () => currentBillingYm(15)
 
 const put = (ym, list) => saveVar('jcb', ym, list.map((x, i) => ({
   id: `v${i}`, amount: 1000, spendType: '消費', ...x,

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Card, CardContent, Box, Typography, Stack, Chip } from '@mui/material'
 import CardHeaderBar from './CardHeaderBar'
 import AmountField from './AmountField'
-import { fmt } from '../utils/finance'
+import { yen } from '../utils/expenseTotals'
 import { loadStatement, saveStatement, isClosed, compare, diffLabel } from '../utils/statement'
 
 /**
@@ -64,7 +64,7 @@ export default function StatementReconcile({ cardId, ym, recorded }) {
       <CardContent sx={{ px: 2, py: 1.5, '&:last-child': { pb: 1.5 } }}>
         <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
           <Typography variant="caption" color="text.secondary">記録</Typography>
-          <Typography variant="body2" fontWeight={700}>¥{fmt(recorded)}</Typography>
+          <Typography variant="body2" fontWeight={700}>{yen(recorded)}</Typography>
         </Stack>
 
         <Stack direction="row" alignItems="center" justifyContent="space-between" gap={2}>
@@ -91,7 +91,7 @@ export default function StatementReconcile({ cardId, ym, recorded }) {
             <Stack direction="row" alignItems="baseline" justifyContent="space-between">
               <Typography variant="caption" sx={{ fontWeight: 700, color: diffColor }}>差</Typography>
               <Typography variant="subtitle2" sx={{ fontWeight: 700, color: diffColor }}>
-                {diff === 0 ? '¥0' : diff > 0 ? `+¥${fmt(diff)}` : `−¥${fmt(-diff)}`}
+                {diff === 0 ? '¥0' : diff > 0 ? `+${yen(diff)}` : `−${yen(-diff)}`}
               </Typography>
             </Stack>
             <Typography variant="caption" sx={{ display: 'block', fontSize: 11, color: 'text.primary' }}>

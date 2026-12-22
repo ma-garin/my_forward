@@ -11,9 +11,13 @@
 let pending = null
 const listeners = new Set()
 
+/** 共有した内容が入っているか。ショートカットやウィジェットの＋は中身を持たない */
+export const hasPrefill = (prefill) => Object.values(prefill ?? {}).some(Boolean)
+
 /** 支出追加を開くよう要求する。prefill は分かっている範囲だけでよい */
 export function requestQuickAdd(prefill = {}) {
-  pending = prefill
+  // まだ受け取られていない共有の内容を、続けて届いた空の要求で消さない
+  if (!hasPrefill(pending) || hasPrefill(prefill)) pending = prefill
   listeners.forEach((fn) => fn())
 }
 

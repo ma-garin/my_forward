@@ -1,7 +1,8 @@
 import { Box, Card, CardContent, Collapse, Stack, Typography } from '@mui/material'
 import CollapsibleHeader from './CollapsibleHeader'
-import { CARDS, loadVar } from '../utils/ccStorage'
-import { currentBillingYm, fmt, getCCTotal, ymStr } from '../utils/finance'
+import { billingYmNow, loadVar } from '../utils/ccStorage'
+import { yen } from '../utils/expenseTotals'
+import { getCCTotal, ymStr } from '../utils/finance'
 import { useAfterPaint } from '../utils/useAfterPaint'
 import { useStickyState } from '../utils/useStickyState'
 
@@ -15,7 +16,7 @@ const VAR_COLOR = '#42a5f5'
  * ぶん払ったように見える）。先の日付で入れた記録がある月は数える。
  */
 function summarize(year, cardId) {
-  const latestYm = currentBillingYm(CARDS[cardId]?.cutoffDay ?? 0)
+  const latestYm = billingYmNow(cardId)
   const months = Array.from({ length: 12 }, (_, i) => {
     const ym = ymStr(year, i + 1)
     const counted = ym <= latestYm || loadVar(cardId, ym).length > 0
@@ -51,7 +52,7 @@ export default function YearlySummary({ year, cardId, version }) {
     <Card sx={{ mb: 1.5 }}>
       <CollapsibleHeader
         title={`年間サマリー ${year}年`}
-        right={summary ? `合計 ¥${fmt(summary.total)}` : '集計中…'}
+        right={summary ? `合計 ${yen(summary.total)}` : '集計中…'}
         open={open} onToggle={() => setOpen((v) => !v)}
       />
       <Collapse in={open}>
@@ -65,7 +66,7 @@ export default function YearlySummary({ year, cardId, version }) {
               </Box>
               <Typography sx={{ width: 76, flexShrink: 0, textAlign: 'right', fontSize: 11, fontVariantNumeric: 'tabular-nums',
                 fontWeight: total !== 0 ? 600 : 400, color: total !== 0 ? 'text.primary' : 'text.disabled' }}>
-                {total !== 0 ? `¥${fmt(total)}` : '—'}
+                {total !== 0 ? yen(total) : '—'}
               </Typography>
             </Stack>
           ))}

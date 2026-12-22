@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { getDataVersion } from './ccStorage'
 import {
   loadAccounts, saveAccounts, totalBalance,
-  recordNetWorth, loadNetWorthHistory, netWorthChange, removeAccount, balanceDate,
+  recordNetWorth, loadNetWorthHistory, removeAccount, balanceDate,
 } from './accounts'
 
 beforeEach(() => localStorage.clear())
@@ -94,17 +94,6 @@ describe('純資産の推移', () => {
     recordNetWorth(1, '2026-07')
     recordNetWorth(2, '2026-08')
     expect(loadNetWorthHistory().map((s) => s.ym)).toEqual(['2026-07', '2026-08', '2026-09'])
-  })
-
-  it('直近の変化額を出す', () => {
-    recordNetWorth(1000000, '2026-07')
-    recordNetWorth(1150000, '2026-08')
-    expect(netWorthChange()).toBe(150000)
-  })
-
-  it('比べる相手がなければ変化額は出さない', () => {
-    recordNetWorth(1000000, '2026-08')
-    expect(netWorthChange()).toBe(null)
   })
 
   it('端数は丸めて持つ', () => {

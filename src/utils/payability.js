@@ -1,5 +1,5 @@
 import { loadAccounts, totalBalance } from './accounts'
-import { cycleDatesForYm, daysUntil } from './billingCycle'
+import { cycleDatesForYm, daysUntil, isCycleClosed } from './billingCycle'
 import { CARD_LIST } from './ccStorage'
 import { addMonth } from './date'
 import { currentBillingYm, getCCTotal } from './finance'
@@ -22,8 +22,8 @@ function unpaidCycles(now) {
     const current = currentBillingYm(card.cutoffDay, now)
     return [-2, -1, 0].map((n) => {
       const ym = addMonth(current, n)
-      const { cutoffDate, payDate } = cycleDatesForYm(card, ym)
-      return { card, ym, payDate, closed: daysUntil(cutoffDate, now) < 0, amount: getCCTotal(card.id, ym).total }
+      const { payDate } = cycleDatesForYm(card, ym)
+      return { card, ym, payDate, closed: isCycleClosed(card, ym, now), amount: getCCTotal(card.id, ym).total }
     }).filter((p) => daysUntil(p.payDate, now) >= 0)
   })
 }

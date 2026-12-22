@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { saveVar } from './ccStorage'
-import { savePayMonthOffset } from './finance'
+import { saveBonusCycleSettings, savePayMonthOffset, saveSalaryMonth } from './finance'
 import {
   calcFurusatoLimit, furusatoDonated, furusatoLimit, furusatoStatus, isFurusatoDonation,
   limitFromLevy, loadOtherDeductions, saveOtherDeductions,
@@ -32,7 +32,8 @@ describe('ふるさと納税の上限', () => {
     expect(furusatoLimit(2026, AUTUMN)).toEqual({
       income: 6840000, salaryIncome: 5056000, social: 980000,
       taxable: 3406000, rate: 20, residentLevy: 362100, limit: 106000, nearBoundary: false,
-      simMonths: 0, emptyMonths: 0, bonusEstimated: false, basis: 'thisYear', source: 'months',
+      simMonths: 0, emptyMonths: 0, filledMonths: 0, bonusEstimated: false, bonusSocialEstimated: false,
+      basis: 'thisYear', source: 'months',
     })
   })
 
@@ -91,6 +92,34 @@ describe('年収の集め方', () => {
   it('通勤手当は税金がかからないので年収に入れない', () => {
     seedTab({ '2026-01': { fixed: { tsuukinteate: 10000 } } })
     expect(furusatoLimit(2026, AUTUMN).income).toBe(470000 * 12)
+  })
+
+  it('自分で足した支給は、税の対象にしたものだけ年収に入れる', () => {
+    const items = (taxable) => ({ '2026-01': { payItems: [{ id: 'a', label: '手当', amount: 10000, taxable }] } })
+    seedTab(items(true))
+    expect(furusatoLimit(2026, AUTUMN).income).toBe(480000 * 12)
+    seedTab(items(false))
+    expect(furusatoLimit(2026, AUTUMN).income).toBe(470000 * 12)
+  })
+
+  it('明細で読めなかった社会保険料は給与タブの額で埋め、上限を多く出さない', () => {
+    seedTab({ '2026-01': {} })
+    seedSlips(2026)
+    const full = furusatoLimit(2026, AUTUMN)
+    saveExtra([
+      ...months(12).map((m) => ({ ...salarySlip(2026, m), health: m <= 3 ? null : 23000 })),
+      bonusSlip(2026, 6), bonusSlip(2026, 12),
+    ])
+    expect(furusatoLimit(2026, AUTUMN)).toEqual({ ...full, filledMonths: 3 })
+  })
+
+  it('社会保険料が読めない賞与は、支給額の 15% で見積もる', () => {
+    saveExtra([
+      ...months(12).map((m) => salarySlip(2026, m)), { ...bonusSlip(2026, 6), pension: null }, bonusSlip(2026, 12),
+    ])
+    expect(furusatoLimit(2026, AUTUMN)).toMatchObject({
+      social: 980000 - 70000 + 90000, bonusEstimated: false, bonusSocialEstimated: true,
+    })
   })
 
   it('翌月払いなら、前年 12 月分から数える', () => {
@@ -176,4 +205,14 @@ describe('年内の残り', () => {
   it('大晦日の夜は残り 0 日', () => {
     expect(furusatoStatus(2026, new Date(2026, 11, 31, 23, 50)).daysLeft).toBe(0)
   })
+})
+
+it('12 月の賞与の明細があれば、給与タブの賞与は足さない', () => {
+  // 同じ賞与が年収に 2 回入ると、上限が多く出て自己負担が増える
+  const now = new Date(2026, 11, 22)
+  saveBonusCycleSettings({ winter: 'current' })
+  saveSalaryMonth('2026-01', { fixed: { shokunokyuu: 300000 }, overtime: 0 })
+  saveExtra([{ type: 'bonus', year: 2026, month: 12, totalPay: 500000, takeHome: 400000, health: 0, pension: 0, employment: 0 }])
+  saveSalaryMonth('2026-12', { fixed: { shokunokyuu: 300000 }, overtime: 0, bonusTakeHome: '400000' })
+  expect(furusatoLimit(2026, now).income).toBe(300000 * 12 + 500000)
 })

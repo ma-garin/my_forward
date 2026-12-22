@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import AmountField from './AmountField'
+import { requestQuickAdd } from '../utils/quickAdd'
 
 const press = (...keys) => keys.forEach((k) => fireEvent.click(screen.getByRole('button', { name: k })))
 
@@ -59,6 +60,15 @@ describe('金額の欄', () => {
     const onChange = setup({ initial: '8000', autoFocus: true })
     press('1文字消す', '確認')
     expect(onChange.mock.calls).toEqual([['800']])
+  })
+
+  it('外から「支出を追加」が開くときは、打った額を入れて電卓を閉じる', async () => {
+    const onChange = setup()
+    open()
+    press('5', '00')
+    act(() => requestQuickAdd())
+    expect(onChange.mock.calls).toEqual([['500']])
+    await waitFor(() => expect(screen.queryByRole('button', { name: '確認' })).toBeNull())
   })
 
   it('キーボードでも開ける', () => {

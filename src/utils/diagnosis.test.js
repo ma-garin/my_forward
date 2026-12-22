@@ -23,12 +23,25 @@ describe('家計診断', () => {
     expect(get(r, 'streak').status).toBe('na')
   })
 
-  it('全部 na なら点数を出さない（値上げなしの good だけでは採点しない）', () => {
-    localStorage.setItem('cc_living_unit', '0')
+  it('記録が 1 件も無ければ点数を出さない', () => {
     const r = diagnose(YM)
-    // 値上げだけは常に判定できるので、点数は出る（100点）
-    expect(r.score).toBe(100)
+    expect(r.score).toBe(null)
+    expect(r.grade).toBe(null)
+    expect(get(r, 'priceUp').status).toBe('na')
+  })
+
+  it('値上げが無いことだけでは採点しない', () => {
+    localStorage.setItem('cc_fixed_jcb', JSON.stringify([{ id: 'f1', name: 'Netflix', amount: 1000 }]))
+    const r = diagnose(YM)
     expect(get(r, 'priceUp').status).toBe('good')
+    expect(r.score).toBe(null)
+  })
+
+  it('割合が 0% に丸まるわずかな赤字も、赤字と言う', () => {
+    localStorage.setItem('cc_living_unit', '0')
+    putSalary({ [YM]: '300000' })
+    putVar('jcb', YM, [buy('a', 301000)])
+    expect(get(diagnose(YM), 'saving')).toMatchObject({ status: 'bad', value: '0%' })
   })
 
   it('貯蓄率 2 割で good', () => {
@@ -70,9 +83,9 @@ describe('家計診断', () => {
     expect(get(diagnose(YM), 'fixedRatio').status).toBe('bad')
   })
 
-  it('浪費 5% 以下で good・返金と振替は分母に入れない', () => {
+  it('浪費 5% 以下で good・返金は引き、振替は数えない', () => {
     putVar('jcb', YM, [
-      buy('a', 95000, '消費'),
+      buy('a', 105000, '消費'),
       buy('b', 5000, '浪費'),
       buy('c', 10000, '消費', { sign: 1 }),          // 返金
       buy('d', 50000, '浪費', { transfer: true }),   // 振替
@@ -80,6 +93,11 @@ describe('家計診断', () => {
     const r = diagnose(YM)
     expect(get(r, 'waste').status).toBe('good')
     expect(get(r, 'waste').value).toBe('変動費の5%')
+  })
+
+  it('返品した浪費は数えない（消費分類グラフと同じ）', () => {
+    putVar('jcb', YM, [buy('a', 10000), buy('b', 10000, '浪費'), buy('c', 10000, '浪費', { sign: 1 })])
+    expect(get(diagnose(YM), 'waste')).toMatchObject({ status: 'good', value: '変動費の0%' })
   })
 
   it('浪費が 4 分の 1 を超えたら bad', () => {

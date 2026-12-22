@@ -1,3 +1,4 @@
+import { SPEND_TYPES } from './ccStorage'
 import { countsAsSpending, fmt, signedAmount } from './finance'
 
 /** 金額の表記。返金が上回った合計はマイナスになるので、符号は ¥ の前に置く */
@@ -23,10 +24,18 @@ export function sumBy(items, keyOf) {
 }
 
 /**
- * 割合の分母と計算。返金が上回った項目は「全体の何%」と言えないので null。
+ * 割合の分母と計算。返金が上回った項目は「全体の何%」と言えないので null
+ * （全額返品して差し引き 0 円なら、上回ってはいないので 0%）。
  * 分母も支出が残っている項目だけで作る（合計で割ると 100% を超える）。
  */
 export function shares(rows) {
   const base = rows.reduce((s, r) => s + Math.max(r.amount, 0), 0)
-  return rows.map((r) => ({ ...r, pct: r.amount > 0 ? Math.round((r.amount / base) * 100) : null }))
+  const pctOf = (amount) => (amount > 0 ? Math.round((amount / base) * 100) : 0)
+  return rows.map((r) => ({ ...r, pct: r.amount < 0 ? null : pctOf(r.amount) }))
+}
+
+/** 消費・投資・浪費の額と割合。消費分類グラフと家計診断が同じ数字を出すように、ここで数える */
+export function spendTypeShares(varList) {
+  const sums = new Map(sumBy(varList, (x) => x.spendType ?? '消費').map((r) => [r.label, r.amount]))
+  return shares(SPEND_TYPES.map((label) => ({ label, amount: sums.get(label) ?? 0 })))
 }

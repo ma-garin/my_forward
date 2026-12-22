@@ -62,6 +62,16 @@ export default function RestoreDialog({
             壊れていて読めない項目が {parsed.unreadable.length} 件あります。その分は今のデータのまま残します。
           </Typography>
         )}
+        {parsed.droppedRows > 0 && (
+          <Typography variant="caption" color="warning.main" component="p" sx={{ mt: 1 }}>
+            壊れていて読めない行が {parsed.droppedRows} 件あります。その行を除いて、残りの記録を戻します。
+          </Typography>
+        )}
+        {replacing && parsed.kept?.length > 0 && (
+          <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
+            前の版の書き出しには「賞与をどちらの月に数えるか」の設定が入っていないので、今の設定をそのまま残します。
+          </Typography>
+        )}
         <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
           {note ?? '置き換える前に、今のデータの控えを自動で残します。'}
         </Typography>

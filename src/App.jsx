@@ -8,7 +8,7 @@ import ReceiptLongIcon from '@mui/icons-material/ReceiptLong'
 import SettingsIcon from '@mui/icons-material/Settings'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import { buildTheme } from './theme'
-import { getDataVersion } from './utils/ccStorage'
+import { getDataVersion, placedAtStartup } from './utils/ccStorage'
 import CreditCard from './tabs/CreditCard'
 import { useAndroidBack, pushScreen } from './utils/useAndroidBack'
 import { useKeyboardInset } from './utils/useKeyboardInset'
@@ -17,7 +17,9 @@ import { useReminderSync } from './utils/useReminders'
 import { useAutoBackup } from './utils/useAutoBackup'
 import { useWidgetSync } from './utils/useWidget'
 import { useColorMode } from './utils/useColorMode'
+import { ReloadContext, createReloadSignal } from './utils/reload'
 import { writeItem } from './utils/storage'
+import { toast } from './utils/toast'
 import ErrorBoundary from './components/ErrorBoundary'
 import { lazyScreen, preloadWhenIdle } from './components/lazyScreen'
 import RestoreOffer from './components/RestoreOffer'
@@ -79,6 +81,9 @@ export default function App() {
 
 const CLOSED = { open: false, page: null }
 
+/** タブの上に重なる画面のうち、別のタブへ移る前に閉じておくもの */
+const coversTabs = (state) => !!(state?.settings || state?.searchOpen)
+
 /** 履歴の state から設定の開閉を読む。知らないページなら一覧を出す */
 function readSettings(state) {
   if (!state?.settings) return CLOSED
@@ -91,6 +96,14 @@ function AppInner() {
   useReminderSync()
   useWidgetSync()
   const { offer: restoreOffer, dismiss: dismissRestore } = useAutoBackup()
+
+  // 日付と違う請求月に入っていた記録を、起動時に置き直したとき。過去の月の合計が
+  // 変わるので、黙って動かさない
+  useEffect(() => {
+    if (placedAtStartup > 0) {
+      toast(`日付と違う月に入っていた ${placedAtStartup}件を、正しい請求月へ移しました`, { severity: 'info', duration: 10000 })
+    }
+  }, [])
 
   const { resolved: colorMode } = useColorMode()
   const theme = useMemo(() => buildTheme(colorMode), [colorMode])
@@ -116,6 +129,8 @@ function AppInner() {
   // 出ているタブ。履歴や端末からの呼び出しは描画の外で起きるので ref でも持つ
   const activeRef = useRef(0)
   const scrollTops = useRef([0, 0, 0, 0])
+  // 見えているタブに、作り直さずに読み直してもらうための合図（タブごとに 1 つ）
+  const [signals] = useState(() => TABS.map(createReloadSignal))
 
   // 設定の開閉は履歴の state をそのまま映す。何段戻っても、開いたまま
   // 読み直しても食い違わない
@@ -130,10 +145,12 @@ function AppInner() {
   const panes = useMemo(
     () => TABS.map((tab, i) => mounted[i] ? (
       <ErrorBoundary key={refreshKeys[i]} name={tab.label}>
-        <Suspense fallback={LOADING}><tab.Screen /></Suspense>
+        <ReloadContext.Provider value={signals[i]}>
+          <Suspense fallback={LOADING}><tab.Screen /></Suspense>
+        </ReloadContext.Provider>
       </ErrorBoundary>
     ) : null),
-    [mounted, refreshKeys],
+    [mounted, refreshKeys, signals],
   )
 
   // 出ているタブは自分の保存を自分で画面に出している。離れるときに今の版数を
@@ -168,12 +185,6 @@ function AppInner() {
   // 戻ってきたら、離れたときの位置から続ける
   useLayoutEffect(() => { window.scrollTo(0, scrollTops.current[activeTab]) }, [activeTab])
 
-  // ショートカット・共有シートから来たときは、支出入力があるクレカタブへ寄せる
-  const showCreditCardTab = useCallback(() => {
-    if (activeRef.current !== 0) showTab(0)
-  }, [showTab])
-  useLaunchIntent(showCreditCardTab)
-
   // 設定でしか変えられないもの（支払い元・週予算）は、閉じたときに出ているタブへ
   // 反映する。閉じたのが設定でないとき（支出の追加・検索）は、そのタブが自分で
   // 読み直しているので触らない
@@ -183,6 +194,28 @@ function AppInner() {
     settingsOpenRef.current = next.open
     setSettings(next)
   }, [markSeen, refreshIfChanged])
+
+  // 開いている設定・検索を閉じてから then を呼ぶ。履歴の段も 1 つずつ戻して片づける
+  // （残すと、あとの「戻る」が何も起きない回になる）。戻るのは遅れて効くので、
+  // 続きは popstate で呼ぶ。待っている間に届いた分は後ろに並べる
+  const afterClose = useRef([])
+  const closeScreens = useCallback((then) => {
+    if (!coversTabs(window.history.state)) {
+      if (settingsOpenRef.current) applySettings(CLOSED)
+      then()
+      return
+    }
+    afterClose.current.push(then)
+    if (afterClose.current.length === 1) window.history.back()
+  }, [applySettings])
+
+  // ショートカット・共有シートから来たときは、支出入力があるクレカタブへ寄せる。
+  // 設定を開いたままだと、追加画面を開いてもフォーカスを設定に奪い返される
+  const openOnCreditCard = useCallback((open) => closeScreens(() => {
+    if (activeRef.current !== 0) showTab(0)
+    open()
+  }), [closeScreens, showTab])
+  useLaunchIntent(openOnCreditCard)
 
   // 設定は履歴に積む。Android の戻るボタンは履歴があればそれを辿り、無ければ
   // アプリを終了する。積んでおかないと、設定を開いたまま戻るとアプリごと落ちる
@@ -205,17 +238,26 @@ function AppInner() {
   const runToastAction = useCallback((action, from) => {
     const before = getDataVersion()
     action.onClick()
-    if (!from || from.screen === place.current.screen) return
-    // 「元に戻す」は今見えている画面にも出す。「見る」は行き先のあるタブを開く
-    if (getDataVersion() !== before) refreshIfChanged(activeRef.current)
-    else if (from.tab !== activeRef.current) showTab(from.tab)
-  }, [refreshIfChanged, showTab])
+    const elsewhere = !!from && from.screen !== place.current.screen
+    if (getDataVersion() !== before) {
+      // 「元に戻す」は今見えている画面にも出す。作り直すと入力中の内容が消えるので、
+      // 自分で読み直せるタブには合図だけ送る
+      const index = activeRef.current
+      if (!signals[index].fire() && elsewhere) refreshIfChanged(index)
+    } else if (elsewhere && !action.undo && from.tab !== activeRef.current) {
+      // 「見る」は行き先のあるタブを開く
+      closeScreens(() => showTab(from.tab))
+    }
+  }, [signals, refreshIfChanged, showTab, closeScreens])
 
   useEffect(() => {
-    const onPop = (e) => applySettings(readSettings(e.state))
+    const onPop = (e) => {
+      applySettings(readSettings(e.state))
+      afterClose.current.splice(0).forEach(closeScreens)
+    }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
-  }, [applySettings])
+  }, [applySettings, closeScreens])
 
   const page = SETTINGS_PAGES[settings.page]
   const SettingsScreen = page?.Screen ?? SettingsMain

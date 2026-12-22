@@ -4,6 +4,7 @@ import {
   Stack, Typography,
 } from '@mui/material'
 import EditIcon from '@mui/icons-material/Edit'
+import { ymLabel } from '../utils/date'
 import { parseAmount } from '../utils/amount'
 import AmountField from './AmountField'
 import CardHeaderBar from './CardHeaderBar'
@@ -22,7 +23,6 @@ const BAR_AREA = 56
 
 const NUM_SX = { fontSize: 15, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }
 const CAPTION_SX = { fontSize: 11, color: 'text.secondary' }
-const ymLabel = (ym) => `${Number(ym.slice(0, 4))}年${Number(ym.slice(5))}月`
 const dayLabel = (iso) => {
   const d = new Date(iso)
   return `${d.getMonth() + 1}/${d.getDate()}`
@@ -64,11 +64,11 @@ function MonthBars({ months }) {
       {SERIES.map((s) => [
         <Stack key={s.key} direction="row" alignItems="center" gap={0.5}>
           <Box sx={{ width: 8, height: 8, borderRadius: '2px', flexShrink: 0, bgcolor: s.color }} />
-          <Typography sx={{ fontSize: 10, color: 'text.secondary', whiteSpace: 'nowrap' }}>{s.label}</Typography>
+          <Typography sx={{ fontSize: 11, color: 'text.secondary', whiteSpace: 'nowrap' }}>{s.label}</Typography>
         </Stack>,
         ...months.map((m) => (
           <Typography key={`${s.key}-${m.ym}`}
-            sx={{ fontSize: 10, textAlign: 'center', color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>
+            sx={{ fontSize: 11, textAlign: 'center', color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>
             {m[s.key] ? fmt(m[s.key]) : '–'}
           </Typography>
         )),

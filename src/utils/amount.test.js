@@ -46,11 +46,29 @@ describe('電卓のキー', () => {
   })
 
   it('= と C と 1 文字消す', () => {
-    expect(type('1', '00', '×', '3', '=')).toBe('300')
+    expect(parseAmount(type('1', '00', '×', '3', '='))).toBe(300)
     expect(type('1', '00', 'C')).toBe('')
     expect(type('1', '00', '+', '5', 'back')).toBe('100+')
     expect(type('=')).toBe('')
     expect(type('+')).toBe('')
+  })
+
+  it('= のあとの数字は新しい数、演算子は結果の続き', () => {
+    const sum = ['1', '000', '+', '5', '00', '=']
+    expect(parseAmount(type(...sum, '2'))).toBe(2)
+    expect(parseAmount(type(...sum, '00'))).toBe(0)
+    expect(parseAmount(type(...sum, '+', '2'))).toBe(1502)
+    expect(parseAmount(type(...sum, '=', 'back'))).toBe(150)
+    expect([fmtInput(type(...sum)), fmtExpr(type(...sum)), pendingOp(type(...sum))]).toEqual(['1,500', '', null])
+  })
+
+  it('結果も入力と同じ桁までで、超えるキーは受け付けない', () => {
+    const max = [...'9999999999']
+    expect(parseAmount(type(...max, '9'))).toBe(9999999999)
+    // 以前は指数表記になり、9 円と読まれていた
+    expect(parseAmount(type(...max, '×', ...max, '×', ...max, '='))).toBeGreaterThan(9e9)
+    expect(parseAmount(type(...max, '+', '1', '='))).toBeLessThan(1e10)
+    expect(parseAmount(type('0', '−', ...max, '−', ...max, '='))).toBeGreaterThan(-1e10)
   })
 
   it('頭の 0 を並べない', () => {

@@ -87,11 +87,12 @@ describe('記録があるか', () => {
 
 describe('往復（書き出して読み戻す）', () => {
   it('素の文字列も JSON もそのまま戻る', () => {
-    store({ cc_var_sort: 'date_desc', 'cc_var_jcb_2026-08': [{ id: 'a1', amount: 2039 }], cc_limit_jcb: '200000' })
+    store({ cc_var_sort: 'date_desc', cc_var_placed_v1: '1', 'cc_var_jcb_2026-08': [{ id: 'a1', amount: 2039 }], cc_limit_jcb: '200000' })
     const before = snapshot()
     const parsed = roundTrip()
     localStorage.clear()
-    expect(restoreBackup(parsed)).toBe(3)
+    expect(parsed.unreadable).toEqual([])
+    expect(restoreBackup(parsed)).toBe(4)
     expect(snapshot()).toEqual(before)
   })
 
@@ -167,6 +168,42 @@ describe('旧形式のファイル', () => {
     expect(parsed.groups).toEqual(['history'])
     restoreBackup(parsed)
     expect(Object.keys(snapshot())).toEqual(['cc_fixed_jcb', 'salary_base_data'])
+  })
+})
+
+describe('旧形式に入っていないキー', () => {
+  const file = () => parseBackup(JSON.stringify({ cc_limit_jcb: 5, salary_simulation_monthly: { months: {} } }))
+
+  it('賞与の入る月の設定は、消さずに今の値を残す', () => {
+    const cycle = '{"summer":"current","winter":"current"}'
+    store({ salary_bonus_cycle_settings: cycle })
+    expect(file().kept).toEqual(['salary_bonus_cycle_settings'])
+    restoreBackup(file())
+    expect(snapshot().salary_bonus_cycle_settings).toBe(cycle)
+  })
+
+  it('今の形式に無ければ、書き出した時点で無かったので消す', () => {
+    store({ salary_simulation: { fixed: {} } })
+    const parsed = roundTrip()
+    expect(parsed.kept).toEqual([])
+    store({ salary_bonus_cycle_settings: '{"summer":"current"}' })
+    restoreBackup(parsed)
+    expect(snapshot()).not.toHaveProperty('salary_bonus_cycle_settings')
+  })
+})
+
+describe('一覧の中の壊れた行', () => {
+  it('その行だけを落として、残りの記録は書き出して戻せる', () => {
+    store({ 'cc_var_jcb_2026-12': [null, { id: 'a', amount: 1000 }, 'x'], cc_fixed_jcb: [{ id: 'f' }] })
+    const parsed = roundTrip()
+    expect(parsed).toMatchObject({ unreadable: [], droppedRows: 2, summary: { records: 2 } })
+    restoreBackup(parsed)
+    expect(snapshot()).toEqual({ 'cc_var_jcb_2026-12': '[{"id":"a","amount":1000}]', cc_fixed_jcb: '[{"id":"f"}]' })
+  })
+
+  it('読める行が 1 つも無ければ、今のデータを残す', () => {
+    store({ cc_fixed_jcb: [null], cc_limit_jcb: '1' })
+    expect(roundTrip()).toMatchObject({ unreadable: ['cc_fixed_jcb'], droppedRows: 0 })
   })
 })
 

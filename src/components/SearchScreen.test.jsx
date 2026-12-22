@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { loadVar } from '../utils/ccStorage'
 import { onToast } from '../utils/toast'
+import { pushScreen } from '../utils/useAndroidBack'
 import SearchScreen from './SearchScreen'
 
 const put = (key, v) => localStorage.setItem(key, JSON.stringify(v))
@@ -76,5 +77,46 @@ describe('検索', () => {
     expect(window.history.state).toEqual({ searchOpen: true })
     fireEvent.click(button('戻る'))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+
+  it('上に重ねた画面が戻るで閉じても、検索は閉じない', async () => {
+    const onClose = vi.fn()
+    render(<SearchScreen onClose={onClose} />)
+    act(() => pushScreen({ addExpenseOpen: true }))
+    await act(async () => { window.history.back() })
+    await waitFor(() => expect(window.history.state).toEqual({ searchOpen: true }))
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('編集を開いているときの戻るは、編集だけを閉じる', async () => {
+    const onClose = vi.fn()
+    render(<SearchScreen onClose={onClose} />)
+    type('ユニクロ')
+    fireEvent.click(button(/2026\/12\/03/))
+    expect(screen.getByLabelText('項目名')).toBeInTheDocument()
+    await act(async () => { window.history.back() })
+    await waitFor(() => expect(screen.queryByLabelText('項目名')).toBeNull())
+    expect(onClose).not.toHaveBeenCalled()
+    expect(window.history.state).toEqual({ searchOpen: true })
+  })
+
+  it('編集を画面のボタンで閉じたら、積んだ履歴も残さない', async () => {
+    render(<SearchScreen onClose={() => {}} />)
+    type('ユニクロ')
+    fireEvent.click(button(/2026\/12\/03/))
+    expect(window.history.state).toEqual({ searchOpen: true, dialogOpen: true })
+    fireEvent.click(button('キャンセル'))
+    await waitFor(() => expect(window.history.state).toEqual({ searchOpen: true }))
+  })
+
+  it('期間を変えてから元に戻しても、選んでいる期間で読み直す', async () => {
+    render(<SearchScreen onClose={() => {}} />)
+    type('ユニクロ')
+    fireEvent.click(button(/2026\/12\/03/))
+    fireEvent.click(button('削除'))
+    fireEvent.click(button('5年'))
+    expect(screen.getByText(/^2件の合計/)).toBeInTheDocument()
+    act(() => toasts.at(-1).action.onClick())
+    expect(await screen.findByText(/^3件の合計/)).toBeInTheDocument()
   })
 })

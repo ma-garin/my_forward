@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback, memo } from 'react'
 import { Box, Typography, TextField, Button, InputAdornment, Drawer, Stack } from '@mui/material'
 import BackspaceOutlinedIcon from '@mui/icons-material/BackspaceOutlined'
 import { fmt } from '../utils/finance'
+import { onQuickAdd } from '../utils/quickAdd'
 import { fmtExpr, fmtInput, parseAmount, pendingOp, pressKey } from '../utils/amount'
 
 // ─── 電卓パッド ─────────────────────────────────────────────
@@ -11,8 +12,9 @@ const KEY_BASE = {
   minWidth: 0,
   border: 'none',
   borderRadius: 0,
-  // 押しやすい高さ（約 50px）を残して、上の入力欄に場所を譲る
+  // 押しやすい高さ（約 50px）を残して、上の入力欄に場所を譲る。低い画面では 42px
   py: 1.3,
+  '@media (max-height: 700px)': { py: 0.9 },
   px: 0,
   color: '#fff',
   fontFamily: 'inherit',
@@ -162,6 +164,12 @@ export default function AmountField({ value, onChange, large = false, dark = fal
     if (reason === 'backdropClick' && typed && (allowZero ? amount >= 0 : amount > 0)) commit()
     else setOpen(false)
   }
+
+  // 電卓はダイアログより手前に出る。開いたまま「支出を追加」が外から開くと、
+  // その上に残って隠してしまうので、シートの外を押したときと同じに閉じる
+  const closeRef = useRef(handleClose)
+  useEffect(() => { closeRef.current = handleClose })
+  useEffect(() => (open ? onQuickAdd(() => closeRef.current(null, 'backdropClick')) : undefined), [open])
 
   const darkSx = dark ? {
     '& .MuiInputBase-root': { bgcolor: 'rgba(255,255,255,.1)', ...(large ? { height: 64 } : { height: 26 }) },

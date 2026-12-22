@@ -1,4 +1,6 @@
-import { cutoffDateForYm, daysUntil, startOfDay } from './billingCycle'
+import { daysUntil, startOfDay } from './billingCycle'
+import { cyclePeriodFor } from './cyclePeriod'
+import { currentBillingYm } from './finance'
 
 /**
  * 請求サイクルの途中で「締め日にいくらになりそうか」を出す。
@@ -18,18 +20,6 @@ import { cutoffDateForYm, daysUntil, startOfDay } from './billingCycle'
 const MIN_DAYS = 3
 
 /**
- * 請求月の期間（締め日まで）。締め日を持たない支払い元（現金・PayPay）は暦月。
- */
-export function cycleRange(card, ym) {
-  const [y, m] = ym.split('-').map(Number)
-  const end = cutoffDateForYm(card, ym)
-  const start = card.cutoffDay === 0
-    ? new Date(y, m - 1, 1)
-    : new Date(y, m - 1, card.cutoffDay + 1)
-  return { start, end }
-}
-
-/**
  * 残りの額を締め日までの残り日数で割った「1 日あたり、あといくら使えるか」。
  *
  * forecastCycle と違って過去の実績を使わない割り算だけなので、サイクルの
@@ -40,6 +30,9 @@ export function cycleRange(card, ym) {
  * 生活費予算（basis: 'living'）。どちらも無ければ根拠が無いので出さない。
  * 生活費予算は家計全体で 1 つなので、期間も主に使うカードの締め日で数える。
  *
+ * 出すかどうかは「見ている月が、そのカードの今の請求月か」で決める。家計の
+ * 区切りで決めると、締め日の違うカードでは締め終わった月に出てしまう。
+ *
  * @param {object} p
  * @param {object} p.card  CARDS の 1 件
  * @param {string} p.ym    請求月（YYYY-MM）
@@ -47,8 +40,8 @@ export function cycleRange(card, ym) {
  * @param {number} [p.fixedTotal] 固定費（上限から先に引いておく）
  * @param {number} [p.limit]      月間上限。0 なら未設定
  * @param {{ card: object, budget: number, spent: number }} [p.living]
- *   生活費予算。card は primaryCard()、budget / spent は monthly.js の
- *   livingBudgetFor(ym) / livingSpentFor(ym)
+ *   生活費予算。card は primaryCard()、budget / spent は、見ている月では
+ *   なく今日が入る家計の請求月のもの
  * @param {Date} [p.now]
  * @returns {null | {
  *   basis: 'limit'|'living', remaining: number, remainingDays: number, perDay: number, over: boolean,
@@ -62,13 +55,12 @@ export function dailyAllowance({ card, ym, varTotal = 0, fixedTotal = 0, limit =
       : null
   if (!base) return null
 
-  const { start, end } = cycleRange(base.card, ym)
-  const today = startOfDay(now)
   // 今のサイクルでなければ「あと使える額」は意味を持たない
-  if (today < start || today > end) return null
+  if (ym !== currentBillingYm(card.cutoffDay, now)) return null
+  const { to } = cyclePeriodFor(currentBillingYm(base.card.cutoffDay, now), base.card.cutoffDay)
 
   const { basis, remaining } = base
-  const remainingDays = daysUntil(end, today)
+  const remainingDays = daysUntil(to, now)
   const perDay = remainingDays > 0 ? Math.max(0, Math.round(remaining / remainingDays)) : 0
   return { basis, remaining, remainingDays, perDay, over: remaining < 0 }
 }
@@ -95,7 +87,7 @@ function median(nums) {
  * }}
  */
 export function forecastCycle({ card, ym, varTotal = 0, fixedTotal = 0, pastVarTotals = [], limit = 0, now = new Date() }) {
-  const { start, end } = cycleRange(card, ym)
+  const { from: start, to: end } = cyclePeriodFor(ym, card.cutoffDay)
   const today = startOfDay(now)
 
   // 表示中の月が今のサイクルでなければ予測しない

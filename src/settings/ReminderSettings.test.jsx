@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { loadRemindersEnabled, saveRemindersEnabled } from '../utils/reminders'
+import { saveVar } from '../utils/ccStorage'
+import { addMonth, ymOfDate } from '../utils/date'
 import ReminderSettings from './ReminderSettings'
 
 const device = vi.hoisted(() => ({ display: 'granted' }))
@@ -42,6 +44,11 @@ describe('通知の許可', () => {
   })
 
   it('許可されていれば警告は出さず、オンにすると予定が並ぶ', async () => {
+    // 引き落としの予定は、請求のあるカードだけに出る
+    for (const n of [-1, 0, 1]) {
+      const ym = addMonth(ymOfDate(), n)
+      saveVar('smbc', ym, [{ id: ym, name: 'a', amount: 1000, category: '食費', spendType: '消費', date: `${ym}-10` }])
+    }
     render(<ReminderSettings />)
     await userEvent.click(toggle())
     await waitFor(() => expect(toggle()).toBeChecked())

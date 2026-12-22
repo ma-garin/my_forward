@@ -1,5 +1,6 @@
 import { addMonth, ymStr } from './date'
 import { activeFixed, isActiveForYm } from './fixedCost'
+import { readRows } from './rows'
 import { readJson, writeJson } from './storage'
 import {
   employmentInsuranceFor, monthlyBasicDeduction, monthlySalaryDeduction, monthlyWithholdingTax,
@@ -33,7 +34,7 @@ const DEFAULT_BONUS_CYCLE_SETTINGS = {
   winter: 'previous',
 }
 
-export function currentBillingYm(cutoffDay = 15, today = new Date()) {
+export function currentBillingYm(cutoffDay, today = new Date()) {
   if (cutoffDay > 0 && today.getDate() <= cutoffDay) {
     return addMonth(ymStr(today.getFullYear(), today.getMonth() + 1), -1)
   }
@@ -105,12 +106,14 @@ export function calcTotalPay(f, overtime) {
 }
 
 // 支給と控除の内訳（給与シミュレーション表示用）。ym は給与タブの月。
-// koyouOverride / shotokuOverride が f に含まれる場合はそちらを優先する
-export function deriveRowSim(f, otPay, ym = currentBillingYm()) {
+// koyouOverride / shotokuOverride が f に含まれる場合はそちらを優先する。
+// taxedItems は自分で足した支給のうち税・雇用保険の対象になる額。税と保険料の
+// もとにだけ足し、totalPay には入れない（足すのは salaryBreakdown）
+export function deriveRowSim(f, otPay, ym, taxedItems = 0) {
   const totalPay    = calcTotalPay(f, 20) - Math.floor(overtimeUnitPrice(f) * 20) + otPay
-  const koyouCalc   = employmentInsuranceFor(totalPay, ym)
+  const koyouCalc   = employmentInsuranceFor(totalPay + taxedItems, ym)
   const koyou       = f.koyouOverride   != null ? f.koyouOverride   : koyouCalc
-  const taxable     = totalPay - f.tsuukinteate
+  const taxable     = totalPay + taxedItems - f.tsuukinteate
   const social      = f.kenkouhoken + f.kouseinenkin + koyou
   const shotokuCalc = calcShotokuzei(taxable, social, payYmFor(ym))
   const shotoku     = f.shotokuOverride != null ? f.shotokuOverride : shotokuCalc
@@ -128,6 +131,7 @@ export function normalizeSalaryMonth(data = {}) {
     payItems:      data.payItems ?? [],
     dedItems:      data.dedItems ?? [],
     bonusTakeHome: data.bonusTakeHome ?? '',
+    ...(Array.isArray(data.own) && { own: data.own }),
   }
 }
 
@@ -173,24 +177,54 @@ function ensureLegacySalaryMigrated(store, ym) {
  * 10 月以降が確定してしまい、その後に 9 月で直した単価や固定項目が
  * 翌月以降に届かなかった。
  */
-export function loadSalaryMonth(ym = currentBillingYm()) {
+export function loadSalaryMonth(ym) {
   const store = ensureLegacySalaryMigrated(readMonthlySalaryStore(), ym)
-  if (store.months[ym]) return normalizeSalaryMonth(store.months[ym])
-
-  const baseYm = latestSavedYmBefore(store, ym)
-  if (baseYm) return { ...normalizeSalaryMonth(store.months[baseYm]), bonusTakeHome: '' }
-
-  return normalizeSalaryMonth(loadLegacySalaryMonth() ?? {})
+  return store.months[ym] ? normalizeSalaryMonth(store.months[ym]) : inheritedMonth(store.months, ym)
 }
 
-function latestSavedYmBefore(store, ym) {
-  return Object.keys(store.months).filter(k => k < ym).sort().pop() ?? null
+/** 保存していなければ、その月がどう読めるか（直前の保存月の内容） */
+function inheritedMonth(months, ym) {
+  const baseYm = Object.keys(months).filter(k => k < ym).sort().pop()
+  const base = normalizeSalaryMonth(baseYm ? months[baseYm] : loadLegacySalaryMonth() ?? {})
+  // 「自分で変えた」の印と賞与は、入れたその月だけのもの
+  delete base.own
+  return { ...base, bonusTakeHome: '' }
 }
+
+/**
+ * その月の給与を、本人が入れた内容から出せるか（その月か、前の月に保存がある）。
+ * 入れ始める前の月は、月別に持つより前の控えを当てはめているだけ
+ */
+export const hasSalarySince = (ym) => Object.keys(readMonthlySalaryStore().months).some((k) => k <= ym)
 
 // 月をまたいで引き継ぐ項目。残業時間と賞与はその月だけのもの
 const CARRY_FIELDS = ['customUnit', 'payItems', 'dedItems']
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+// 手で入れた額をやめた欄は null、はじめから無い欄は undefined。どちらも「自動計算」
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+
+const carried = (month, key) => (CARRY_FIELDS.includes(key) ? month[key] : month.fixed[key])
+const setCarried = (month, key, value) => {
+  if (CARRY_FIELDS.includes(key)) month[key] = value
+  else month.fixed[key] = value
+}
+const carriedKeys = (...list) =>
+  [...new Set([...list.flatMap((m) => Object.keys(m.fixed)), ...CARRY_FIELDS])]
+
+/**
+ * その月で自分で変えた項目の名前（fixed の項目名か CARRY_FIELDS）。
+ *
+ * 値だけを見比べると、前の月の打ち間違いとたまたま同じ額だった先の月や、
+ * 消して戻すあいだだけ同じ額になった先の月を「引き継いだだけ」と取り違える。
+ * 印を持つ前に保存した月は、直前の保存月と違う項目を自分で変えたものとみなす。
+ */
+export function ownFieldsOf(months, ym) {
+  if (!months[ym]) return []
+  if (Array.isArray(months[ym].own)) return months[ym].own
+  const month = normalizeSalaryMonth(months[ym])
+  const base = inheritedMonth(months, ym)
+  return carriedKeys(month, base).filter((key) => !same(carried(month, key), carried(base, key)))
+}
 
 /** @returns {boolean} 保存できたか */
 export function saveSalaryMonth(ym, data) {
@@ -198,25 +232,31 @@ export function saveSalaryMonth(ym, data) {
   const before = loadSalaryMonth(ym)
   const normalized = normalizeSalaryMonth(data)
   if (!isBonusMonth(ym)) normalized.bonusTakeHome = ''
-  const months = { ...store.months, [ym]: normalized }
 
-  // 直した項目は、まだ同じ値のままの後の月にも届ける。
-  // 後の月で別の値に変えてあるものは、その月の判断なので触らない
+  // 印の無い古い月には、書き換える前の並びから印を付ける
+  const months = Object.fromEntries(Object.entries(store.months)
+    .map(([k, m]) => [k, { ...m, own: ownFieldsOf(store.months, k) }]))
+
+  const changed = carriedKeys(before, normalized)
+    .filter((key) => !same(carried(before, key), carried(normalized, key)))
+  const base = inheritedMonth(store.months, ym)
+  const own = new Set(months[ym]?.own ?? [])
+  for (const key of changed) {
+    if (same(carried(normalized, key), carried(base, key))) own.delete(key)
+    else own.add(key)
+  }
+  months[ym] = { ...normalized, own: [...own] }
+
+  // 直した項目は後の月にも届ける。自分で変えた月があればそこで止める
+  // （その先の月が引き継いでいるのは、その月の値）
   const laterYms = Object.keys(months).filter(k => k > ym).sort()
-  for (const later of laterYms) {
-    const m = normalizeSalaryMonth(months[later])
-    let touched = false
-    for (const key of Object.keys(normalized.fixed)) {
-      if (!same(before.fixed[key], normalized.fixed[key]) && same(m.fixed[key], before.fixed[key])) {
-        m.fixed[key] = normalized.fixed[key]; touched = true
-      }
+  for (const key of changed) {
+    for (const later of laterYms) {
+      if (months[later].own.includes(key)) break
+      const month = normalizeSalaryMonth(months[later])
+      setCarried(month, key, carried(normalized, key))
+      months[later] = month
     }
-    for (const key of CARRY_FIELDS) {
-      if (!same(before[key], normalized[key]) && same(m[key], before[key])) {
-        m[key] = normalized[key]; touched = true
-      }
-    }
-    if (touched) months[later] = m
   }
 
   return writeMonthlySalaryStore({ ...store, migratedLegacy: true, months })
@@ -231,15 +271,18 @@ export function saveSalaryMonth(ym, data) {
  * @param {object} data loadSalaryMonth の戻り値
  * @param {string} ym   給与タブの月。源泉徴収の表がその年で変わる
  */
-export function salaryBreakdown(data, ym = currentBillingYm()) {
+export function salaryBreakdown(data, ym) {
   const saved = normalizeSalaryMonth(data)
   const f = saved.fixed
   const customUnit = saved.customUnit ? (parseInt(saved.customUnit, 10) || null) : null
   const unit  = customUnit ?? overtimeUnitPriceFloor(f)
-  const otPay = Math.floor(unit * saved.overtime)
+  // 残業は分の整数に直して掛ける。小数の時間のままだと、画面の
+  // 「単価 × 時間と分」と数円合わない（20 時間 20 分が 20.33 時間になる）
+  const otPay = Math.floor((unit * Math.round(saved.overtime * 60)) / 60)
 
-  const row = deriveRowSim(f, otPay, ym)
   const customPay = saved.payItems.reduce((sum, x) => sum + x.amount, 0)
+  const taxedItems = saved.payItems.filter((x) => x.taxable).reduce((sum, x) => sum + x.amount, 0)
+  const row = deriveRowSim(f, otPay, ym, taxedItems)
   const customDed = saved.dedItems.reduce((sum, x) => sum + x.amount, 0)
   return {
     totalPay: row.totalPay,
@@ -247,6 +290,8 @@ export function salaryBreakdown(data, ym = currentBillingYm()) {
     otPay,
     overtimeUnit: unit,
     customPay,
+    // 税のかからない支給（通勤手当と、対象にしていない項目）
+    untaxedPay: f.tsuukinteate + customPay - taxedItems,
     customDed,
     kenkouhoken: f.kenkouhoken,
     kouseinenkin: f.kouseinenkin,
@@ -262,7 +307,7 @@ export function salaryBreakdown(data, ym = currentBillingYm()) {
 
 export const calcSalaryTakeHomeFromData = (data, ym) => salaryBreakdown(data, ym).takeHome
 
-export function getSalaryBonusTakeHome(ym = currentBillingYm()) {
+export function getSalaryBonusTakeHome(ym) {
   const info = getBonusCycleInfo(ym)
   if (!info || info.targetYm !== ym) return 0
 
@@ -296,9 +341,9 @@ export const countsAsSpending = (item) => !item?.transfer
 
 /** その請求月のカードの合計（固定費はその月の金額で数える） */
 export function getCCTotal(cardId, ym) {
-  const fixed = activeFixed(readJson(`cc_fixed_${cardId}`, []), ym)
+  const fixed = activeFixed(readRows(`cc_fixed_${cardId}`), ym)
     .reduce((s, x) => s + x.amount, 0)
-  const variable = readJson(`cc_var_${cardId}_${ym}`, [])
+  const variable = readRows(`cc_var_${cardId}_${ym}`)
     .reduce((s, x) => s + signedAmount(x), 0)
   return { fixed, variable, total: fixed + variable }
 }
@@ -306,7 +351,7 @@ export function getCCTotal(cardId, ym) {
 // ─── 給与手取り取得（シミュレーション表示値・オーバーライド反映）──
 // 給与タブの「今月の手取りシミュレーション」に表示される値と同じ計算
 
-export const getSimulatedTakeHome = (ym = currentBillingYm()) =>
+export const getSimulatedTakeHome = (ym) =>
   calcSalaryTakeHomeFromData(loadSalaryMonth(ym), ym)
 
 // ─── カテゴリ ───────────────────────────────────────────────

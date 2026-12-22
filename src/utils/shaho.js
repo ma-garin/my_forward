@@ -51,7 +51,7 @@ function currentPremiums(year, payYm, offset) {
   const read = (pay) => ({ pay, ...salaryMonthFor(addMonth(pay, -offset)) })
   for (let pay = payYm; pay >= `${year - 1}-10`; pay = addMonth(pay, -1)) {
     const m = read(pay)
-    if (m.source === 'actual' && m.pension > 0) return m
+    if (m.source === 'actual' && m.pension > 0 && !m.filled.includes('pension')) return m
   }
   return read(payYm)
 }
@@ -82,8 +82,10 @@ function holdConditionFor(june, others, upper) {
  *   current: { grade: number, standard: number, edge: 'upper'|'lower'|null },
  *   next: { grade: number, standard: number, pensionStandard: number },
  *   healthRate: number|null, healthDiff: number|null, pensionDiff: number, monthlyDiff: number,
+ *   filled: ('health'|'pension')[],
  *   holdCondition: null | { juneLimit: number, overtimeYm: string, maxOvertimeHours: number|null, reachable: boolean },
  * }}
+ * filled は、明細で読めず給与タブの額を使った控除。
  * healthDiff が null のときは健康保険の差を出せず、monthlyDiff は厚生年金だけの額
  */
 export function regularRevision(now = new Date()) {
@@ -93,7 +95,9 @@ export function regularRevision(now = new Date()) {
 
   const offset = loadPayMonthOffset()
   const premiums = currentPremiums(year, payYm, offset)
-  const current = currentStandard(premiums.pension, premiums.pay)
+  // 給与から引かれるのは前の月の分の保険料。上限の等級が上がる 9 月に受け取る
+  // 給与でも、引かれているのは 8 月分（前の上限）
+  const current = currentStandard(premiums.pension, addMonth(premiums.pay, -1))
   if (!current) return { status: 'needsPension', year }
 
   const months = ['04', '05', '06'].map((m) => {
@@ -126,6 +130,7 @@ export function regularRevision(now = new Date()) {
     healthDiff,
     pensionDiff,
     monthlyDiff: pensionDiff + (healthDiff ?? 0),
+    filled: premiums.filled.filter((key) => key === 'health' || key === 'pension'),
     holdCondition: juneOpen && !current.edge && health.grade >= current.grade
       ? holdConditionFor(june, april.totalPay + may.totalPay, gradeRow(current.grade).upper)
       : null,

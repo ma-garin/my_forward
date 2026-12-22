@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import SalarySettings from './SalarySettings'
 import { getDataVersion } from '../utils/dataVersion'
 import { getSimulatedTakeHome, loadPayMonthOffset, loadSalaryMonth, saveSalaryMonth } from '../utils/finance'
@@ -79,6 +79,29 @@ describe('給与設定', () => {
     expect(loadSalaryMonth('2026-12').dedItems).toEqual([])
     act(() => toasts[0].action.onClick())
     expect(loadSalaryMonth('2026-12').dedItems).toMatchObject([{ label: '財形', amount: 5000 }])
+  })
+
+  it('足す支給の項目は、外さないかぎり税と雇用保険の対象になる', async () => {
+    render(<SalarySettings />)
+    const add = async (name, { taxable }) => {
+      fireEvent.click(screen.getByRole('button', { name: '支給の項目を追加' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      fireEvent.change(dialog.getByLabelText('項目名'), { target: { value: name } })
+      const check = dialog.getByRole('checkbox', { name: '所得税・雇用保険がかかる' })
+      expect(check).toBeChecked()
+      if (!taxable) fireEvent.click(check)
+      fireEvent.click(dialog.getByLabelText('金額'))
+      await screen.findByRole('button', { name: '完了' })
+      for (const k of ['5', '00', '0', '確認']) fireEvent.click(screen.getByRole('button', { name: k }))
+      await waitFor(() => expect(screen.queryByRole('button', { name: '完了' })).toBeNull())
+      fireEvent.click(dialog.getByRole('button', { name: '追加' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+    await add('資格手当', { taxable: true })
+    await add('立替金', { taxable: false })
+    expect(loadSalaryMonth('2026-12').payItems).toMatchObject([
+      { label: '資格手当', amount: 5000, taxable: true }, { label: '立替金', amount: 5000, taxable: false },
+    ])
   })
 
   it('翌月に受け取るを選ぶと、12 月の給与が新しい年の税額表になる', () => {

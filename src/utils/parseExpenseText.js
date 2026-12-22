@@ -45,5 +45,7 @@ function findName(text) {
  */
 export function parseExpenseText(text) {
   if (typeof text !== 'string' || !text.trim()) return { amount: 0, name: '' }
-  return { amount: findAmount(text), name: findName(text) }
+  // 全角の数字（１，２３４円）も読めるようにそろえる。改行は残る
+  const plain = text.normalize('NFKC')
+  return { amount: findAmount(plain), name: findName(plain) }
 }

@@ -1,4 +1,3 @@
-import { useReducer } from 'react'
 import { Box } from '@mui/material'
 import MonthNav from '../components/MonthNav'
 import CombinedSummary from '../components/CombinedSummary'
@@ -17,6 +16,7 @@ import { currentBillingYm } from '../utils/finance'
 import { addMonth, ymStr } from '../utils/date'
 import { cyclePeriodFor } from '../utils/cyclePeriod'
 import { isCardVisible } from '../utils/cardVisibility'
+import { useReload } from '../utils/reload'
 import { useStickyState } from '../utils/useStickyState'
 
 const forAllCards = (load, ym) =>
@@ -34,7 +34,7 @@ export default function Kakeibo() {
   // どれか 1 枚で直したら全部のカードを読み直す。手取りや週予算を直しても
   // 上の収支サマリーだけ古い数字のまま残っていた。
   // この画面が描き直されるのは月か記録が変わったときだけなので、集計は memo にしない
-  const [rev, refresh] = useReducer((n) => n + 1, 0)
+  const [rev, refresh] = useReload()
 
   const [year, month] = ym.split('-').map(Number)
   const prevYm = addMonth(ym, -1)

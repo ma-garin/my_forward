@@ -16,8 +16,16 @@ import { normalizeText } from './parseCardNotification'
  */
 
 // 「チャージ」のうち、お金を移すことではない語を除く（燃油サーチャージ・
-// 席料のテーブルチャージ・充電器のチャージャーなどは、ふつうの支出）
-const CHARGE = /(?<!サー|テーブル|カバー|サービス|シート|ミュージック|ノー)チャージ(?!ャー|スポット)/
+// 席料のテーブルチャージ・EV やスマホの充電などは、ふつうの支出）
+const NOT_MONEY = [
+  'サー', 'テーブル', 'カバー', 'サービス', 'シート', 'ミュージック', 'ノー',
+  '(?<![a-z])ev', '電気自動車', '充電', '急速', 'クイック', 'ワイヤレス', 'バッテリー', 'スマホ',
+  'エネルギー', 'エナジー', 'ビタミン', '水分',
+].join('|')
+const CHARGE = new RegExp(`(?<!(?:${NOT_MONEY})[\\s・-]*)チャージ(?!ャ|スポット)`, 'i')
+
+// サービスの名前に添えられるだけで、買ったものを表さない語
+const PLAIN = /モバイル|mobile|apple ?pay|google ?pay|jr東日本|東日本旅客鉄道|携帯決済|カード|アプリ|入金|利用|[\s\d()・:/.,-]+/gi
 
 /**
  * 振替と見る文面と、そのチャージ先。判定はすべてこの配列から行う
@@ -43,11 +51,16 @@ const joined = (texts) => normalizeText(texts.filter(Boolean).join(' '))
 
 /**
  * 支払先・品名から振替らしさを見る。
- * 当てにいくのは「チャージ」と分かる文面だけ。外したときは画面で直せる。
+ * 「チャージ」と書いてあるか、チャージ先の名前だけのとき（「モバイルSuica」）に
+ * 振替と見る。名前のほかに何か書いてあれば（「Suicaのペンギングッズ」）買い物。
+ * 外したときは画面で直せる。
  */
 export function looksLikeTransfer(...texts) {
-  const text = joined(texts)
-  return TRANSFER_PATTERNS.some(({ re, payment }) => !payment && re.test(text))
+  return CHARGE.test(joined(texts)) || texts.some((t) => {
+    const text = joined([t])
+    return TRANSFER_PATTERNS.some(({ re, payment }) =>
+      !payment && re.test(text) && text.replace(re, '').replace(PLAIN, '') === '')
+  })
 }
 
 // 自分で足した支払い元は id が決まっていないので、名前でも探す

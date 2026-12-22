@@ -1,9 +1,11 @@
 import { CARD_LIST, loadVar } from './ccStorage'
 import { addMonth, todayStr } from './date'
-import { getSalaryBonusTakeHome, loadPayMonthOffset, loadSalaryMonth, signedAmount } from './finance'
+import {
+  getSalaryBonusTakeHome, loadPayMonthOffset, loadSalaryMonth, salaryBreakdown, signedAmount,
+} from './finance'
 import { salaryMonthFor } from './income'
 import { actualBonusesFor, withholdingFor } from './salaryHistory'
-import { readJson, writeJson } from './storage'
+import { loadProfileAmount, saveProfileAmount } from './taxProfile'
 import {
   PERSONAL_DEDUCTION_GAP, RESIDENT_TAX_PCT, SURTAX_MULTIPLIER,
   adjustmentCredit, incomeTaxBasicFor, incomeTaxRateFor, residentBasicFor, salaryIncomeFor,
@@ -18,17 +20,11 @@ import {
 
 // ─── 本人の設定（扶養・iDeCo など）────────────────────────
 
-const PROFILE_KEY = 'cc_tax_profile'
-
 /** 社会保険料と基礎控除のほかに、所得から引けるものの年額 */
-export function loadOtherDeductions() {
-  const v = Number(readJson(PROFILE_KEY, {}).otherDeductions)
-  return Number.isFinite(v) && v > 0 ? v : 0
-}
+export const loadOtherDeductions = () => loadProfileAmount('otherDeductions')
 
-/** 同じキーに住民税の設定も入るので、ほかの項目は残す。@returns {boolean} 保存できたか */
-export const saveOtherDeductions = (amount) =>
-  writeJson(PROFILE_KEY, { ...readJson(PROFILE_KEY, {}), otherDeductions: amount })
+/** @returns {boolean} 保存できたか */
+export const saveOtherDeductions = (amount) => saveProfileAmount('otherDeductions', amount)
 
 // ─── 上限の計算（保存データを読まない）──────────────────────
 
@@ -81,9 +77,14 @@ const bonusFromTakeHome = (takeHome) => {
   return { pay, social: Math.round((pay * BONUS_SOCIAL_PCT) / 100), estimated: true }
 }
 
-const bonusFromSlip = (slip) => (slip.totalPay
-  ? { pay: slip.totalPay, social: (slip.health ?? 0) + (slip.pension ?? 0) + (slip.employment ?? 0) }
-  : bonusFromTakeHome(slip.takeHome ?? 0))
+function bonusFromSlip({ totalPay, takeHome, health, pension, employment }) {
+  if (!totalPay) return bonusFromTakeHome(takeHome ?? 0)
+  // 1 つでも読めなければ見当で出す。賞与は給与タブに控除の欄が無く、そこからは埋められない
+  if ([health, pension, employment].some((v) => v == null)) {
+    return { pay: totalPay, social: Math.round((totalPay * BONUS_SOCIAL_PCT) / 100), socialEstimated: true }
+  }
+  return { pay: totalPay, social: health + pension + employment }
+}
 
 // 給与タブの賞与は 5・6 月か 11・12 月に入る。明細の月は 1 ヶ月ずれることがあるので、
 // 同じ季節の明細があれば明細だけを使う（同じ賞与を 2 回数えない）
@@ -110,9 +111,14 @@ function collectYear(year) {
   const months = Array.from({ length: 12 }, (_, i) => {
     const ym = addMonth(firstYm, i)
     const m = salaryMonthFor(ym)
-    // 通勤手当は税金がかからないので年収に入れない（入れると上限が多く出る）
-    const pay = Math.max(0, m.totalPay - loadSalaryMonth(ym).fixed.tsuukinteate)
-    return { pay, social: pay > 0 ? m.social : 0, sim: m.source === 'sim' }
+    // 通勤手当など税金のかからない支給は年収に入れない（入れると上限が多く出る）
+    const pay = Math.max(0, m.totalPay - salaryBreakdown(loadSalaryMonth(ym), ym).untaxedPay)
+    return {
+      pay,
+      social: pay > 0 ? m.social : 0,
+      sim: m.source === 'sim',
+      filled: m.filled.some((key) => key !== 'resident'),
+    }
   })
   const paid = months.filter((m) => m.pay > 0)
   const bonuses = collectBonuses(year)
@@ -121,7 +127,9 @@ function collectYear(year) {
     social: sum(paid, 'social') + sum(bonuses, 'social'),
     simMonths: paid.filter((m) => m.sim).length,
     emptyMonths: 12 - paid.length,
+    filledMonths: paid.filter((m) => m.filled).length,
     bonusEstimated: bonuses.some((b) => b.estimated),
+    bonusSocialEstimated: bonuses.some((b) => b.socialEstimated),
   }
 }
 
@@ -129,11 +137,13 @@ function collectYear(year) {
 function fromWithholding(year) {
   const slip = withholdingFor(year)
   if (!slip?.totalPay) return null
-  return {
-    income: slip.totalPay,
-    social: slip.socialInsurance ?? collectYear(year).social,
-    simMonths: 0, emptyMonths: 0, bonusEstimated: false,
+  const base = {
+    income: slip.totalPay, social: slip.socialInsurance,
+    simMonths: 0, emptyMonths: 0, filledMonths: 0, bonusEstimated: false, bonusSocialEstimated: false,
   }
+  if (slip.socialInsurance != null) return base
+  const { social, filledMonths, bonusSocialEstimated } = collectYear(year)
+  return { ...base, social, filledMonths, bonusSocialEstimated }
 }
 
 // 年の初めは今年の給与がほとんど見込みなので、前年の実績のほうが当てになる
@@ -151,9 +161,11 @@ function incomeFor(year, now) {
  * @returns {{
  *   income: number, salaryIncome: number, social: number, taxable: number,
  *   rate: number, residentLevy: number, limit: number, nearBoundary: boolean,
- *   simMonths: number, emptyMonths: number, bonusEstimated: boolean,
+ *   simMonths: number, emptyMonths: number, filledMonths: number,
+ *   bonusEstimated: boolean, bonusSocialEstimated: boolean,
  *   basis: 'thisYear'|'lastYear', source: 'withholding'|'months',
  * }}
+ * filledMonths は、明細で読めない社会保険料を給与タブの額で埋めた月の数
  */
 export function furusatoLimit(year, now = new Date()) {
   const base = incomeFor(year, now)

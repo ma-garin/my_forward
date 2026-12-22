@@ -115,9 +115,3 @@ export function recordNetWorth(value, ym) {
   writeJson(SNAPSHOT_KEY, next, { bump: false, quiet: true })
   return next
 }
-
-/** 直近の変化額（1 つ前の記録との差）。比べる相手がなければ null */
-export function netWorthChange(history = loadNetWorthHistory()) {
-  if (history.length < 2) return null
-  return history[history.length - 1].value - history[history.length - 2].value
-}

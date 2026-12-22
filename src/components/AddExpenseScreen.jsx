@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Box, Button, IconButton, InputBase, MenuItem, Select, Stack, Typography } from '@mui/material'
+import { Box, Button, IconButton, InputBase, MenuItem, Modal, Select, Stack, Typography } from '@mui/material'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import SettingsIcon from '@mui/icons-material/Settings'
 import { CalcPad } from './AmountField'
@@ -10,6 +10,7 @@ import { SPEND_TYPES, SPEND_TYPE_COLORS, billingYmForCard } from '../utils/ccSto
 import { toDateStr, todayStr } from '../utils/date'
 import { defaultExpenseCategory, fmt } from '../utils/finance'
 import { recentNames, recentPayees, suggestFromPayee } from '../utils/payeeMemory'
+import { looksLikeTransfer } from '../utils/transfer'
 import { trySave } from '../utils/trySave'
 import { pushScreen } from '../utils/useAndroidBack'
 
@@ -25,6 +26,9 @@ const DATE_INPUT = {
   margin: 0, padding: 0, border: 0,
 }
 const SUGGESTIONS = 8
+
+// 切り替えの隣の残り（360px 幅で約 150px）に、10 桁まで切れずに収まる大きさ
+const amountSize = (n) => (n >= 1e8 ? 18 : n >= 1e6 ? 22 : 32)
 
 const fmtD = (d) => { const [y, m, day] = d.split('-'); return `${y}/${m}/${day}` }
 
@@ -59,6 +63,9 @@ const keepFocus = (e) => e.preventDefault()
  * 必ずまっさらから始まり、開いている間に親の値（カテゴリの一覧など）が
  * 変わっても、打った内容は消えない。
  *
+ * Modal に載せるのは、下で開いているダイアログや設定より必ず手前に出し、
+ * フォーカスもこちらで持つため。
+ *
  * @param {(p: { cardId: string, item: object }) => (boolean|void)} props.onSave
  *   例外を投げるか false を返したら、閉じずに入力を残す
  */
@@ -86,6 +93,9 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
   const [keepOpen,   setKeepOpen]   = useState(false)
   // 返金（sign=1）。集計でマイナス扱いになる
   const [refund,     setRefund]     = useState(false)
+  // 振替（チャージなど）。自分で選ぶまでは支払先・項目名から決める
+  const [pickedTransfer, setPickedTransfer] = useState(null)
+  const transfer = pickedTransfer ?? looksLikeTransfer(payee, name)
   const [savedCount, setSavedCount] = useState(0)
   // 保存を押したときに見つかった問題（'amount' | 'failed'）
   const [problem,    setProblem]    = useState(null)
@@ -101,6 +111,10 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
   const [history, setHistory] = useState(() => ({ payees: recentPayees(), names: recentNames() }))
   const payeeSugg = useMemo(() => pick(history.payees, payee), [history, payee])
   const nameSugg  = useMemo(() => pick(history.names, name), [history, name])
+  // 項目名の候補は、支払先の候補（押せば項目名まで埋まる）が無いときと、欄に触れたときだけ。
+  // 2 段とも出しておくと、電卓の上に残る高さでは日付やカードが隠れる
+  const [nameFocused, setNameFocused] = useState(false)
+  const showNameSugg = nameSugg.length > 0 && (nameFocused || payeeSugg.length === 0)
 
   // 支払先を入れたら、前に同じ相手で登録した内容を埋める
   const applyPayeeMeta = useCallback((value) => {
@@ -136,7 +150,7 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
   const formRef = useRef({})
   const amountRef = useRef(amount)
   useEffect(() => {
-    formRef.current = { amount, payee, name, cardId, category, date, spendType, keepOpen, refund, onSave }
+    formRef.current = { amount, payee, name, cardId, category, date, spendType, keepOpen, refund, transfer, onSave }
     amountRef.current = amount
   })
   const dateRowRef = useRef(null)
@@ -165,6 +179,7 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
       item: {
         name: f.name.trim() || f.category, payee: f.payee.trim(), amount: a, category: f.category,
         date: f.date, spendType: f.spendType, sign: f.refund ? 1 : undefined,
+        transfer: f.transfer || undefined,
       },
     }))
     if (!ok) { setProblem('failed'); return }
@@ -174,7 +189,7 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
     if (f.keepOpen) {
       // 1 件ぶんだけ空にする。日付・カード・分類は次の 1 件でもたいてい同じなので残す。
       // 返金は稀なので引き継がない（返金のあとの普通の支出まで返金で入る事故を防ぐ）
-      setAmount(''); setPayee(''); setName(''); setRefund(false)
+      setAmount(''); setPayee(''); setName(''); setRefund(false); setPickedTransfer(null)
       touchedRef.current = { category: false, spendType: false, name: false }
       setHistory({ payees: recentPayees(), names: recentNames() })
       setSavedCount((n) => n + 1)
@@ -207,17 +222,14 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
         <ToggleChip selected={date === todayStr()} onClick={() => setDate(todayStr())}>今日</ToggleChip>
       </Box>
 
-      {/* カード */}
-      <Box sx={{ ...IROW, py: 1 }}>
-        <Typography sx={ILABEL}>カード</Typography>
-        <Box sx={{ minWidth: 0, ml: 1 }}>
-          <CardChips value={cardId} onChange={setCardId} />
-          {!cardId && (
-            <Typography sx={{ fontSize: 12, color: 'error.main' }}>
-              支払い元を選んでください（設定 → カード設定 で追加できます）
-            </Typography>
-          )}
-        </Box>
+      {/* 支払い元。見れば分かるので見出しは付けず、5 枚が 1 段に入る幅を取る */}
+      <Box sx={{ ...IROW, flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', py: 1 }}>
+        <CardChips value={cardId} onChange={setCardId} />
+        {!cardId && (
+          <Typography sx={{ fontSize: 12, color: 'error.main' }}>
+            支払い元を選んでください（設定 → カード設定 で追加できます）
+          </Typography>
+        )}
       </Box>
 
       {/* 分類 */}
@@ -270,9 +282,10 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
         <Typography sx={ILABEL}>項目名</Typography>
         <InputBase fullWidth placeholder={`省略可（${category}になります）`} value={name} inputProps={{ 'aria-label': '項目名' }}
           onChange={e => { touchedRef.current.name = true; setName(e.target.value) }}
+          onFocus={() => setNameFocused(true)} onBlur={() => setNameFocused(false)}
           sx={IVALUE} />
       </Box>
-      {nameSugg.length > 0 && (
+      {showNameSugg && (
         <Box sx={ISUGG_BOX} role="group" aria-label="最近の項目名">
           {nameSugg.map(s => (
             <ToggleChip key={s} onMouseDown={keepFocus}
@@ -281,7 +294,7 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
         </Box>
       )}
     </Box>
-  ), [date, cardId, category, categories, spendType, payee, name, payeeSugg, nameSugg, onEditCategories, applyPayeeMeta])
+  ), [date, cardId, category, categories, spendType, payee, name, payeeSugg, nameSugg, showNameSugg, onEditCategories, applyPayeeMeta])
 
   const value = parseAmount(amount)
   const expr = fmtExpr(amount)
@@ -292,8 +305,9 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
     // 高さに --kb-inset（キーボードで WebView が縮んだ分）を足し戻すと、
     // キーボードが出てもこの画面は元の高さのまま＝上に重なるだけになる。
     // 足さないと電卓もフォームも潰れる（useKeyboardInset.js）
-    <Box role="dialog" aria-label="支出を追加" sx={{ position: 'fixed', top: 0, left: 0, right: 0, height: 'calc(100% + var(--kb-inset, 0px))',
-      zIndex: 1300, bgcolor: 'var(--surface-subtle)', display: 'flex', flexDirection: 'column',
+    <Modal open hideBackdrop disableScrollLock onClose={doClose}>
+    <Box role="dialog" aria-modal aria-label="支出を追加" tabIndex={-1} sx={{ position: 'fixed', top: 0, left: 0, right: 0, height: 'calc(100% + var(--kb-inset, 0px))',
+      outline: 'none', bgcolor: 'var(--surface-subtle)', display: 'flex', flexDirection: 'column',
       maxWidth: 600, mx: 'auto', pb: 'env(safe-area-inset-bottom)' }}>
 
       {/* ヘッダー（上はステータスバーに潜らないよう余白を取る） */}
@@ -314,12 +328,15 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
 
       {/* 金額ディスプレイ（左は連続入力の切り替え。空いている場所なので行が増えない） */}
       <Box sx={{ bgcolor: 'var(--surface-header)', color: '#fff', px: 2, py: 0.75, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-        <Stack direction="row" alignItems="center" gap={1} sx={{ flexShrink: 0, position: 'relative' }}>
+        <Stack direction="row" alignItems="center" gap={0.75} sx={{ flexShrink: 0, position: 'relative' }}>
           <HeaderToggle on={keepOpen} color="#4fc3f7" tint="rgba(79,195,247,.18)" onClick={() => setKeepOpen(v => !v)}>
             連続入力
           </HeaderToggle>
           <HeaderToggle on={refund} color="#ef9a9a" tint="rgba(239,154,154,.18)" onClick={() => setRefund(v => !v)}>
             返金
+          </HeaderToggle>
+          <HeaderToggle on={transfer} color="#a5d6a7" tint="rgba(165,214,167,.18)" onClick={() => setPickedTransfer(!transfer)}>
+            振替
           </HeaderToggle>
         </Stack>
         <Box sx={{ minWidth: 0, textAlign: 'right' }}>
@@ -327,7 +344,7 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
             {expr || (savedCount > 0 ? `${savedCount}件追加しました` : '')}
           </Typography>
           <Typography noWrap data-testid="amount-display"
-            sx={{ fontSize: Math.abs(value) >= 1e7 ? 22 : 32, fontWeight: 700, fontVariantNumeric: 'tabular-nums', lineHeight: '40px' }}>
+            sx={{ fontSize: amountSize(Math.abs(value)), fontWeight: 700, fontVariantNumeric: 'tabular-nums', lineHeight: '40px' }}>
             <Box component="span" sx={{ color: refund ? '#ef9a9a' : 'rgba(255,255,255,.6)', fontSize: 18, fontWeight: 400, mr: 0.5 }}>{yenSign}</Box>
             {fmt(Math.abs(value))}
           </Typography>
@@ -342,9 +359,12 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
         {problem === 'failed' && (
           <Typography role="alert" sx={{ fontSize: 12, color: 'error.main' }}>保存できませんでした。入力した内容は残っています</Typography>
         )}
+        {transfer && (
+          <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>チャージ・移動（数えない）</Typography>
+        )}
         {date && cardId && (
-          <RemainingHint key={savedCount} cardId={cardId} ym={billingYmForCard(date, cardId)}
-            category={category} amount={value} sign={refund ? 1 : undefined} date={date} />
+          <RemainingHint oneLine key={savedCount} cardId={cardId} ym={billingYmForCard(date, cardId)}
+            category={category} amount={value} sign={refund ? 1 : undefined} transfer={transfer} date={date} />
         )}
       </Box>
 
@@ -352,6 +372,7 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
       <CalcPad valueRef={amountRef} onChange={setAmount} onConfirm={doSave} activeOp={pendingOp(amount)}
         dim={value <= 0} confirmLabel="保存" />
     </Box>
+    </Modal>
   )
 }
 
@@ -360,7 +381,7 @@ function HeaderToggle({ on, color, tint, onClick, children }) {
   return (
     <Box component="button" type="button" aria-pressed={on} onClick={onClick}
       sx={{
-        px: 1.25, minHeight: 40, borderRadius: 2, cursor: 'pointer', fontSize: 12, whiteSpace: 'nowrap',
+        px: 1, minHeight: 40, borderRadius: 2, cursor: 'pointer', fontSize: 12, whiteSpace: 'nowrap',
         fontFamily: 'inherit', border: '1px solid', borderColor: on ? color : 'rgba(255,255,255,.35)',
         bgcolor: on ? tint : 'transparent', color: on ? color : 'rgba(255,255,255,.75)', fontWeight: on ? 700 : 400,
       }}>

@@ -24,10 +24,15 @@ describe('日別支出のグラフ', () => {
   })
 })
 
+it('金額が文字で入っていても、日別グラフで画面を落とさない', () => {
+  const { container } = render(<DailyBarChart varList={[buy('a', '1000', '2026-09-01'), buy('b', 500, '2026-09-02')]} />)
+  expect(container.querySelectorAll('[data-date]')).toHaveLength(2)
+})
+
 it('返金の行は印とマイナスの金額で見分けられる', () => {
   render(<VarExpenseTable onEdit={() => {}} onDelete={() => {}}
     varList={[buy('服', 5000, '2026-09-01'), buy('返品', 2000, '2026-09-02', { sign: 1 })]} />)
-  const row = screen.getByRole('button', { name: /返品/ })
+  const row = screen.getByRole('button', { name: /返品(?!を削除)/ })
   expect(row).toHaveTextContent('返金')
   expect(row).toHaveTextContent('−¥2,000累計 ¥3,000')
 })

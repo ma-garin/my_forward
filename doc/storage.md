@@ -15,6 +15,7 @@
 | `cc_limit_{cardId}` | `number` | 月間利用上限額 | `loadLimit(cardId)` / `saveLimit(cardId, v)` |
 | `cc_cards` | `Card[]` | 支払い元（カード・電子マネー・現金）の**唯一の出どころ**。初回に `DEFAULT_CARD_LIST` を書く。`primary: true` の 1 枚が家計の月の区切り（`primaryCard()`）、`accountId` が引き落とし口座 | `loadCards()` / `saveCards(list)`（ccStorage.js） |
 | `cc_cards_seeded_v2` | `'1'` | 既定の支払い元を入れた記録。これが立ったあとは既定を足し直さない（消したカードを復活させない） | 自動管理 |
+| `cc_var_placed_v1` | `'1'` | 日付と違う請求月に入っていた変動費を、起動時に置き直した記録（1 回だけ） | 自動管理（`placeVarByDate`、ccStorage.js） |
 | `cc_categories` | `string[]` | カテゴリ一覧 | `loadCategories()` / `saveCategories(list)` |
 | `cc_statement_{cardId}_{ym}` | `number` | カード明細の請求額（突合に使う）。キーが無い＝未入力で、`0` 円の請求と区別する | `loadStatement(cardId, ym)` / `saveStatement(cardId, ym, v)`（statement.js） |
 | `cc_category_budgets` | `{ [category: string]: number }` | カテゴリ別の月間予算 | `loadCategoryBudgets()` / `saveCategoryBudgets(map)` |
@@ -22,7 +23,8 @@
 | `cc_salary_override_by_ym` | `{ [ym: string]: string }` | 月別の**手取り実績**（実際に振り込まれた額）。空文字は未記録で、`0` の実績と区別する | `loadSalaryOverride(ym)` / `saveSalaryOverride(v, ym)` |
 | `cc_salary_override_migrated_v1` | `string` | 旧給与手動入力値の移行済みフラグ | 自動管理 |
 | `cc_other_income_by_ym` | `{ [ym: string]: string }` | 月別のその他収入 | `loadOtherIncome(ym)` / `saveOtherIncome(v, ym)` |
-| `cc_summary_fixed` | `SummaryItem[]` | 家計タブ固定費内訳（家賃など、カードを通さない固定費）。既定は空 | `loadSummaryFixed()` / `saveSummaryFixed(list)` |
+| `cc_summary_fixed` | `SummaryItem[]` | 家計タブ固定費内訳（家賃など、カードを通さない固定費）。既定は空。カードの固定費と同じ「いつから・いつまで」を持つ。月を見せる画面は `summaryFixedForYm(ym)` で読む | `loadSummaryFixed()` / `upsertSummaryItem` / `removeSummaryItem` |
+| `cc_summary_fixed_dropped` | `'0' \| '1'` | 以前の版が既定で入れていた固定費内訳を、一度も編集していない端末から外した印。`'1'` の間は家計タブで入れ直しを案内する | `summaryFixedDropped()` / `dismissSummaryFixedDropped()` |
 | `cc_living_unit` | `number` | 週予算（円）。**唯一の出どころ**。旧 `life_weekly_budget` は初回読み込みで引き継ぎ、保存時に消す | `loadLivingUnit()` / `saveLivingUnit(v)` |
 | `cc_living_override_jcb_{ym}` | `number` | その請求月の生活費予算の上書き。家計全体で 1 つ。キーの `jcb` は昔の名残で、カードの意味は無い（選び直すたびに読めなくなるので、名前は固定のまま使う） | `loadLivingOverride(ym)` / `saveLivingOverride(ym, v)` |
 | `life_weekly_budget` | `number` | 旧形式: 週予算。`cc_living_unit` に統合済み（読み込み時に自動で引き継ぐ） | 自動移行 |
@@ -33,7 +35,7 @@
 | `cc_init_v4` | `string` | 初期データ投入済みフラグ | 自動管理 |
 | `cc_accounts` | `{ id, name, balance, updatedAt? }[]` | 口座残高（純資産・引き落とし予定）。`updatedAt` は残高を直した時刻（ISO） | `loadAccounts()` / `saveAccounts(list)` |
 | `cc_ic_balance_{cardId}` | `{ balance: number, at: string }` | 交通系 IC・電子マネーの今の残高と、入れた時刻（ISO）。チャージと記録の差に使う。キーが無い＝未入力で、残高 `0` 円と区別する | `loadIcBalance` / `saveIcBalance` / `clearIcBalance`（icGap.js） |
-| `cc_tax_profile` | `{ otherDeductions?: number }` | 源泉徴収票に出てこない所得控除（扶養・iDeCo など）の年額。ふるさと納税の上限に使う。書くときはほかの項目を残す | `loadOtherDeductions` / `saveOtherDeductions`（furusato.js） |
+| `cc_tax_profile` | `{ otherDeductions?: number, perCapitaExtra?: number }` | 税の概算に使う本人の設定（年額）。`otherDeductions` = 源泉徴収票に出てこない所得控除（扶養・iDeCo など。ふるさと納税の上限に使う）、`perCapitaExtra` = 住民税の均等割に自治体が上乗せしている額。書くときはほかの項目を残す | `loadProfileAmount(field)` / `saveProfileAmount(field, v)`（taxProfile.js） |
 | `cc_subs_dismissed` | `string[]` | サブスク提案で「非表示」にした識別子 | `dismissSubscription` / `restoreSubscription`（subscriptions.js） |
 | `cc_reminders_enabled` | `'0' \| '1'` | 締め日・支払日通知の有効/無効 | `loadRemindersEnabled` / `saveRemindersEnabled`（reminders.js） |
 | `cc_auto_backup_at` | `string` | 自動バックアップを最後に取った時刻（ISO）。端末ごとの記録なので、書き出しにも復元にも含めない | 自動管理（autoBackup.js） |
@@ -41,7 +43,7 @@
 | `cc_fixed_price_log` | `{ id, name, from, to, ym }[]` | 旧形式: 固定費の金額が変わった記録。**もう書かない。** 前の金額は固定費そのもの（`amountHistory`）が持つ。古い記録だけ `priceChanges` が合わせて読む | `priceChanges` / `recentIncreases`（priceLog.js） |
 | `cc_networth_history` | `{ ym: string, value: number }[]` | 純資産の月次スナップショット（月1点・最大60ヶ月） | `recordNetWorth` / `loadNetWorthHistory`（accounts.js） |
 | `cc_inbox` | `Draft[]` | カード利用通知から作った未確定の支出 | `loadInbox` / `ingestNotifications`（inbox.js） |
-| `cc_inbox_handled` | `{ cardId, amount, at }[]` | 承認・無視した通知の記録（再取り込みで復活させない。最大400件） | 自動管理（inbox.js） |
+| `cc_inbox_handled` | `{ cardId, amount, at, keys? }[]` | 承認・無視した通知の記録（再取り込みで復活させない。最大400件）。`keys` は元の通知の鍵で、カードの設定を変えて読み方が変わっても同じ通知だと分かる | 自動管理（inbox.js） |
 | `cc_theme_bg` | `string` | 起動スプラッシュ用に、解決済みの地の色を控える。判定は持たない（useColorMode の結果を写すだけ） | 自動管理（App.jsx） |
 | `cc_hidden_cards` | `string[]` | 隠しているカードの id。画面のカード（`kk.diagnosis` 等）と支払い元（`card.paypay` 等）を同じ場所に持つ。表示が既定なので、増やしたカードは必ず出る | `loadHiddenCards` / `setCardVisible`（cardVisibility.js） |
 | `cc_theme_mode` | `'system' \| 'light' \| 'dark'` | 外観（既定は system＝端末追従） | `loadThemeMode` / `saveThemeMode`（useColorMode.js） |
@@ -55,7 +57,7 @@
 | `salary_simulation_monthly` | `{ version: 1, migratedLegacy: boolean, months: { [ym: string]: SimData } }` | 月別給与シミュレーション |
 | `salary_base_data` | `BaseItem[]` | 月別給与ベースデータ（SalaryHistory） |
 | `salary_base_withholding` | `WHItem[]` | 源泉徴収票データ（SalaryHistory） |
-| `salary_extra_data` | `ExtraItem[]` | 画面から取り込んだ給与・賞与の明細（SalaryHistory）。同じ月を取り込み直すと置き換わり、`salary_base_data` より優先する |
+| `salary_extra_data` | `ExtraItem[]` | 画面から取り込んだ給与・賞与の明細（SalaryHistory）。同じ月を取り込み直すと置き換わり、`salary_base_data` より優先する。`mismatch` は内訳の合計が明細の合計と合わなかった項目（画面で確かめてもらう） |
 | `salary_extra_withholding` | `WHItem[]` | 画面から取り込んだ源泉徴収票。同じ年を取り込み直すと置き換わる |
 | `salary_bonus_cycle_settings` | `object` | 賞与サイクル設定（`finance.js` の `BONUS_CYCLE_KEY`） |
 | `cc_salary_pay_month_offset` | `0 \| 1` | 給与タブの月と支給月のずれ（1 = 翌月に受け取る）。源泉徴収の税額表と社会保険料の予告に使う（`loadPayMonthOffset` / `savePayMonthOffset` / `payYmFor`） |
@@ -125,13 +127,17 @@ Draft = {
   payee: string             // 利用先（Google ウォレットは空）
   atFromText?: boolean      // at を文面の利用日時から読めた。二重通知をまとめる
                             // とき、届いた時刻しか知らない方に上書きさせない
+  keys?: string[]           // 元の通知の鍵（送り主|投稿時刻）。まとめた通知のぶんも入る
 }
 
-// 家計タブ固定費内訳
+// 家計タブ固定費内訳（カードを通さない固定費）。月の金額は fixedAmountFor(item, ym)
 SummaryItem = {
   id: string
   label: string
   amount: number
+  startYm?: string          // FixedItem と同じ意味
+  endYm?: string
+  amountHistory?: { until: string, amount: number }[]
 }
 
 // 給与シミュレーション保存データ
@@ -155,7 +161,12 @@ SimData = {
   payItems: CustomItem[]    // カスタム支給項目
   dedItems: CustomItem[]    // カスタム控除項目
   bonusTakeHome?: string    // 6月・12月の賞与手取り
+  own?: string[]            // その月に自分で変えた項目。前の月を直したとき、ここに
+                            // ある項目には引き継がない
 }
 
-CustomItem = { id: string; label: string; amount: number }
+CustomItem = {
+  id: string; label: string; amount: number
+  taxable?: boolean         // 支給項目のみ。true = 所得税・雇用保険の計算に入れる
+}
 ```

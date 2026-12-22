@@ -1,12 +1,13 @@
 import { addMonth, ymOfDate } from './date'
 import {
-  SALARY_MONTHLY_KEY, loadPayMonthOffset, loadSalaryMonth, salaryBreakdown, saveSalaryMonth,
+  SALARY_MONTHLY_KEY, loadPayMonthOffset, loadSalaryMonth, ownFieldsOf, salaryBreakdown, saveSalaryMonth,
 } from './finance'
 import { salaryMonthFor } from './income'
 import { withholdingFor } from './salaryHistory'
 import { readJson, writeJson } from './storage'
+import { loadProfileAmount, saveProfileAmount } from './taxProfile'
 import {
-  FOREST_TAX, RESIDENT_TAX_PCT, RESIDENT_TAX_PER_CAPITA, adjustmentCredit,
+  FOREST_TAX, RESIDENT_TAX_EXEMPT_INCOME, RESIDENT_TAX_PCT, RESIDENT_TAX_PER_CAPITA, adjustmentCredit,
   incomeTaxBasicFor, residentBasicFor, salaryIncomeFor,
 } from './taxTables'
 
@@ -17,16 +18,24 @@ import {
  * 住宅ローン控除、扶養や保険料控除の所得税との差は扱わない。
  */
 
+/** 均等割に自治体が上乗せしている額（年額） */
+export const loadPerCapitaExtra = () => loadProfileAmount('perCapitaExtra')
+
+/** @returns {boolean} 保存できたか */
+export const savePerCapitaExtra = (amount) => saveProfileAmount('perCapitaExtra', amount)
+
 /**
  * 源泉徴収票から年額と月額を出す。途中の数字も返す（画面に根拠として出す）。
  *
  * @param {{ year: number, totalPay?: number, afterDeduction?: number, deductionTotal?: number }} w
+ * @param {number} perCapitaExtra 均等割の上乗せ（年額）
  * @returns {null | {
  *   salaryIncome: number, basicGap: number, taxableIncome: number, incomeLevy: number,
  *   adjustment: number, perCapita: number, annual: number, june: number, monthly: number,
- * }} 所得控除の合計額が読めていない票では null
+ *   exempt: boolean,
+ * }} 所得控除の合計額が読めていない票では null。exempt は所得が少なく、かからない人
  */
-export function estimateResidentTax(w) {
+export function estimateResidentTax(w, perCapitaExtra = 0) {
   const salaryIncome = w?.afterDeduction ?? (w?.totalPay ? salaryIncomeFor(w.totalPay, w.year) : null)
   if (salaryIncome == null || w.deductionTotal == null) return null
 
@@ -36,16 +45,17 @@ export function estimateResidentTax(w) {
   const taxable = Math.max(0, salaryIncome - (w.deductionTotal - basicGap))
   const taxableIncome = Math.floor(taxable / 1000) * 1000
 
-  const incomeLevy = (taxableIncome * RESIDENT_TAX_PCT) / 100
-  const adjustment = adjustmentCredit(taxableIncome)
-  const perCapita = RESIDENT_TAX_PER_CAPITA + FOREST_TAX
+  const exempt = salaryIncome <= RESIDENT_TAX_EXEMPT_INCOME
+  const incomeLevy = exempt ? 0 : (taxableIncome * RESIDENT_TAX_PCT) / 100
+  const adjustment = exempt ? 0 : adjustmentCredit(taxableIncome)
+  const perCapita = exempt ? 0 : RESIDENT_TAX_PER_CAPITA + FOREST_TAX + perCapitaExtra
   const annual = incomeLevy - adjustment + perCapita
 
   // 毎月は 100 円未満を切り捨て、端数は 6 月にまとめて引かれる
   const monthly = Math.floor(annual / 12 / 100) * 100
   return {
     salaryIncome, basicGap, taxableIncome, incomeLevy, adjustment, perCapita, annual,
-    june: annual - monthly * 11, monthly,
+    june: annual - monthly * 11, monthly, exempt,
   }
 }
 
@@ -77,7 +87,7 @@ export function residentTaxPreview(now = new Date()) {
   const year = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1
   const slip = withholdingFor(year)
   if (!slip) return null
-  const estimate = estimateResidentTax(slip)
+  const estimate = estimateResidentTax(slip, loadPerCapitaExtra())
   if (!estimate) return { status: 'unreadable', year }
 
   const offset = loadPayMonthOffset()
@@ -89,7 +99,7 @@ export function residentTaxPreview(now = new Date()) {
   const current = salaryMonthFor(addMonth(payYm < mayPay ? payYm : mayPay, -offset)).resident
 
   const juneMonth = salaryMonthFor(juneYm)
-  const actual = juneMonth.source === 'actual' && juneMonth.resident > 0
+  const actual = juneMonth.source === 'actual' && juneMonth.resident > 0 && !juneMonth.filled.includes('resident')
     ? { amount: juneMonth.resident, diff: juneMonth.resident - estimate.june }
     : null
 
@@ -129,16 +139,21 @@ export function applyResidentTax({ plan }) {
   })
   const after = savedMonths()
 
-  // 住民税だけを戻す。知らせが出ている間に直したほかの項目まで巻き戻さない
+  // 触られていない月は丸ごと、知らせが出ている間に直した月は住民税（と、
+  // 自分で変えた印）だけを戻す。ほかの項目まで巻き戻さない
   const undo = () => {
     const store = readJson(SALARY_MONTHLY_KEY, {})
     const months = { ...store.months }
     for (const [ym, amount] of previous) {
       const now = months[ym]
       if (!now) continue
-      if (!before[ym] && same(now, after[ym])) delete months[ym]
-      else if (now.fixed?.jyuuminzei === after[ym]?.fixed?.jyuuminzei) {
-        months[ym] = { ...now, fixed: { ...now.fixed, jyuuminzei: amount } }
+      if (same(now, after[ym])) {
+        if (before[ym]) months[ym] = before[ym]
+        else delete months[ym]
+      } else if (now.fixed?.jyuuminzei === after[ym]?.fixed?.jyuuminzei) {
+        const own = ownFieldsOf(months, ym).filter((key) => key !== 'jyuuminzei')
+        if (ownFieldsOf(before, ym).includes('jyuuminzei')) own.push('jyuuminzei')
+        months[ym] = { ...now, fixed: { ...now.fixed, jyuuminzei: amount }, own }
       }
     }
     return writeJson(SALARY_MONTHLY_KEY, { ...store, months })

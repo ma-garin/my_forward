@@ -21,9 +21,11 @@ function basisText({ income, social, basis, source, simMonths }) {
   return `${from}・年収 ¥${fmt(income)}・社会保険料 ¥${fmt(social)}`
 }
 
-/** 上限が少なめ・低めに出ている理由。当てはまるものだけ */
-function cautions({ bonusEstimated, emptyMonths, nearBoundary }) {
+/** 目安のもとが実績でないところと、少なめに出ている理由。当てはまるものだけ */
+function cautions({ bonusEstimated, bonusSocialEstimated, emptyMonths, filledMonths, nearBoundary }) {
   return [
+    filledMonths > 0 && `社会保険料が読めない月が ${filledMonths}ヶ月あり、給与タブの額で計算しています`,
+    bonusSocialEstimated && '社会保険料が読めない賞与は、支給額から推定しています',
     bonusEstimated && '賞与は手取りから推定',
     emptyMonths > 0 && `給与が入っていない月が ${emptyMonths}ヶ月あり、その分は年収に入れていません`,
     nearBoundary && '税率の境目に近いため少なめに見ています',

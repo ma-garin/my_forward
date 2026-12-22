@@ -12,7 +12,8 @@ const saveSim = (ym, { fixed, overtime = 0 } = {}) => saveSalaryMonth(ym, {
   overtime,
   customUnit: '3100',
 })
-const JUNE_489000 = 22.2581 // 3,100 × 22.2581 = 69,000
+// 残業 22 時間 15 分（3,100 × 22.25 = 68,975）に深夜手当 25 円で、支給 489,000
+const JUNE_489000 = { overtime: 22.25, fixed: { shinyateate: 25 } }
 
 const at = (y, m, d = 15) => regularRevision(new Date(y, m - 1, d))
 
@@ -51,7 +52,7 @@ describe('等級の読み方', () => {
 describe('9 月からの社会保険料', () => {
   it('4〜6 月の平均 475,333 で 1 等級上がり、月 4,275 円増える', () => {
     saveSim('2027-01')
-    saveSim('2027-06', { overtime: JUNE_489000 })
+    saveSim('2027-06', JUNE_489000)
     saveExtra([slip(2027, 4, 471000), slip(2027, 5, 466000)])
     expect(at(2027, 6)).toEqual({
       status: 'ready',
@@ -68,6 +69,7 @@ describe('9 月からの社会保険料', () => {
       healthDiff: 1530,
       pensionDiff: 2745,
       monthlyDiff: 4275,
+      filled: [],
       holdCondition: { juneLimit: 428000, overtimeYm: '2027-06', maxOvertimeHours: 2.5, reachable: true },
     })
   })
@@ -162,8 +164,33 @@ describe('9 月からの社会保険料', () => {
     })
   })
 
+  it('9 月に受け取る給与から引かれるのは 8 月分なので、上限が上がる年も 8 月と同じ答えになる', () => {
+    saveSim('2027-01', { fixed: { shokunokyuu: 1000000, kouseinenkin: 59475, kenkouhoken: 49000 } })
+    const september = at(2027, 9)
+    expect(september).toMatchObject({ healthDiff: null, monthlyDiff: 2745, current: { edge: 'upper' } })
+    expect(september).toEqual(at(2027, 8))
+  })
+
+  it('明細で読めなかった控除は給与タブの額で計算し、どれかを返す', () => {
+    saveSim('2027-01')
+    saveExtra([4, 5, 6].map((m) => slip(2027, m, 471000, { health: null })))
+    expect(at(2027, 7)).toMatchObject({ healthDiff: 1530, filled: ['health'] })
+    // 厚生年金が読めない明細より、読めた前の月の明細を使う
+    saveExtra([slip(2027, 4, 471000, { health: null }), slip(2027, 6, 471000, { pension: null })])
+    expect(at(2027, 6)).toMatchObject({ filled: ['health'] })
+    saveExtra([4, 5, 6].map((m) => slip(2027, m, 471000, { pension: null })))
+    expect(at(2027, 6)).toMatchObject({ current: { standard: 440000 }, filled: ['pension'] })
+  })
+
   it('健康保険の控除額が無ければ、厚生年金の差だけを返す', () => {
     saveSim('2027-01', { fixed: { kenkouhoken: 0, shokunokyuu: 470000 } })
     expect(at(2027, 7)).toMatchObject({ healthRate: null, healthDiff: null, monthlyDiff: 2745 })
   })
+})
+
+it('前年 9 月までの明細は、今の等級の根拠にしない（10 月から等級が変わる）', () => {
+  // 9 月までは 9.15% × 300,000 = 27,450。いまは給与タブの 40,260（440,000 の等級）
+  saveSalaryMonth('2026-08', { fixed: { shokunokyuu: 420000, kenkouhoken: 22440, kouseinenkin: 40260 }, overtime: 0 })
+  saveExtra([{ type: 'salary', year: 2026, month: 9, totalPay: 300000, takeHome: 0, health: 1, pension: 27450 }])
+  expect(regularRevision(new Date(2027, 5, 15)).current.standard).toBe(440000)
 })

@@ -11,6 +11,10 @@
 
 const MAX_DIGITS = 10
 
+// 計算した結果も、打てる桁に収める。超えると指数表記（9.9e+29）の文字列になり、
+// 先頭の 9 だけが金額として読まれていた
+const fits = (n) => String(Math.abs(n)).length <= MAX_DIGITS
+
 function apply(a, b, op) {
   switch (op) {
     case '+': return a + b
@@ -57,23 +61,31 @@ export const pendingOp = (raw) => /[+−×÷]$/.exec(String(raw ?? ''))?.[0] ?? 
 
 /**
  * 電卓のキーを 1 つ押したあとの値。
+ * 「=」のあとは値の末尾に = を残す。次の数字が、続きの桁なのか新しい数なのかを
+ * 値だけで見分けるため（読む側は = を無視する）。
+ * 桁が収まらなくなるキーは受け付けない。
  * @param {string} raw 今の値
  * @param {string} key '0'〜'9' '00' '+' '−' '×' '÷' '=' 'C' 'back'
  */
 export function pressKey(raw, key) {
-  const cur = String(raw ?? '')
+  const typed = String(raw ?? '')
+  const done = typed.endsWith('=')
+  const cur = done ? typed.slice(0, -1) : typed
   if (key === 'C') return ''
   if (key === 'back') {
     const next = cur.slice(0, -1)
     return next === '-' ? '' : next
   }
   if (/^\d+$/.test(key)) {
+    if (done) return key === '00' ? '0' : key
     const operand = /\d*$/.exec(cur)[0]
     const head = cur.slice(0, cur.length - operand.length)
-    if (Number(operand) === 0) return head + (key === '00' ? '0' : key)
-    return operand.length + key.length > MAX_DIGITS ? cur : cur + key
+    // 頭の 0 は並べない
+    const number = Number(operand) === 0 ? key.replace('00', '0') : operand + key
+    const next = head + number
+    return number.length > MAX_DIGITS || !fits(evaluate(next)) ? cur : next
   }
   const value = evaluate(cur)
   if (value === null) return ''
-  return key === '=' ? String(value) : `${value}${key}`
+  return fits(value) ? `${value}${key}` : cur
 }

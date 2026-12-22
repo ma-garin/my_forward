@@ -1,4 +1,4 @@
-import { nextBusinessDay } from './ccStorage'
+import { nextBusinessDay } from './holidays'
 
 /**
  * 請求月（ym）から締め日・支払日を求める。
@@ -29,8 +29,12 @@ export function cutoffDateForYm(card, ym) {
   return card.cutoffDay === 0 ? new Date(y, m, 0) : new Date(y, m, card.cutoffDay)
 }
 
+/** ym の締めが済んだか（締め日の翌日から）。締め日の当日はまだ記録が増える */
+export const isCycleClosed = (card, ym, now = new Date()) =>
+  daysUntil(cutoffDateForYm(card, ym), now) < 0
+
 /**
- * 締め日の翌月 paymentDay。休日なら翌営業日にずれる。
+ * 締め日の翌月 paymentDay。銀行が休みなら翌営業日にずれる。
  * その月に無い日（31 日払いの 2 月など）は月末にする。そのまま Date に渡すと
  * 翌月に繰り越して、支払日が 1 ヶ月近く後に出る
  */

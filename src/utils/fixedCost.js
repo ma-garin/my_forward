@@ -1,4 +1,4 @@
-import { addMonth } from './date'
+import { addMonth, monthsBetween } from './date'
 
 /**
  * 固定費が「どの月に・いくらで」効いているか。
@@ -8,6 +8,8 @@ import { addMonth } from './date'
  * 直すと、去年の合計も 8,000 円で計算されていた）。
  *   endYm         … 最後に払った月。解約しても過去は残る
  *   amountHistory … 前の金額。`{ until: その金額だった最後の月, amount }` の古い順
+ * 支払い元や繰り返し方は 1 件に 1 つしか持てないので、途中の月から変えるときは
+ * 前の月で終わる 1 件と、その月から始まる 1 件に分ける（applyFixedEdit）。
  * 月を指定して読むときは必ず activeFixed / fixedAmountFor を通す。
  */
 
@@ -46,6 +48,15 @@ export function activeFixed(list, ym) {
 }
 
 const isOnce = (item) => item.recurrence === 'once'
+
+/**
+ * どの月にも出てこない固定費か（対象月や基準月が空のまま保存された昔の記録）。
+ * 月の一覧にも検索にも出ないので、見せる場所を別に用意しないと直せない
+ */
+export function isUnscheduled(item) {
+  if (isOnce(item)) return !item.targetYm
+  return item.recurrence === 'interval' && !(item.baseYm && item.intervalMonths > 0)
+}
 
 /** 最初に払う月。決まっていなければ undefined（ずっと前から払っている） */
 export function firstYmOf(item) {
@@ -129,6 +140,71 @@ export function mergeFixedEdit(stored, edited, viewYm, scope = 'from') {
   }
   if (amount === fixedAmountFor(stored, viewYm)) return tidyFixed(base)
   return tidyFixed(changeAmountFrom(base, amount, viewYm))
+}
+
+const recurrenceOf = (item) => item.recurrence ?? 'monthly'
+
+/** いつ払うか（繰り返しの種類・間隔・払う月）が変わるか。払い始めや終わりの直しは含めない */
+function changesSchedule(a, b) {
+  if (recurrenceOf(a) !== recurrenceOf(b)) return true
+  if (recurrenceOf(a) !== 'interval') return false
+  return a.intervalMonths !== b.intervalMonths
+    || monthsBetween(a.baseYm, b.baseYm) % a.intervalMonths !== 0
+}
+
+/**
+ * 画面で直した内容のうち、過去の月まで変えてしまうもの。
+ * 空なら「いつから変えるか」を聞く意味が無い。
+ *
+ * @param {object} stored 保存済みの項目（画面の行でもよい。amount は viewYm の金額）
+ * @param {object} edited 画面で直した内容（amount は viewYm の金額）
+ * @param {string} viewYm 見ている請求月
+ * @param {boolean} [movesCard] 支払い元も変えるか
+ * @returns {('card'|'schedule'|'amount')[]}
+ */
+export function fixedEditChanges(stored, edited, viewYm, movesCard = false) {
+  // 払ったことが無い・この月より後に始まったものには、変わる過去が無い
+  if (isUnscheduled(stored) || !startsBefore(stored, viewYm)) return []
+  const next = { ...stored, ...edited }
+  // 前の月の 1 回だったことにする・前の月で終わっていたことにするのは、過去の訂正
+  if (isOnce(next) ? next.targetYm < viewYm : next.endYm && next.endYm < viewYm) return []
+
+  const changes = []
+  if (movesCard) changes.push('card')
+  if (changesSchedule(stored, next)) changes.push('schedule')
+  const amountChanged = (edited.amount ?? stored.amount) !== fixedAmountFor(stored, viewYm)
+  if (amountChanged && (changes.length > 0 || startsBefore(next, viewYm))) changes.push('amount')
+  return changes
+}
+
+/** 払い始めを ym 以降にする。N ヶ月ごとのものは、払う月の並びを保つ */
+function startingFrom(item, ym) {
+  if (isOnce(item)) return item
+  if (item.recurrence !== 'interval') return item.startYm >= ym ? item : { ...item, startYm: ym }
+  const late = monthsBetween(item.baseYm, ym)
+  if (late <= 0) return item
+  const n = item.intervalMonths
+  return { ...item, baseYm: addMonth(item.baseYm, Math.ceil(late / n) * n) }
+}
+
+/**
+ * 画面で直した内容を保存する形にする。
+ *
+ * 支払い元や繰り返し方を「この月から」変えるときは 2 件に分ける。1 件のまま
+ * 書き換えると、締め済みの請求や去年の合計まで新しいカードに移ってしまう。
+ *
+ * @returns {{ past: object|null, current: object }}
+ *   past は前の月で終わらせて残す元の 1 件。分けなかったら null
+ */
+export function applyFixedEdit(stored, edited, viewYm, { scope = 'from', movesCard = false } = {}) {
+  const current = mergeFixedEdit(stored, edited, viewYm, scope)
+  const splits = scope === 'from'
+    && fixedEditChanges(stored, edited, viewYm, movesCard).some((c) => c !== 'amount')
+  if (!splits) return { past: null, current }
+  return {
+    past: isOnce(stored) ? stored : endFixedAt(stored, addMonth(viewYm, -1)),
+    current: tidyFixed(startingFrom(current, viewYm)),
+  }
 }
 
 /**

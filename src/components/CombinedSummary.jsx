@@ -3,19 +3,23 @@ import { Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogCont
          Divider, Stack, TextField, Typography } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import EditIcon from '@mui/icons-material/Edit'
+import { yen } from '../utils/expenseTotals'
 import { getCCTotal, fmt, newId } from '../utils/finance'
 import { takeHomeFor, incomeDiffLabel } from '../utils/income'
+import { fixedEditChanges } from '../utils/fixedCost'
 import { livingWeeksFor, monthlyBalance } from '../utils/monthly'
 import {
   CARD_LIST,
   loadLimit, loadLivingOverride, loadLivingUnit,
   loadSalaryOverride, saveSalaryOverride,
-  loadSummaryFixed, saveSummaryFixed,
+  dismissSummaryFixedDropped, removeSummaryItem, summaryFixedDropped, summaryFixedForYm, upsertSummaryItem,
 } from '../utils/ccStorage'
-import { toastUndo } from '../utils/toast'
+import { trySave } from '../utils/trySave'
 import { parseAmount } from '../utils/amount'
 import AmountField from './AmountField'
 import CardHeaderBar from './CardHeaderBar'
+import FixedDeleteDialog from './FixedDeleteDialog'
+import ScopeChoice from './ScopeChoice'
 import WeeklyBudgetDialog from './WeeklyBudgetDialog'
 
 const COMMON_FIXED = ['家賃', '保険', '奨学金', 'サブスク', '通信費']
@@ -30,7 +34,6 @@ const EDIT_ROW_SX = {
   '&:active': { bgcolor: 'action.selected' },
 }
 
-const signed = (v) => `${v < 0 ? '−' : ''}¥${fmt(Math.abs(v))}`
 
 function EditRow({ label, note, value, onClick, ariaLabel }) {
   return (
@@ -49,18 +52,22 @@ function EditRow({ label, note, value, onClick, ariaLabel }) {
   )
 }
 
-/** 予定（月間上限どおりに使った場合）と実績。上限を決めていないと並べる意味が無い */
-function PlanTable({ b, limit }) {
+/**
+ * 予定（月間上限どおりに使った場合）と実績。上限を決めていないと並べる意味が無い。
+ * @param {{ total: number, partial: boolean }} plan 全部の支払い元の予定の合計と、
+ *   実績で埋めた支払い元があるか
+ */
+function PlanTable({ b, plan }) {
   // 生活費もカードで払うので、上限の中に入っている。予定の側にもう一度足さない
   const rows = [
     { label: '収入', plan: b.income, actual: b.income },
     { label: '固定費', plan: b.fixed, actual: b.fixed },
-    { label: 'カード・現金', plan: limit, actual: b.cards },
+    { label: 'カード・現金', plan: plan.total, actual: b.cards },
     // 締め日を過ぎた月は、もう出ていくお金が無い
     ...(b.closed ? [] : [{ label: '生活費の残り', plan: null, actual: b.living }]),
   ]
   const cell = { flex: 1, fontSize: 12, textAlign: 'right', ...NUM_SX }
-  const planBalance = b.income - b.fixed - limit
+  const planBalance = b.income - b.fixed - plan.total
   const tone = (v) => (v < 0 ? 'error.main' : 'success.main')
   return (
     <Box sx={{ mt: 1.5, px: 1.25, py: 1, bgcolor: 'var(--surface-subtle)', borderRadius: 1 }}>
@@ -72,26 +79,35 @@ function PlanTable({ b, limit }) {
       {rows.map(({ label, plan, actual }) => (
         <Stack key={label} direction="row" gap={1} alignItems="baseline" sx={{ py: 0.5 }}>
           <Typography sx={{ flex: 1.4, fontSize: 12, color: 'text.secondary' }}>{label}</Typography>
-          <Typography sx={cell}>{plan === null ? '上限に含む' : `¥${fmt(plan)}`}</Typography>
-          <Typography sx={cell}>¥{fmt(actual)}</Typography>
+          <Typography sx={cell}>{plan === null ? '上限に含む' : yen(plan)}</Typography>
+          <Typography sx={cell}>{yen(actual)}</Typography>
         </Stack>
       ))}
       <Divider sx={{ my: 0.5 }} />
       <Stack direction="row" gap={1} alignItems="baseline">
         <Typography sx={{ flex: 1.4, fontSize: 12, fontWeight: 700 }}>残る額</Typography>
-        <Typography sx={{ ...cell, fontSize: 14, fontWeight: 700, color: tone(planBalance) }}>{signed(planBalance)}</Typography>
-        <Typography sx={{ ...cell, fontSize: 14, fontWeight: 700, color: tone(b.balance) }}>{signed(b.balance)}</Typography>
+        <Typography sx={{ ...cell, fontSize: 14, fontWeight: 700, color: tone(planBalance) }}>{yen(planBalance)}</Typography>
+        <Typography sx={{ ...cell, fontSize: 14, fontWeight: 700, color: tone(b.balance) }}>{yen(b.balance)}</Typography>
       </Stack>
+      {plan.partial && (
+        <Typography sx={{ mt: 0.5, fontSize: 11, color: 'text.secondary' }}>
+          上限を決めていない支払い元は、予定にも実績の額を使っています
+        </Typography>
+      )}
     </Box>
   )
 }
 
 /** カードを通さない固定費の追加・編集。開くたびに作り直す */
-function FixedItemDialog({ target, usedLabels, onClose, onSave, onDelete }) {
+function FixedItemDialog({ target, ym, usedLabels, onClose, onSave, onDelete }) {
   const [label, setLabel] = useState(target.label)
   const [amount, setAmount] = useState(target.amount ? String(target.amount) : '')
   const isNew = !target.id
+  const [scope, setScope] = useState(isNew ? 'all' : 'from')
   const valid = label.trim() !== '' && parseAmount(amount) > 0
+  // 金額は見ている月のもの。過去の月に響くときだけ、いつからかを聞く
+  const asksScope = !isNew && valid
+    && fixedEditChanges(target, { ...target, amount: parseAmount(amount) }, ym, false).length > 0
   const chips = COMMON_FIXED.filter((x) => !usedLabels.includes(x))
 
   return (
@@ -103,6 +119,13 @@ function FixedItemDialog({ target, usedLabels, onClose, onSave, onDelete }) {
           <TextField label="項目名" value={label} onChange={(e) => setLabel(e.target.value)} size="small" fullWidth />
           <AmountField value={amount} onChange={setAmount} label="1ヶ月の金額"
             autoFocus={isNew && target.label !== ''} />
+          {isNew && (
+            <ScopeChoice question="いつから入れますか" adding ym={ym} value={scope} onChange={setScope} />
+          )}
+          {asksScope && (
+            <ScopeChoice question={`¥${fmt(target.amount)} → ¥${fmt(parseAmount(amount))} をいつから変えますか`}
+              ym={ym} value={scope} onChange={setScope} />
+          )}
           <Typography variant="caption" color="text.secondary">
             口座振替や振込など、カードの記録に出てこないものを入れます
           </Typography>
@@ -112,7 +135,7 @@ function FixedItemDialog({ target, usedLabels, onClose, onSave, onDelete }) {
         {!isNew && <Button color="error" onClick={onDelete} sx={{ minHeight: 40, mr: 'auto' }}>削除</Button>}
         <Button onClick={onClose} sx={{ minHeight: 40 }}>キャンセル</Button>
         <Button variant="contained" disabled={!valid} sx={{ minHeight: 40 }}
-          onClick={() => onSave({ ...target, label: label.trim(), amount: parseAmount(amount) })}>
+          onClick={() => onSave({ ...target, label: label.trim(), amount: parseAmount(amount) }, scope)}>
           保存
         </Button>
       </DialogActions>
@@ -142,41 +165,34 @@ export default function CombinedSummary({ ym, onChanged }) {
   // 数字は描くたびに保存先から読む（state に写すと、ほかのカードで直した値とずれる）
   const [, redraw] = useReducer((n) => n + 1, 0)
   const [editing, setEditing] = useState(null)       // 固定費の編集対象。null なら閉じている
+  const [deleting, setDeleting] = useState(null)
   const [budgetOpen, setBudgetOpen] = useState(false)
 
   const b = monthlyBalance(ym)
   const income = takeHomeFor(ym)
-  const perCard = CARD_LIST.map((card) => ({ card, total: getCCTotal(card.id, ym).total }))
-    .filter((x) => x.total !== 0)
-  const fixedItems = loadSummaryFixed()
-  const limit = CARD_LIST.reduce((s, c) => s + (parseFloat(loadLimit(c.id)) || 0), 0)
+  const allCards = CARD_LIST.map((card) => ({
+    card, total: getCCTotal(card.id, ym).total, limit: parseFloat(loadLimit(card.id)) || 0,
+  }))
+  const perCard = allCards.filter((x) => x.total !== 0)
+  const hasLimit = allCards.some((x) => x.limit > 0)
+  // 上限の無い支払い元を 0 円の予定にすると、実績より多く残るように見える
+  const plan = {
+    total: allCards.reduce((s, x) => s + (x.limit > 0 ? x.limit : x.total), 0),
+    partial: perCard.some((x) => x.limit <= 0),
+  }
+  const fixedItems = summaryFixedForYm(ym)
+  const dropped = fixedItems.length === 0 && summaryFixedDropped()
   const unit = loadLivingUnit()
   const overridden = loadLivingOverride(ym) != null
 
   const changed = () => { redraw(); onChanged?.() }
 
-  const saveItem = (item) => {
-    const next = item.id
-      ? fixedItems.map((x) => (x.id === item.id ? item : x))
-      : [...fixedItems, { ...item, id: newId() }]
-    if (saveSummaryFixed(next) === false) return
+  // 保存できなければ閉じない（入れた内容が消えるため）。知らせは ToastHost が出す
+  const saveItem = (item, scope) => {
+    const next = item.id ? item : { ...item, id: newId(), ...(scope === 'from' && { startYm: ym }) }
+    if (!trySave(() => { upsertSummaryItem({ item: next, viewYm: ym, scope }) })) return
     setEditing(null)
     changed()
-  }
-
-  const deleteItem = (item) => {
-    const at = fixedItems.findIndex((x) => x.id === item.id)
-    const stored = fixedItems[at]
-    if (!stored || saveSummaryFixed(fixedItems.filter((x) => x.id !== item.id)) === false) return
-    setEditing(null)
-    changed()
-    toastUndo(`「${stored.label}」を消しました`, () => {
-      // 消したあとに足したものを巻き戻さないよう、今の一覧に差し込む
-      const now = loadSummaryFixed()
-      if (now.some((x) => x.id === stored.id)) return
-      saveSummaryFixed([...now.slice(0, at), stored, ...now.slice(at)])
-      changed()
-    })
   }
 
   const openAdd = (label = '') => setEditing({ label, amount: 0 })
@@ -193,13 +209,13 @@ export default function CombinedSummary({ ym, onChanged }) {
         <CardHeaderBar title="支出合計" />
         <CardContent sx={{ px: 2, py: 1.5, '&:last-child': { pb: 1.5 } }}>
           <Typography data-testid="expense-total" sx={{ fontSize: 24, lineHeight: 1.2, fontWeight: 700, ...NUM_SX }}>
-            {signed(b.expense)}
+            {yen(b.expense)}
           </Typography>
 
           {/* 支払い元ごと。使っていないものまで並べると合計が探しにくい */}
           <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mt: 1.5 }}>
             <Typography sx={HEAD_SX}>カード・現金</Typography>
-            <Typography sx={{ ...HEAD_SX, ...NUM_SX }}>{signed(b.cards)}</Typography>
+            <Typography sx={{ ...HEAD_SX, ...NUM_SX }}>{yen(b.cards)}</Typography>
           </Stack>
           {perCard.length === 0 ? (
             <Typography sx={{ fontSize: 12, color: 'text.secondary', mt: 0.5 }}>
@@ -210,7 +226,7 @@ export default function CombinedSummary({ ym, onChanged }) {
               <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: card.color, flexShrink: 0,
                 border: '1px solid var(--divider)' }} />
               <Typography noWrap sx={{ flex: 1, minWidth: 0, fontSize: 13 }}>{card.shortName}</Typography>
-              <Typography sx={{ fontSize: 13, ...NUM_SX }}>{signed(total)}</Typography>
+              <Typography sx={{ fontSize: 13, ...NUM_SX }}>{yen(total)}</Typography>
             </Stack>
           ))}
 
@@ -226,9 +242,21 @@ export default function CombinedSummary({ ym, onChanged }) {
           </Stack>
           {fixedItems.length === 0 ? (
             <>
-              <Typography sx={{ fontSize: 12, color: 'text.secondary', mb: 1 }}>
-                家賃・保険・奨学金など、カードを通さない固定費を入れると収支が合います
-              </Typography>
+              {dropped ? (
+                <Box role="status" sx={{ mb: 1, px: 1.25, py: 1, borderRadius: 1, bgcolor: 'var(--tint-orange)' }}>
+                  <Typography sx={{ fontSize: 12 }}>
+                    前の版では、例の金額（家賃など）が支出に入っていました。今は空なので、自分の金額を入れてください
+                  </Typography>
+                  <Button size="small" sx={{ minHeight: 40, fontSize: 12 }}
+                    onClick={() => { dismissSummaryFixedDropped(); changed() }}>
+                    固定費は無い
+                  </Button>
+                </Box>
+              ) : (
+                <Typography sx={{ fontSize: 12, color: 'text.secondary', mb: 1 }}>
+                  家賃・保険・奨学金など、カードを通さない固定費を入れると収支が合います
+                </Typography>
+              )}
               <LabelChips labels={COMMON_FIXED} onPick={openAdd} />
             </>
           ) : (
@@ -277,14 +305,17 @@ export default function CombinedSummary({ ym, onChanged }) {
             </Typography>
           )}
 
-          {limit > 0 && b.income > 0 && <PlanTable b={b} limit={limit} />}
+          {hasLimit && b.income > 0 && <PlanTable b={b} plan={plan} />}
         </CardContent>
       </Card>
 
       {editing && (
-        <FixedItemDialog key={editing.id ?? 'new'} target={editing} usedLabels={fixedItems.map((x) => x.label)}
-          onClose={() => setEditing(null)} onSave={saveItem} onDelete={() => deleteItem(editing)} />
+        <FixedItemDialog key={editing.id ?? 'new'} target={editing} ym={ym} usedLabels={fixedItems.map((x) => x.label)}
+          onClose={() => setEditing(null)} onSave={saveItem}
+          onDelete={() => { setEditing(null); setDeleting(editing) }} />
       )}
+      <FixedDeleteDialog target={deleting && { item: deleting }} ym={ym} removeItem={removeSummaryItem}
+        onClose={() => setDeleting(null)} onDone={changed} />
       {budgetOpen && <WeeklyBudgetDialog ym={ym} onClose={() => setBudgetOpen(false)} onSaved={changed} />}
     </>
   )

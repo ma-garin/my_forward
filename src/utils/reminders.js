@@ -1,4 +1,5 @@
-import { fmt, getCCTotal } from './finance'
+import { yen } from './expenseTotals'
+import { getCCTotal } from './finance'
 import { CARD_LIST, getBillingYmForDate } from './ccStorage'
 import { cycleDatesForYm, daysUntil, fmtCycleDate } from './billingCycle'
 import { addMonth, toDateStr } from './date'
@@ -56,7 +57,7 @@ const dayBefore = (date) =>
 function shortageNote(coverage, card, ym) {
   for (const { balance, rows } of coverage) {
     const row = rows.find((r) => r.card.id === card.id && r.ym === ym)
-    if (row && row.after < 0) return `。口座残高 ¥${fmt(balance)}・不足 ¥${fmt(-row.after)}`
+    if (row && row.after < 0) return `。口座残高 ${yen(balance)}・不足 ${yen(-row.after)}`
   }
   return ''
 }
@@ -90,17 +91,18 @@ export function buildSchedule(now = new Date()) {
           id: slot,
           at: at(cutoffDate, CUTOFF_HOUR),
           title: `${card.shortName} 今日が締め日`,
-          body: `ここまでの利用 ¥${fmt(total)}。今日を過ぎた分は翌月の請求になります。`,
+          body: `ここまでの利用 ${yen(total)}。今日を過ぎた分は翌月の請求になります。`,
         })
       }
 
       const eve = dayBefore(payDate)
-      if (daysUntil(eve, now) >= 0) {
+      // 使っていないカードや返金が上回った月は、引き落とし自体が無い
+      if (total > 0 && daysUntil(eve, now) >= 0) {
         out.push({
           id: slot + 1,
           at: at(eve, PAY_EVE_HOUR),
           title: `${card.shortName} 明日が引き落とし`,
-          body: `¥${fmt(total)}（${fmtCycleDate(payDate)}）${shortageNote(coverage, card, ym)}`,
+          body: `${yen(total)}（${fmtCycleDate(payDate)}）${shortageNote(coverage, card, ym)}`,
         })
       }
     }

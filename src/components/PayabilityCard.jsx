@@ -2,7 +2,7 @@ import { Box, Card, CardContent, Divider, Stack, Typography } from '@mui/materia
 import CardHeaderBar from './CardHeaderBar'
 import { balanceDate } from '../utils/accounts'
 import { fmtCycleDate } from '../utils/billingCycle'
-import { fmt } from '../utils/finance'
+import { yen } from '../utils/expenseTotals'
 import { paymentCoverage } from '../utils/payability'
 
 const NUM_SX = { fontVariantNumeric: 'tabular-nums', textAlign: 'right', whiteSpace: 'nowrap' }
@@ -11,8 +11,6 @@ const GRID_SX = {
   display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) auto auto',
   columnGap: 1.5, rowGap: 0.75, alignItems: 'baseline', mt: 0.75,
 }
-
-const yen = (n) => (n < 0 ? `−¥${fmt(-n)}` : `¥${fmt(n)}`)
 
 /** 残高が古いときだけ、いつの値かを添える */
 function staleNote(updatedAt) {
@@ -28,7 +26,7 @@ function AccountRows({ group }) {
     <Box>
       <Stack direction="row" justifyContent="space-between" alignItems="baseline" gap={1}>
         <Typography noWrap sx={{ fontSize: 13, fontWeight: 700, minWidth: 0 }}>{name}</Typography>
-        <Typography sx={{ ...NUM_SX, fontSize: 13 }}>¥{fmt(balance)}</Typography>
+        <Typography sx={{ ...NUM_SX, fontSize: 13 }}>{yen(balance)}</Typography>
       </Stack>
       {note && <Typography sx={CAPTION_SX}>{note}</Typography>}
 
@@ -40,7 +38,7 @@ function AccountRows({ group }) {
           <Box key={`${card.id}-${ym}`} data-testid="payment-row" sx={{ display: 'contents' }}>
             <Typography sx={{ ...NUM_SX, fontSize: 13 }}>{fmtCycleDate(payDate)}</Typography>
             <Typography noWrap sx={{ fontSize: 13 }}>{card.shortName}</Typography>
-            <Typography sx={{ ...NUM_SX, fontSize: 13 }}>¥{fmt(amount)}</Typography>
+            <Typography sx={{ ...NUM_SX, fontSize: 13 }}>{yen(amount)}</Typography>
             <Typography sx={{ ...NUM_SX, fontSize: 13, fontWeight: 700, color: after < 0 ? 'error.main' : 'text.primary' }}>
               {yen(after)}
             </Typography>
@@ -50,7 +48,7 @@ function AccountRows({ group }) {
 
       {short > 0 && (
         <Typography sx={{ ...NUM_SX, mt: 0.75, fontSize: 14, fontWeight: 700, color: 'error.main' }}>
-          不足 ¥{fmt(short)}
+          不足 {yen(short)}
         </Typography>
       )}
       {accountId === null && (
@@ -76,7 +74,7 @@ export default function PayabilityCard() {
       <CardHeaderBar
         title="引き落とし予定"
         right={short > 0 && (
-          <Typography variant="caption" sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>不足 ¥{fmt(short)}</Typography>
+          <Typography variant="caption" sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>不足 {yen(short)}</Typography>
         )}
       />
       <CardContent sx={{ px: 2, py: 1.5, '&:last-child': { pb: 1.5 } }}>

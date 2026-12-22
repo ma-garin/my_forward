@@ -45,7 +45,7 @@ describe('その月の支給と控除', () => {
     expect(salaryMonthFor('2026-11')).toEqual({
       source: 'actual', totalPay: 350000, takeHome: 270000,
       health: 15000, pension: 27000, employment: 1750, resident: 12000,
-      social: 43750, overtimeHours: 12.5,
+      social: 43750, overtimeHours: 12.5, filled: [],
     })
   })
 
@@ -64,7 +64,7 @@ describe('その月の支給と控除', () => {
     expect(salaryMonthFor('2026-11')).toEqual({
       source: 'sim', totalPay: 305000, takeHome: 243140,
       health: 15000, pension: 27000, employment: 1500, resident: 12000,
-      social: 43500, overtimeHours: 0,
+      social: 43500, overtimeHours: 0, filled: [],
     })
   })
 })

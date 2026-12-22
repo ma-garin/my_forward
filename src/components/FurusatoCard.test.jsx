@@ -81,6 +81,18 @@ describe('ふるさと納税のカード', () => {
     expect(screen.getByText(/給与が入っていない月が 4ヶ月/)).toBeInTheDocument()
   })
 
+  it('社会保険料が読めない明細があれば、何ヶ月ぶんを何で補ったかを添える', async () => {
+    at(2026, 12, 22)
+    seedYear()
+    saveExtra([
+      { ...slip('salary', 3, 470000), health: null }, { ...slip('salary', 4, 470000), pension: null },
+      { ...slip('bonus', 6, 600000), health: null },
+    ])
+    render(<FurusatoCard />)
+    expect(await screen.findByText('社会保険料が読めない月が 2ヶ月あり、給与タブの額で計算しています')).toBeInTheDocument()
+    expect(screen.getByText('社会保険料が読めない賞与は、支給額から推定しています')).toBeInTheDocument()
+  })
+
   it('年の初めは前年の実績で計算したことと、税率の境目の扱いを添える', async () => {
     at(2027, 1, 10)
     saveExtraWH([{ year: 2026, totalPay: 5000000, socialInsurance: 750000 }])

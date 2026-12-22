@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import { SALARY_MONTHLY_KEY, loadSalaryMonth, savePayMonthOffset, saveSalaryMonth } from './finance'
-import { applyResidentTax, estimateResidentTax, residentTaxPreview } from './residentTax'
+import {
+  applyResidentTax, estimateResidentTax, loadPerCapitaExtra, residentTaxPreview, savePerCapitaExtra,
+} from './residentTax'
 import { saveExtra, saveExtraWH } from './salaryHistory'
 
 const wh = (year, more) => ({
@@ -25,6 +27,7 @@ describe('源泉徴収票から住民税を出す', () => {
       annual: 258500,
       june: 22000,
       monthly: 21500,
+      exempt: false,
     })
   })
 
@@ -59,6 +62,31 @@ describe('源泉徴収票から住民税を出す', () => {
     expect(estimateResidentTax(wh(2026, { afterDeduction: null })).salaryIncome).toBe(3720000)
     expect(estimateResidentTax(wh(2026, { deductionTotal: null }))).toBe(null)
     expect(estimateResidentTax(null)).toBe(null)
+  })
+})
+
+describe('住民税がかからない人と、均等割の上乗せ', () => {
+  const low = (income) => estimateResidentTax(wh(2026, { afterDeduction: income, deductionTotal: 1040000 }))
+
+  it('給与所得 45 万円までは 0 円、1 円でも超えれば均等割がかかる', () => {
+    expect(estimateResidentTax({ year: 2026, totalPay: 1000000, deductionTotal: 1040000 }))
+      .toMatchObject({ salaryIncome: 260000, exempt: true, perCapita: 0, annual: 0, june: 0, monthly: 0 })
+    expect(low(450000)).toMatchObject({ exempt: true, incomeLevy: 0, adjustment: 0, annual: 0 })
+    expect(low(450001)).toMatchObject({ exempt: false, annual: 6000 })
+  })
+
+  it('上乗せ額を足し、同じ場所のほかの設定は残す', () => {
+    localStorage.setItem('cc_tax_profile', JSON.stringify({ otherDeductions: 380000 }))
+    expect(loadPerCapitaExtra()).toBe(0)
+    expect(savePerCapitaExtra(1200)).toBe(true)
+    expect(JSON.parse(localStorage.getItem('cc_tax_profile'))).toEqual({ otherDeductions: 380000, perCapitaExtra: 1200 })
+    saveMonth('2026-08')
+    saveExtraWH([wh(2026)])
+    expect(at(2026, 12).estimate).toMatchObject({ perCapita: 6200, annual: 259700, june: 22100, monthly: 21600 })
+  })
+
+  it('かからない人には上乗せも足さない', () => {
+    expect(estimateResidentTax({ year: 2026, totalPay: 1000000, deductionTotal: 1040000 }, 1200).annual).toBe(0)
   })
 })
 
@@ -100,6 +128,15 @@ describe('6 月からの住民税の予告', () => {
     saveExtraWH([wh(2026)])
     saveExtra([{ type: 'salary', year: 2027, month: 6, totalPay: 300000, resident: 22100 }])
     expect(at(2027, 6, 28)).toMatchObject({ current: 19800, actual: { amount: 22100, diff: 100 } })
+  })
+
+  it('住民税が読めなかった明細は 0 円とも実際の額ともみなさない', () => {
+    saveMonth('2026-08')
+    saveExtraWH([wh(2026)])
+    saveExtra([12, 6].map((month) => (
+      { type: 'salary', year: month === 6 ? 2027 : 2026, month, totalPay: 300000, resident: null })))
+    expect(at(2026, 12).current).toBe(19800)
+    expect(at(2027, 6, 28).actual).toBe(null)
   })
 })
 
@@ -148,6 +185,17 @@ describe('6 月以降に反映', () => {
     saveSalaryMonth('2027-07', { ...loadSalaryMonth('2027-07'), overtime: 30 })
     undo()
     expect(loadSalaryMonth('2027-07')).toMatchObject({ overtime: 30, fixed: { jyuuminzei: 19800 } })
+  })
+
+  it('印の無い古い記録に反映しても、元に戻すと保存内容が元どおりになる', () => {
+    setup()
+    const old = { ...store(), '2027-10': { ...store()['2026-08'], fixed: { ...fixed, jyuuminzei: 12345 } } }
+    for (const m of Object.values(old)) delete m.own
+    localStorage.setItem(SALARY_MONTHLY_KEY, JSON.stringify({ version: 1, migratedLegacy: true, months: old }))
+    const { undo } = applyResidentTax(at(2026, 12))
+    expect(taxOf('2027-10')).toBe(21500)
+    undo()
+    expect(store()).toEqual(old)
   })
 
   it('途中で保存に失敗したら、書けた分も戻して null を返す', () => {

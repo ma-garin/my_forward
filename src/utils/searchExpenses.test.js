@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest'
 import { collectExpenses, filterExpenses, monthlyTotals, matches } from './searchExpenses'
 
 const searchExpenses = (query, { cardId, ...range }) => filterExpenses(collectExpenses(range), query, cardId)
@@ -95,6 +95,18 @@ describe('横断検索', () => {
     putVar('jcb', '2026-08', [v('a', 'Amazon', 1000, '2026-08-20')])
     expect(searchExpenses('ａｍａｚｏｎ', { toYm: '2026-08', months: 1 }).count).toBe(1)
     expect(searchExpenses('AMAZON', { toYm: '2026-08', months: 1 }).count).toBe(1)
+  })
+})
+
+describe('来月以降', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 22, 10) }))
+  afterEach(() => vi.useRealTimers())
+
+  it('先の日付で入れた変動費も拾う。固定費は今月まで', () => {
+    putVar('smbc', '2027-01', [v('a', '初売り', 7000, '2027-01-05')])
+    putFixed('smbc', [{ id: 'f1', name: '初売り会費', amount: 100, category: 'その他' }])
+    const { hits } = searchExpenses('初売り', { months: 1 })
+    expect(hits.map((h) => [h._ym, h.name])).toEqual([['2027-01', '初売り'], ['2026-12', '初売り会費']])
   })
 })
 

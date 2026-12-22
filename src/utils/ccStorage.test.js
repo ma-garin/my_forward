@@ -2,8 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   CARD_LIST, DEFAULT_CARD_LIST, billingYmForCard, cardHasRecords, countRebucket, fixedForYm, loadBilled, loadFixed,
   loadLivingOverride, loadLivingUnit, loadSalaryOverride, loadSummaryFixed, loadVar, primaryCard, primaryCutoffDay,
-  rebucketVar, removeFixedItem, removeVarItem, saveBilled, saveCards, saveFixed, saveLivingOverride, saveSalaryOverride,
-  saveVar, sumLiving, sumLivingByCategory, upsertFixedItem, upsertVarItem, varMonths,
+  rebucketVar, removeFixedItem, removeSummaryItem, removeVarItem, saveBilled, saveCards, saveFixed, saveLivingOverride,
+  saveSalaryOverride, saveSummaryFixed, saveVar, sumLiving, sumLivingByCategory, summaryFixedForYm, unscheduledFixed,
+  upsertFixedItem, upsertSummaryItem, upsertVarItem, varMonths,
 } from './ccStorage'
 import { getDataVersion } from './dataVersion'
 import { getCCTotal } from './finance'
@@ -61,33 +62,76 @@ describe('固定費の保存', () => {
     expect(getCCTotal('jcb', '2025-01').fixed).toBe(8000)
   })
 
-  it('カードを移すと、金額の履歴と引き落とし済みのチェックも一緒に移る', () => {
+  it('カードを変えると、その月から先だけが新しいカードに移る', () => {
+    saveFixed('jcb', [gym(), gym({ id: 'f2', amount: 100 })])
+    const totals = () => ['2026-10', '2026-11', '2026-12'].map((ym) => [getCCTotal('jcb', ym).fixed, getCCTotal('smbc', ym).fixed])
+    upsertFixedItem({ item: gym({ amount: 8000 }), fromCard: 'jcb', toCard: 'smbc', viewYm: '2026-11' })
+    expect(totals()).toEqual([[5100, 0], [100, 8000], [100, 8000]])
+    // 同じ固定費が 1 つの月に 2 回出てこない
+    expect(new Set([...loadFixed('jcb'), ...loadFixed('smbc')].map((x) => x.id)).size).toBe(3)
+  })
+
+  it('引き落とし済みのチェックは、移った月のぶんだけ新しいカードへ移る', () => {
     saveFixed('jcb', [gym(), gym({ id: 'f2' })])
+    ;['2026-10', '2026-11', '2026-12'].forEach((ym) => saveBilled('jcb', ym, ['f1', 'f2']))
+    const [moved] = upsertFixedItem({ item: gym(), fromCard: 'jcb', toCard: 'smbc', viewYm: '2026-11' })
+    expect(['2026-10', '2026-11', '2026-12'].map((ym) => loadBilled('jcb', ym))).toEqual([['f1', 'f2'], ['f2'], ['f2']])
+    expect(['2026-10', '2026-11', '2026-12'].map((ym) => loadBilled('smbc', ym))).toEqual([[], [moved.id], [moved.id]])
+  })
+
+  it('繰り返し方を変えても、払い終えた月の合計とチェックは変わらない', () => {
+    saveFixed('jcb', [gym({ id: 'f0', amount: 1 }), gym(), gym({ id: 'f2', amount: 2 })])
+    saveBilled('jcb', '2026-10', ['f1'])
+    saveBilled('jcb', '2026-12', ['f1'])
+    const list = upsertFixedItem({
+      item: gym({ amount: 50000, recurrence: 'interval', intervalMonths: 12, baseYm: '2026-12' }), fromCard: 'jcb', viewYm: '2026-12',
+    })
+    expect(['2026-10', '2026-11', '2026-12', '2027-01'].map((ym) => getCCTotal('jcb', ym).fixed)).toEqual([5003, 5003, 50003, 3])
+    // 並びも元の場所のまま
+    expect(list.map((x) => x.amount)).toEqual([1, 5000, 50000, 2])
+    expect(loadBilled('jcb', '2026-10')).toEqual(['f1'])
+    expect(loadBilled('jcb', '2026-12')).toEqual([list[2].id])
+  })
+
+  it('過去の月もまとめて移すと、金額の履歴とチェックも一緒に移る', () => {
+    const raised = gym({ amount: 8000, amountHistory: [{ until: '2026-08', amount: 5000 }] })
+    saveFixed('jcb', [raised, gym({ id: 'f2' })])
     saveFixed('smbc', [gym({ id: 'f3' })])
     saveBilled('jcb', '2026-10', ['f1', 'f2'])
-    const list = upsertFixedItem({ item: gym({ amount: 8000 }), fromCard: 'jcb', toCard: 'smbc', viewYm: '2026-11' })
+    const list = upsertFixedItem({ item: raised, fromCard: 'jcb', toCard: 'smbc', viewYm: '2026-11', scope: 'all' })
     expect(list.map((x) => x.id)).toEqual(['f3', 'f1'])
     expect(loadFixed('jcb').map((x) => x.id)).toEqual(['f2'])
-    expect(fixedForYm('smbc', '2026-10').find((x) => x.id === 'f1').amount).toBe(5000)
+    expect(fixedForYm('smbc', '2026-08').find((x) => x.id === 'f1').amount).toBe(5000)
     expect(loadBilled('jcb', '2026-10')).toEqual(['f2'])
     expect(loadBilled('smbc', '2026-10')).toEqual(['f1'])
   })
 
-  it.each([1, 2])('移動の途中（%i 回目の書き込み）で失敗しても、項目は消えも増えもしない', (n) => {
+  it.each([
+    [1, 'from'], [2, 'from'], [1, 'all'], [2, 'all'],
+  ])('移動の途中（%i 回目の書き込み・%s）で失敗しても、項目は消えも増えもしない', (n, scope) => {
     saveFixed('jcb', [gym()])
     saveFixed('smbc', [])
     const before = snapshot()
     failWriteNo(n)
-    expect(() => upsertFixedItem({ item: gym({ name: '新' }), fromCard: 'jcb', toCard: 'smbc' })).toThrow(SaveFailedError)
+    expect(() => upsertFixedItem({ item: gym({ name: '新' }), fromCard: 'jcb', toCard: 'smbc', viewYm: '2026-11', scope }))
+      .toThrow(SaveFailedError)
     expect(snapshot()).toEqual(before)
   })
 
   it('チェックの移し替えだけ失敗したら、チェックは元のカードに残る', () => {
     saveFixed('jcb', [gym()])
-    saveBilled('jcb', '2026-10', ['f1'])
+    saveBilled('jcb', '2026-12', ['f1'])
     failWriteNo(3)
-    upsertFixedItem({ item: gym(), fromCard: 'jcb', toCard: 'smbc' })
-    expect(loadBilled('jcb', '2026-10')).toEqual(['f1'])
+    upsertFixedItem({ item: gym(), fromCard: 'jcb', toCard: 'smbc', viewYm: '2026-11' })
+    expect(loadBilled('jcb', '2026-12')).toEqual(['f1'])
+  })
+
+  it('月が決まっていない固定費は、月の一覧とは別に取り出せる', () => {
+    saveFixed('jcb', [gym(), gym({ id: 'lost', recurrence: 'once', targetYm: '' })])
+    expect(unscheduledFixed('jcb').map((x) => x.id)).toEqual(['lost'])
+    upsertFixedItem({ item: gym({ id: 'lost', recurrence: 'once', targetYm: '2026-12' }), fromCard: 'jcb', viewYm: '2026-12' })
+    expect(unscheduledFixed('jcb')).toEqual([])
+    expect(fixedForYm('jcb', '2026-12').map((x) => x.id)).toEqual(['f1', 'lost'])
   })
 
   it('開始月より前に終わる内容で足しても、どこかの月には出てくる', () => {
@@ -253,6 +297,27 @@ describe('29〜31 日締めの読み替え', () => {
     expect(m.loadVar('x', '2026-11')).toEqual([])
   })
 
+  it('29 日締めも月末締めに直す', async () => {
+    localStorage.setItem('cc_cards', JSON.stringify([{ ...card31, cutoffDay: 29 }]))
+    expect((await load()).CARDS.x.cutoffDay).toBe(0)
+  })
+
+  it('入れてあった請求額と引き落とし済みの印も、記録と一緒に動く', async () => {
+    localStorage.setItem('cc_cards', JSON.stringify([card31]))
+    // 11 月ぶんと 12 月ぶんの請求額。並んだ月どうしで上書きしない
+    saveVar('x', '2026-10', [buy('a', '2026-11-20')])
+    saveVar('x', '2026-11', [buy('b', '2026-12-20')])
+    localStorage.setItem('cc_statement_x_2026-10', '1000')
+    localStorage.setItem('cc_statement_x_2026-11', '2000')
+    saveBilled('x', '2026-10', ['f1'])
+    const m = await load()
+    expect(localStorage.getItem('cc_statement_x_2026-10')).toBeNull()
+    expect(localStorage.getItem('cc_statement_x_2026-11')).toBe('1000')
+    expect(localStorage.getItem('cc_statement_x_2026-12')).toBe('2000')
+    expect(m.loadBilled('x', '2026-10')).toEqual([])
+    expect(m.loadBilled('x', '2026-11')).toEqual(['f1'])
+  })
+
   it('途中で書けなくてもアプリは起動し、次の起動でやり直せる', async () => {
     localStorage.setItem('cc_cards', JSON.stringify([card31]))
     saveVar('x', '2026-11', [buy('a', '2026-12-20')])
@@ -262,6 +327,48 @@ describe('29〜31 日締めの読み替え', () => {
     vi.restoreAllMocks()
     const again = await load()
     expect(again.loadVar('x', '2026-12').map((x) => x.id)).toEqual(['a'])
+  })
+})
+
+describe('日付と請求月がずれたままの記録', () => {
+  const load = async () => { vi.resetModules(); return import('./ccStorage') }
+
+  it('最初の 1 回だけ、日付の請求月へ置き直して件数を返す', async () => {
+    // 以前は日付だけ直しても請求月が変わらなかった
+    saveVar('jcb', '2026-05', [buy('a', '2026-10-20'), buy('b', '2026-05-20')])
+    const m = await load()
+    expect(m.placedAtStartup).toBe(1)
+    expect(m.loadVar('jcb', '2026-10').map((x) => x.id)).toEqual(['a'])
+    expect(m.loadVar('jcb', '2026-05').map((x) => x.id)).toEqual(['b'])
+    expect((await load()).placedAtStartup).toBe(0)
+  })
+
+  it('書けなければ元のまま起動し、次の起動でやり直せる', async () => {
+    saveVar('jcb', '2026-05', [buy('a', '2026-10-20')])
+    limitStorageTo(0)
+    const m = await load()
+    expect(m.placedAtStartup).toBe(0)
+    expect(m.loadVar('jcb', '2026-05').map((x) => x.id)).toEqual(['a'])
+    vi.restoreAllMocks()
+    expect((await load()).placedAtStartup).toBe(1)
+  })
+})
+
+describe('別のタブで変えたとき', () => {
+  const changed = (key) => window.dispatchEvent(Object.assign(new Event('storage'), { key }))
+
+  it('締め日の変更を取り込み、次の記録を正しい請求月に入れる', () => {
+    const cards = CARD_LIST.map((c) => (c.id === 'jcb' ? { ...c, cutoffDay: 0 } : c))
+    localStorage.setItem('cc_cards', JSON.stringify(cards))
+    expect(billingYmForCard('2026-12-10', 'jcb')).toBe('2026-11')
+    changed('cc_cards')
+    expect(billingYmForCard('2026-12-10', 'jcb')).toBe('2026-12')
+  })
+
+  it('記録の変更でも版数を上げる（見ている画面が読み直す）', () => {
+    const before = getDataVersion()
+    changed('cc_var_jcb_2026-12')
+    expect(getDataVersion()).toBeGreaterThan(before)
   })
 })
 
@@ -356,6 +463,70 @@ describe('読むだけでは版数が上がらない', () => {
   })
 })
 
-it('カードを通さない固定費は、入れるまで空', () => {
-  expect(loadSummaryFixed()).toEqual([])
+describe('カードを通さない固定費（家賃など）', () => {
+  const rent = (over = {}) => ({ id: 'r', label: '家賃', amount: 80000, ...over })
+  const paidIn = (...yms) => yms.map((ym) => summaryFixedForYm(ym).reduce((s, x) => s + x.amount, 0))
+
+  it('入れるまで空', () => {
+    expect(loadSummaryFixed()).toEqual([])
+    expect(summaryFixedForYm('2026-12')).toEqual([])
+  })
+
+  it('引っ越して家賃を直しても、前の月は前の家賃のまま', () => {
+    upsertSummaryItem({ item: rent(), viewYm: '2026-06' })
+    upsertSummaryItem({ item: rent({ amount: 95000 }), viewYm: '2026-11' })
+    expect(paidIn('2026-06', '2026-10', '2026-11', '2027-01')).toEqual([80000, 80000, 95000, 95000])
+    // 打ち間違いなら過去の月も直せる
+    upsertSummaryItem({ item: rent({ amount: 90000 }), viewYm: '2026-11', scope: 'all' })
+    expect(paidIn('2026-06', '2026-11')).toEqual([90000, 90000])
+  })
+
+  it('途中の月から始められる', () => {
+    upsertSummaryItem({ item: rent({ startYm: '2026-11' }), viewYm: '2026-11' })
+    expect(paidIn('2026-10', '2026-11')).toEqual([0, 80000])
+  })
+
+  it('やめた月より前は残り、元に戻せる', () => {
+    saveSummaryFixed([rent(), rent({ id: 'x', amount: 1 })])
+    const { undo } = removeSummaryItem({ id: 'r', lastYm: '2026-10' })
+    expect(paidIn('2026-10', '2026-11')).toEqual([80001, 1])
+    expect(undo()).toEqual([rent(), rent({ id: 'x', amount: 1 })])
+    // 過去の月からも消す
+    removeSummaryItem({ id: 'r' })
+    expect(paidIn('2026-10')).toEqual([1])
+  })
+
+  it('保存できなければ知らせ、元のデータは変わらない', () => {
+    saveSummaryFixed([rent()])
+    failWriteNo(1)
+    expect(() => upsertSummaryItem({ item: rent({ amount: 1 }), viewYm: '2026-11' })).toThrow(SaveFailedError)
+    expect(loadSummaryFixed()).toEqual([rent()])
+  })
+})
+
+describe('例の金額が消えたことの知らせ', () => {
+  const load = async () => { vi.resetModules(); return import('./ccStorage') }
+
+  it('前から使っていて内訳を入れていない人にだけ出し、入れるか断るまで続ける', async () => {
+    localStorage.setItem('cc_var_jcb_2026-11', JSON.stringify([buy('a', '2026-11-20')]))
+    expect((await load()).summaryFixedDropped()).toBe(true)
+    const m = await load()
+    expect(m.summaryFixedDropped()).toBe(true)
+    m.dismissSummaryFixedDropped()
+    expect(m.summaryFixedDropped()).toBe(false)
+    expect((await load()).summaryFixedDropped()).toBe(false)
+  })
+
+  it('入れたら出さない', async () => {
+    localStorage.setItem('cc_var_jcb_2026-11', JSON.stringify([buy('a', '2026-11-20')]))
+    const m = await load()
+    m.upsertSummaryItem({ item: { id: 'r', label: '家賃', amount: 1 }, viewYm: '2026-11' })
+    expect(m.summaryFixedDropped()).toBe(false)
+  })
+
+  it('新しく使い始めた人には、あとで記録が増えても出さない', async () => {
+    expect((await load()).summaryFixedDropped()).toBe(false)
+    localStorage.setItem('cc_var_jcb_2026-11', JSON.stringify([buy('a', '2026-11-20')]))
+    expect((await load()).summaryFixedDropped()).toBe(false)
+  })
 })

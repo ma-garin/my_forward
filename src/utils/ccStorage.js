@@ -1,7 +1,10 @@
-import { currentBillingYm, signedAmount } from './finance'
-import { toDateStr } from './date'
-import { activeFixed, endFixedAt, mergeFixedEdit, tidyFixed } from './fixedCost'
+import { currentBillingYm, newId, signedAmount } from './finance'
+import { addMonth, toDateStr } from './date'
+import { activeFixed, applyFixedEdit, endFixedAt, isUnscheduled, mergeFixedEdit, tidyFixed } from './fixedCost'
+import { readRows } from './rows'
 import { SaveFailedError, readJson, removeItem, writeItem, writeJson } from './storage'
+
+import { bumpDataVersion } from './dataVersion'
 
 // 版数の持ち主は dataVersion.js。読む側は今までどおりここから取れる
 export { getDataVersion, bumpDataVersion } from './dataVersion'
@@ -158,7 +161,7 @@ export function cardHasRecords(cardId) {
   }
 }
 
-// 起動時に保存から作る。以降は saveCards / refreshCards が入れ替える
+// 起動時に保存から作る。以降は saveCards が入れ替える
 applyCards(loadCards())
 
 // ─── 共有スタイル定数 ────────────────────────────────────────
@@ -191,12 +194,6 @@ export const SPEND_TYPE_COLORS = { 消費: '#546e7a', 投資: '#2e7d32', 浪費:
 export const LIVING_CATEGORIES = ['生活費', '食費', '日用品']
 
 // ─── 日付ユーティリティ ──────────────────────────────────────
-
-export function nextBusinessDay(date) {
-  const d = new Date(date)
-  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1)
-  return d
-}
 
 export function countFridaysUntil(from, to) {
   let count = 0
@@ -299,7 +296,7 @@ export function loadFixed(cardId) {
     cleanupLegacyKeys()
     writeItem(INIT_FLAG, '1', { bump: false, quiet: true })
   }
-  return readJson(fixedKey(cardId), [])
+  return readRows(fixedKey(cardId))
 }
 
 /** @returns {boolean} 保存できたか */
@@ -312,7 +309,10 @@ export const saveFixed = (cardId, list) => writeJson(fixedKey(cardId), list)
  */
 export const fixedForYm = (cardId, ym) => activeFixed(loadFixed(cardId), ym)
 
-export const loadVar = (cardId, ym) => readJson(varKey(cardId, ym), [])
+/** どの月にも出てこない固定費。月の一覧とは別に見せて、直すか消すかしてもらう */
+export const unscheduledFixed = (cardId) => loadFixed(cardId).filter(isUnscheduled)
+
+export const loadVar = (cardId, ym) => readRows(varKey(cardId, ym))
 
 // 変動費の並び順（日付昇順）。散らばったインライン比較をここに一本化する。
 // 同じ日付は 0 を返す（入れた順を保つ。1 を返すと並べ替えのたびに入れ替わる）
@@ -341,15 +341,18 @@ export function billingYmForCard(dateStr, cardId, fallbackYm) {
 
 const orThrow = (saved) => { if (!saved) throw new SaveFailedError() }
 
-/** そのカードで今どの請求月か */
-const billingYmNow = (cardId) => currentBillingYm(CARDS[cardId]?.cutoffDay ?? 0)
+/**
+ * そのカードで今どの請求月か。締め日はカードごとに違うので、1 枚の締め日を
+ * 全カードに使わない（11/3 に月末締めのカードを開くと 10 月が出ていた）
+ */
+export const billingYmNow = (cardId) => currentBillingYm(CARDS[cardId]?.cutoffDay ?? 0)
 
 /**
  * 固定費を保存する。toCard が fromCard と違えば保存先ごと移し替える。
  * 画面ごとに移動手順を書き分けると挙動が食い違うため、ここに集約する。
  *
- * item.amount は「viewYm の金額」。金額を変えたときは、その月から先だけを
- * 変える（前の月は前の金額のまま残る）。過去も直すなら scope: 'all'。
+ * item.amount は「viewYm の金額」。金額・支払い元・繰り返し方を変えたときは、
+ * その月から先だけを変える（前の月は前のまま残る）。過去も直すなら scope: 'all'。
  *
  * 移動は「移動先へ書く → 元から消す」の順。逆だと、容量不足で書けなかった
  * ときに項目ごと消える。
@@ -362,62 +365,84 @@ export function upsertFixedItem({
 }) {
   const list = loadFixed(fromCard)
   const stored = list.find((x) => x.id === item.id)
-  const saved = stored ? mergeFixedEdit(stored, item, viewYm, scope) : tidyFixed(item)
+  const movesCard = toCard !== fromCard
+  const { past, current } = stored
+    ? applyFixedEdit(stored, item, viewYm, { scope, movesCard })
+    : { past: null, current: tidyFixed(item) }
+  // 分けたときは新しいほうに別の id を付ける。過去の月の引き落とし済みの印は
+  // 元の id で入っているので、元の 1 件はそのまま残す
+  const saved = past ? { ...current, id: newId() } : current
+  const moveFlags = () => moveBilledFlags(item.id, fromCard, toCard,
+    past ? { toId: saved.id, sinceYm: viewYm } : {})
 
-  if (toCard === fromCard) {
-    const next = stored ? list.map((x) => (x.id === item.id ? saved : x)) : [...list, saved]
+  if (!movesCard) {
+    const next = stored
+      ? list.flatMap((x) => (x.id === item.id ? [past, saved].filter(Boolean) : [x]))
+      : [...list, saved]
     orThrow(saveFixed(fromCard, next))
+    if (past) moveFlags()
     return next
   }
   const target = loadFixed(toCard)
-  const next = [...target.filter((x) => x.id !== item.id), saved]
+  const next = [...target.filter((x) => x.id !== saved.id), saved]
   orThrow(saveFixed(toCard, next))
-  if (!saveFixed(fromCard, list.filter((x) => x.id !== item.id))) {
+  const rest = list.flatMap((x) => (x.id === item.id ? [past].filter(Boolean) : [x]))
+  if (!saveFixed(fromCard, rest)) {
     saveFixed(toCard, target)
     throw new SaveFailedError()
   }
-  moveBilledFlags(item.id, fromCard, toCard)
+  moveFlags()
   return next
 }
 
 /**
- * 固定費をやめる。
+ * 固定費をやめる。カードの固定費と、カードを通さない固定費（家賃など）で同じ手順。
  * @param {string} [lastYm] 最後に払う請求月。過去の月は残る。省くと丸ごと消す
  * @returns {{ list: object[], undo: () => object[] }} undo は元に戻して更新後リストを返す
  */
-export function removeFixedItem({ id, cardId, lastYm }) {
-  const list = loadFixed(cardId)
+function endOrRemove({ id, lastYm, load, save }) {
+  const list = load()
   const index = list.findIndex((x) => x.id === id)
-  if (index < 0) return { list, undo: () => loadFixed(cardId) }
+  if (index < 0) return { list, undo: load }
 
   const before = list[index]
   const ended = lastYm ? endFixedAt(before, lastYm) : null
   const next = ended ? list.map((x) => (x.id === id ? ended : x)) : list.filter((x) => x.id !== id)
-  orThrow(saveFixed(cardId, next))
+  orThrow(save(next))
   return {
     list: next,
     undo: () => {
-      const rest = loadFixed(cardId).filter((x) => x.id !== id)
+      const rest = load().filter((x) => x.id !== id)
       const restored = [...rest.slice(0, index), before, ...rest.slice(index)]
-      orThrow(saveFixed(cardId, restored))
+      orThrow(save(restored))
       return restored
     },
   }
 }
 
+/** カードの固定費をやめる。引数と戻り値は endOrRemove を参照 */
+export const removeFixedItem = ({ id, cardId, lastYm }) => endOrRemove({
+  id, lastYm, load: () => loadFixed(cardId), save: (list) => saveFixed(cardId, list),
+})
+
 /**
  * 引き落とし済みチェックは `cc_billed_{cardId}_{ym}` に項目 ID で入っている。
- * 固定費をカード移動したときに移し替えないと、旧カードに ID が残り続け、
- * 移動先ではチェックが外れて見える。全請求月ぶんを追随させる。
+ * 固定費を別のカードへ移したり、途中の月で 2 件に分けたりしたときに移し替えないと、
+ * 元の ID が残り続け、移した先ではチェックが外れて見える。
+ *
+ * @param {{ toId?: string, sinceYm?: string }} [opts]
+ *   toId: 移した先での ID / sinceYm: この請求月から先だけ移す
  */
-function moveBilledFlags(itemId, fromCard, toCard) {
-  storedMonths(`cc_billed_${fromCard}_`).forEach(ym => {
+function moveBilledFlags(itemId, fromCard, toCard, { toId = itemId, sinceYm = '' } = {}) {
+  storedMonths(`cc_billed_${fromCard}_`).filter((ym) => ym >= sinceYm).forEach((ym) => {
     const ids = loadBilled(fromCard, ym)
     if (!ids.includes(itemId)) return
+    const rest = ids.filter((id) => id !== itemId)
+    if (toCard === fromCard) { saveBilled(fromCard, ym, [...rest, toId]); return }
     const toIds = loadBilled(toCard, ym)
     // 移動先に書けなければ元に残す（どちらからもチェックが消えないように）
-    if (!toIds.includes(itemId) && !saveBilled(toCard, ym, [...toIds, itemId])) return
-    saveBilled(fromCard, ym, ids.filter(id => id !== itemId))
+    if (!toIds.includes(toId) && !saveBilled(toCard, ym, [...toIds, toId])) return
+    saveBilled(fromCard, ym, rest)
   })
 }
 
@@ -572,24 +597,70 @@ function migrateLegacySalaryOverride(ym) {
   return next
 }
 
-export function loadSalaryOverride(ym = currentBillingYm()) {
+export function loadSalaryOverride(ym) {
   const map = migrateLegacySalaryOverride(ym)
   const v = parseFloat(map[ym] ?? '')
   return isNaN(v) ? '' : String(v)
 }
-export function saveSalaryOverride(v, ym = currentBillingYm()) {
+export function saveSalaryOverride(v, ym) {
   const saved = saveSalaryOverrideMap({ ...loadSalaryOverrideMap(), [ym]: v })
   if (saved) markOverrideMigrated()
   return saved
 }
+
+const SUMMARY_FIXED_KEY = 'cc_summary_fixed'
 
 /**
  * カードを通さない固定費（家賃・保険・奨学金など）。
  * 入れていなければ空。以前は開発者の家賃などが既定値として入っていて、
  * 自分の内訳を入れるまで他人の金額で収支が計算されていた。
  */
-export const loadSummaryFixed = () => readJson('cc_summary_fixed', [])
-export const saveSummaryFixed = (list) => writeJson('cc_summary_fixed', list)
+export const loadSummaryFixed = () => readRows(SUMMARY_FIXED_KEY)
+export const saveSummaryFixed = (list) => writeJson(SUMMARY_FIXED_KEY, list)
+
+/** その月に効いているものだけを、その月の金額で返す。月を見せる画面はこれで読む */
+export const summaryFixedForYm = (ym) => activeFixed(loadSummaryFixed(), ym)
+
+/**
+ * カードを通さない固定費を保存する。item.amount は「viewYm の金額」。
+ * 家賃を直しても、前の月の収支は前の家賃のまま残す（過去も直すなら scope: 'all'）。
+ *
+ * @throws {SaveFailedError} 保存できなかった。元のデータは変わっていない
+ * @returns {object[]} 更新後リスト
+ */
+export function upsertSummaryItem({ item, viewYm, scope = 'from' }) {
+  const list = loadSummaryFixed()
+  const stored = list.find((x) => x.id === item.id)
+  const saved = stored ? mergeFixedEdit(stored, item, viewYm, scope) : tidyFixed(item)
+  const next = stored ? list.map((x) => (x.id === item.id ? saved : x)) : [...list, saved]
+  orThrow(saveSummaryFixed(next))
+  return next
+}
+
+/** カードを通さない固定費をやめる。引数と戻り値は endOrRemove を参照 */
+export const removeSummaryItem = ({ id, lastYm }) =>
+  endOrRemove({ id, lastYm, load: loadSummaryFixed, save: saveSummaryFixed })
+
+/**
+ * 前の版では、内訳を一度も入れていないと例の金額が支出に入っていた。空にした
+ * だけだと、前から使っている人の支出が黙って減って見える。入れ直してもらうか
+ * 「無い」と答えてもらうまで知らせる。
+ *
+ * 前から使っているかは、起動した時点で記録があるかで決める。あとから見ると、
+ * 新しく使い始めた人との区別がつかない。
+ */
+const SUMMARY_DROPPED_KEY = 'cc_summary_fixed_dropped'
+
+function noteDroppedSummaryFixed() {
+  if (localStorage.getItem(SUMMARY_DROPPED_KEY) !== null) return
+  const dropped = localStorage.getItem(SUMMARY_FIXED_KEY) === null && CARD_LIST.some((c) => cardHasRecords(c.id))
+  writeItem(SUMMARY_DROPPED_KEY, dropped ? '1' : '0', READ_ONLY)
+}
+
+export const summaryFixedDropped = () =>
+  localStorage.getItem(SUMMARY_DROPPED_KEY) === '1' && localStorage.getItem(SUMMARY_FIXED_KEY) === null
+
+export const dismissSummaryFixedDropped = () => writeItem(SUMMARY_DROPPED_KEY, '0')
 
 /**
  * 週予算（週にいくら使えるか）。
@@ -656,19 +727,69 @@ export const saveOtherIncome = (v, ym) =>
 export const loadCategoryBudgets = () => readJson('cc_category_budgets', {})
 export const saveCategoryBudgets = (map) => writeJson('cc_category_budgets', map)
 
+// ─── 起動時の手当て ─────────────────────────────────────────
+// 上の関数を使うので、モジュールの最後に置く
+
+/** 月ごとの控え（請求額・引き落とし済み）を 1 ヶ月先の請求月へずらす */
+function shiftOneMonth(prefix) {
+  // 新しい月から動かす。古い月からだと、まだ動かしていない次の月に上書きする
+  for (const ym of storedMonths(prefix).reverse()) {
+    if (writeItem(prefix + addMonth(ym, 1), localStorage.getItem(prefix + ym))) removeItem(prefix + ym)
+  }
+}
+
 /**
  * 29〜31 日締めは月によって存在しない日になり、31 日締めはどの日付も前の
  * 請求月に入ってしまう（以前の設定画面で選べた）。月末締めとして扱い直す。
- * 上の関数を使うので、モジュールの最後で呼ぶ。
+ * 記録が 1 ヶ月先の請求月へ移るので、入れてある請求額と引き落とし済みの印も
+ * 一緒に動かす（残すと、突合の差がまるごと出る）。
  */
 function normalizeCutoffs() {
   const isOdd = (c) => c.cutoffDay >= 29
   if (!CARD_LIST.some(isOdd)) return
   try {
-    CARD_LIST.filter(isOdd).forEach((c) => rebucketVar(c.id, 0))
+    CARD_LIST.filter(isOdd).forEach((c) => {
+      rebucketVar(c.id, 0)
+      shiftOneMonth(`cc_statement_${c.id}_`)
+      shiftOneMonth(`cc_billed_${c.id}_`)
+    })
     saveCards(CARD_LIST.map((c) => (isOdd(c) ? { ...c, cutoffDay: 0 } : c)))
   } catch (e) {
     console.warn('締め日の読み替えに失敗しました', e)
   }
 }
+
+/**
+ * 日付と請求月がずれたままの記録を、正しい請求月へ置き直す（最初の 1 回だけ）。
+ *
+ * 以前は日付だけを直しても請求月が変わらず、2 ヶ月以上ずれた記録は支出一覧の
+ * どの月を開いても出てこなかった。
+ */
+const VAR_PLACED_KEY = 'cc_var_placed_v1'
+
+function placeVarByDate() {
+  if (localStorage.getItem(VAR_PLACED_KEY) !== null) return 0
+  try {
+    const moved = CARD_LIST.reduce((n, c) => n + rebucketVar(c.id, c.cutoffDay), 0)
+    writeItem(VAR_PLACED_KEY, '1', READ_ONLY)
+    return moved
+  } catch (e) {
+    console.warn('記録の置き直しに失敗しました', e)
+    return 0
+  }
+}
+
+noteDroppedSummaryFixed()
 normalizeCutoffs()
+
+/** この起動で請求月を直した記録の件数。黙って合計が変わらないよう、画面で知らせる */
+export const placedAtStartup = placeVarByDate()
+
+// 別のタブで支払い元や記録を変えたら、このタブの読み込み済みの値も合わせる。
+// 締め日が古いままだと、入れた支出が違う請求月に入る
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === null || e.key === CARDS_KEY) applyCards(loadCards())
+    bumpDataVersion()
+  })
+}

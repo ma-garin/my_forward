@@ -76,6 +76,40 @@ public class NotificationRetentionTest {
     }
 
     @Test
+    public void 会話三百件でもカード通知が残る() throws Exception {
+        List<JSONObject> added = new ArrayList<>();
+        added.add(record("vpass", NOW - DAY, "金額：1,320円"));
+        for (int i = 0; i < 300; i++) added.add(record("chat", NOW - i, "こんにちは"));
+        JSONArray result = NotificationRetention.merge(new JSONArray(), added, NOW);
+        assertEquals(51, result.length());
+        assertEquals(NOW - 49, result.getJSONObject(49).getLong("postTime"));
+        assertEquals("金額：1,320円", result.getJSONObject(50).getString("text"));
+    }
+
+    @Test
+    public void 数字のある記録が三百件あっても本文なしの記録は残る() throws Exception {
+        List<JSONObject> added = new ArrayList<>();
+        for (int i = 0; i < 300; i++) added.add(record("a", NOW - i, "1円"));
+        added.add(record("chat", NOW - DAY, "こんにちは"));
+        JSONArray result = NotificationRetention.merge(new JSONArray(), added, NOW);
+        assertEquals(301, result.length());
+        assertEquals("chat", result.getJSONObject(300).getString("packageName"));
+    }
+
+    @Test
+    public void 同じ時刻の見出しと本体はどちらが先でも数字のある方を残す() throws Exception {
+        JSONObject heading = record("jp.co.jcb.my", NOW, "新着のお知らせ");
+        JSONObject body = record("jp.co.jcb.my", NOW, "利用金額 1,840円");
+        for (JSONArray result : Arrays.asList(merge(heading, body), merge(body, heading))) {
+            assertEquals(1, result.length());
+            assertEquals("利用金額 1,840円", result.getJSONObject(0).getString("text"));
+        }
+        // 見出しだけが先に貯まっていて、本体が後から届いたとき
+        JSONArray later = NotificationRetention.merge(merge(heading), Arrays.asList(body), NOW);
+        assertEquals("利用金額 1,840円", later.getJSONObject(0).getString("text"));
+    }
+
+    @Test
     public void 既に貯まっている分も同じ決まりで整える() throws Exception {
         JSONArray old = new JSONArray()
             .put(record("a", NOW, "こんにちは")).put(record("b", NOW - 31 * DAY, "500円"));

@@ -240,7 +240,7 @@ export default function AppInfo() {
             {release.items.map((item, i) => (
               <Typography key={i} variant="caption" color="text.secondary"
                 sx={{ display: 'block', lineHeight: 1.8, fontSize: 12 }}>
-                <Box component="span" sx={{ color: 'text.disabled', mr: 0.5 }}>{item.kind}</Box>
+                <Box component="span" sx={{ color: 'text.secondary', mr: 0.5 }}>{item.kind}</Box>
                 {item.text}
               </Typography>
             ))}

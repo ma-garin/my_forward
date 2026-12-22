@@ -6,6 +6,9 @@ import { loadExtra, saveExtra } from '../utils/salaryHistory'
 
 const parsed = vi.hoisted(() => ({ value: null }))
 vi.mock('../utils/parseSalaryPdf', () => ({ parseMultiplePdfs: async () => parsed.value }))
+const failImport = () => vi.doMock('../utils/parseSalaryPdf', () => {
+  throw new TypeError('Failed to fetch dynamically imported module: http://localhost/a.js')
+})
 
 const slip = (year, month, over = {}) => ({
   year, month, type: 'salary', totalPay: 300000, totalDed: 50000, takeHome: 250000, basePay: 280000,
@@ -66,6 +69,37 @@ describe('給与履歴', () => {
     expect(within(dialog).getByText('2026年10月の給与明細')).toBeInTheDocument()
     expect(within(dialog).getByText('住民税が読めませんでした')).toBeInTheDocument()
     expect(within(dialog).getByText('b.pdf: PDFとして開けませんでした')).toBeInTheDocument()
+  })
+
+  it('内訳が合計と合わない明細は、取り込んだあと確かめてもらう', async () => {
+    render(<SalaryHistory />)
+    importPdf({ salaries: [slip(2026, 10, { mismatch: ['控除'] })] })
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('控除の内訳が合計と合いません。確かめてください')).toBeInTheDocument()
+  })
+
+  it('途中で部品が取れなくなっても、読めたぶんは残して読み直しを案内する', async () => {
+    render(<SalaryHistory />)
+    importPdf({ salaries: [slip(2026, 10)], needsReload: true })
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('アプリが新しくなりました。読み直してください')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: '読み直す' })).toBeInTheDocument()
+    expect(loadExtra()).toHaveLength(1)
+  })
+
+  it('PDFを読む部品を取得できないときは、英語のエラーではなく読み直しを案内する', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.resetModules()
+    failImport()
+    render(<SalaryHistory />)
+    importPdf({ salaries: [slip(2026, 10)] })
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('アプリが新しくなりました。読み直してください')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: '読み直す' })).toBeInTheDocument()
+    expect(dialog).not.toHaveTextContent('Failed')
+    expect(screen.getByRole('button', { name: 'PDFを取り込む', hidden: true })).toBeEnabled()
+    vi.doMock('../utils/parseSalaryPdf', () => ({ parseMultiplePdfs: async () => parsed.value }))
+    vi.restoreAllMocks()
   })
 
   it('取り込んだ月を消して、元に戻せる', async () => {

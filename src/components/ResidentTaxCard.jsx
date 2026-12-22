@@ -1,17 +1,39 @@
 import { useReducer } from 'react'
-import { Button, Card, CardContent, Stack, Typography } from '@mui/material'
+import { Box, Button, Card, CardContent, Stack, Typography } from '@mui/material'
 import CheckIcon from '@mui/icons-material/Check'
+import AmountField from './AmountField'
 import CardHeaderBar from './CardHeaderBar'
+import { ymLabel } from '../utils/date'
+import { parseAmount } from '../utils/amount'
 import { fmt } from '../utils/finance'
-import { applyResidentTax, residentTaxPreview } from '../utils/residentTax'
+import {
+  applyResidentTax, loadPerCapitaExtra, residentTaxPreview, savePerCapitaExtra,
+} from '../utils/residentTax'
+import { RESIDENT_TAX_EXEMPT_INCOME } from '../utils/taxTables'
 import { toastUndo } from '../utils/toast'
 
 const CAPTION_SX = { fontSize: 11, color: 'text.secondary' }
 const signed = (n) => (n === 0 ? '±¥0' : `${n > 0 ? '+' : '−'}¥${fmt(Math.abs(n))}`)
-const ymLabel = (ym) => `${Number(ym.slice(0, 4))}年${Number(ym.slice(5))}月`
 
-function Result({ data, onApply }) {
-  const { from, juneYm, estimate, current, next, diff, actual, applied, canApply, year } = data
+/** 所得が少なく、住民税がかからない人の結論と理由 */
+function ExemptSummary({ from, estimate, current }) {
+  return (
+    <>
+      <Typography sx={{ fontSize: 16, fontWeight: 700 }}>
+        {ymLabel(from)}からの住民税はかからない見込み
+      </Typography>
+      {current > 0 && <Typography sx={CAPTION_SX}>今は月 ¥{fmt(current)}</Typography>}
+      <Typography sx={{ fontSize: 12, color: 'text.secondary', mt: 1 }}>
+        給与所得 ¥{fmt(estimate.salaryIncome)} が ¥{fmt(RESIDENT_TAX_EXEMPT_INCOME)} 以下のため
+      </Typography>
+      <Typography sx={CAPTION_SX}>
+        自治体によっては線がもう少し低く、均等割だけかかることがあります。
+      </Typography>
+    </>
+  )
+}
+
+function TaxSummary({ from, estimate, current, next, diff }) {
   return (
     <>
       <Typography sx={{ fontSize: 16, fontWeight: 700 }}>
@@ -20,18 +42,42 @@ function Result({ data, onApply }) {
       <Typography sx={CAPTION_SX}>
         今は月 ¥{fmt(current)}・端数の入る6月だけ ¥{fmt(estimate.june)}
       </Typography>
-      {actual && (
-        <Typography sx={{ fontSize: 13, fontWeight: 600, mt: 0.5 }}>
-          6月の実際 ¥{fmt(actual.amount)}（見込みとの差 {signed(actual.diff)}）
-        </Typography>
-      )}
-
       <Typography sx={{ fontSize: 12, color: 'text.secondary', mt: 1 }}>
         課税所得 ¥{fmt(estimate.taxableIncome)}・年額 ¥{fmt(estimate.annual)}
       </Typography>
       <Typography sx={CAPTION_SX}>
         所得割 ¥{fmt(estimate.incomeLevy)} − 調整控除 ¥{fmt(estimate.adjustment)} + 均等割など ¥{fmt(estimate.perCapita)}
       </Typography>
+    </>
+  )
+}
+
+/** 均等割の上乗せ。ある自治体に住む人だけが入れる */
+function PerCapitaExtraField({ onSaved }) {
+  const extra = loadPerCapitaExtra()
+  return (
+    <Box sx={{ mt: 1.5 }}>
+      <AmountField label="自治体の上乗せ額（年額）" value={extra ? String(extra) : ''} allowZero
+        onChange={(raw) => { if (savePerCapitaExtra(parseAmount(raw))) onSaved() }}
+        inputSx={{ '& .MuiInputBase-root': { minHeight: 44 } }} />
+      <Typography sx={{ ...CAPTION_SX, mt: 0.5 }}>
+        均等割に県や市の上乗せ（水源や緑を守るための税など）があれば入れます。無ければ空のままにします。
+      </Typography>
+    </Box>
+  )
+}
+
+function Result({ data, onApply, onExtraSaved }) {
+  const { from, juneYm, estimate, actual, applied, canApply, year } = data
+  const { exempt } = estimate
+  return (
+    <>
+      {exempt ? <ExemptSummary {...data} /> : <TaxSummary {...data} />}
+      {actual && (
+        <Typography sx={{ fontSize: 13, fontWeight: 600, mt: 0.5 }}>
+          6月の実際 ¥{fmt(actual.amount)}（見込みとの差 {signed(actual.diff)}）
+        </Typography>
+      )}
 
       {applied && (
         <Stack direction="row" alignItems="center" gap={0.5} sx={{ mt: 1, minHeight: 40, color: 'success.main' }}>
@@ -49,8 +95,10 @@ function Result({ data, onApply }) {
           給与タブでは、6月に受け取る{ymLabel(juneYm)}分から書き込みます。
         </Typography>
       )}
+      {!exempt && <PerCapitaExtraField onSaved={onExtraSaved} />}
       <Typography sx={{ ...CAPTION_SX, mt: 1 }}>
-        {year}年の源泉徴収票からの概算です。ふるさと納税・住宅ローン控除は含みません（あれば、これより少なくなります）。賞与からは引かれません。
+        {year}年の源泉徴収票からの概算です。
+        {!exempt && 'ふるさと納税・住宅ローン控除は含みません（あれば、これより少なくなります）。賞与からは引かれません。'}
       </Typography>
     </>
   )
@@ -82,7 +130,7 @@ export default function ResidentTaxCard({ onApplied }) {
     <Card sx={{ mb: 1.5 }}>
       <CardHeaderBar title="6月からの住民税" />
       <CardContent sx={{ px: 2, py: 1.5, '&:last-child': { pb: 1.5 } }}>
-        {data.status === 'ready' ? <Result data={data} onApply={apply} /> : (
+        {data.status === 'ready' ? <Result data={data} onApply={apply} onExtraSaved={reload} /> : (
           <Typography variant="body2">
             {data.year}年の源泉徴収票から「所得控除の額の合計額」を読み取れなかったため、計算できません。票を取り込み直すと出ることがあります。
           </Typography>

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import ResidentTaxCard from './ResidentTaxCard'
 import ToastHost from './ToastHost'
 import { loadSalaryMonth, saveSalaryMonth } from '../utils/finance'
+import { loadPerCapitaExtra } from '../utils/residentTax'
 import { saveExtra, saveExtraWH } from '../utils/salaryHistory'
 
 const WH = {
@@ -58,6 +59,29 @@ describe('6月からの住民税のカード', () => {
     saveExtra([{ type: 'salary', year: 2027, month: 6, totalPay: 300000, resident: 21900 }])
     show()
     expect(screen.getByText('6月の実際 ¥21,900（見込みとの差 −¥100）')).toBeInTheDocument()
+  })
+
+  it('自治体の上乗せ額を入れると、保存して計算し直す', () => {
+    saveExtraWH([WH])
+    show()
+    fireEvent.click(screen.getByLabelText('自治体の上乗せ額（年額）'))
+    const sheet = within(screen.getByRole('dialog'))
+    for (const k of ['1', '2', '00']) fireEvent.click(sheet.getByRole('button', { name: k }))
+    fireEvent.click(sheet.getByRole('button', { name: '完了' }))
+    expect(loadPerCapitaExtra()).toBe(1200)
+    expect(screen.getByText('2027年6月から月 ¥21,600（+¥1,800）')).toBeInTheDocument()
+    expect(screen.getByText(/均等割など ¥6,200/)).toBeInTheDocument()
+  })
+
+  it('所得が少なくかからない人には、理由だけを出し、0 円を反映できる', () => {
+    saveExtraWH([{ ...WH, totalPay: 1000000, afterDeduction: 260000, deductionTotal: 1040000 }])
+    show()
+    expect(screen.getByText('2027年6月からの住民税はかからない見込み')).toBeInTheDocument()
+    expect(screen.getByText('給与所得 ¥260,000 が ¥450,000 以下のため')).toBeInTheDocument()
+    expect(screen.queryByText(/端数の入る6月|均等割など/)).toBeNull()
+    expect(screen.queryByLabelText('自治体の上乗せ額（年額）')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '6月以降に反映' }))
+    expect([taxOf('2027-05'), taxOf('2027-06'), taxOf('2027-07')]).toEqual([19800, 0, 0])
   })
 
   it('控除の合計が読めない票では、理由を出す', () => {

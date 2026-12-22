@@ -37,6 +37,15 @@
   `useStickyState(key, initial)` に置く。メモリだけに持ち、日付が変わったら捨てる
   （翌日に開いたとき、前の日に見ていた月のままにしない）
 - 切替アニメーションは持たない（iOS のタブバーと同じ即時切替）
+- クレカ以外のタブと設定は `components/lazyScreen.js` で分けて読み込み、空き時間に先読みする
+  （先読み済みなら読み込み中の表示を挟まない）
+- 知らせの「元に戻す」は、出した画面が自分で描き直す。別のタブや設定へ移ってから押されたときは、
+  `App.jsx` の `runToastAction` が、今見えているタブに**読み直しの合図**を出す
+  （「見る」なら出したタブを開く）。タブを作り直して反映すると、入力中の追加画面・検索・
+  スクロール位置まで失われる
+- 記録を読むタブは `useReload()`（`utils/reload.js`）で `[rev, refresh]` を受け取る。`rev` を
+  `useMemo` の依存に入れて読み、自分で保存したら `refresh()`。App からの合図でも `rev` が進む。
+  タブの本体で使う（中の一部だけが受け取ると、残りが古いまま「届いた」ことになる）
 
 重い集計（年間サマリー 12 ヶ月・支出トレンド 6 ヶ月）は `utils/useAfterPaint.js`
 で初回描画の後に回す。画面を先に出し、集計は空き時間で差し替える。
@@ -45,13 +54,17 @@
 
 | 部品 | 役割 |
 |------|------|
-| `components/ToastHost.jsx` | 画面の下の知らせ。アプリに 1 つだけ。`utils/toast.js` の `toast` / `toastUndo` で出す。**保存の失敗もここが出す**（画面ごとに任せると、知らせない画面が必ず出る） |
+| `components/ToastHost.jsx` | 画面の下の知らせ。アプリに 1 つだけ。`utils/toast.js` の `toast` / `toastUndo` で出す。**保存の失敗もここが出す**（画面ごとに任せると、知らせない画面が必ず出る）。続けて消したときの「元に戻す」は 1 つに束ね、押すと全部戻る（置き換えると 1 件目が戻せない）。位置は＋ボタンの上、支出の追加を開いている間は見出しの下（下半分が電卓のため） |
 | `components/ErrorBoundary.jsx` | 各タブと設定ページを包む。1 枚のカードの例外でアプリ全体が真っ白になるのを防ぎ、その場からデータを書き出せる |
 
 **消す操作は確認を挟まない。** 消してから「元に戻す」を出す（`toastUndo`）。
 確認ダイアログは毎回同じ答えになり、読まずに押す癖がつく。残しているのは
 戻せないもの（復元・カードの削除）と、選んでもらうもの（固定費をいつからやめるか:
 `FixedDeleteDialog`）だけ。
+
+**戻るボタンは手前の 1 枚だけを閉じる。** 画面を開くときは `pushScreen`、ダイアログは
+`useDialogStep(open, onBack)`（どちらも `utils/useAndroidBack.js`）で履歴を 1 段積む。
+積まないと、検索の中で開いた編集画面から戻ったときに検索ごと閉じる。
 
 ## コンポーネントツリー（主要部分）
 
@@ -105,6 +118,8 @@ SettingsMain.jsx → SalarySettings.jsx / CardSettings.jsx / DataSettings.jsx
 | `useExpenseEditor` | `components/useExpenseEditor.jsx` | 行の編集・削除・元に戻す。一覧を出す画面（クレカ・支出一覧・検索・カテゴリの内訳）はどれもこれを使う |
 | `ExpenseDialog` | `components/ExpenseDialog.jsx` | 固定費・変動費の編集フォーム |
 | `FixedDeleteDialog` | `components/FixedDeleteDialog.jsx` | 固定費のやめ方（◯月からやめる / 過去の月からも消す） |
+| `ScopeChoice` | `components/ScopeChoice.jsx` | 固定費の変更をいつから効かせるか（◯月から / 過去の月もすべて）。カードの固定費でも家賃などの内訳でも同じ聞き方 |
+| `RestoreDialog` | `components/RestoreDialog.jsx` | 控え・書き出しで置き換える前の確認。手順は `utils/restoreFlow.js` |
 | `AmountField` / `CalcPad` | `components/AmountField.jsx` | 金額入力（電卓シート）。文字列と計算は `utils/amount.js` |
 | `CardChips` | `components/CardChips.jsx` | 支払い元の選択チップ（クレカタブの切替・手動入力・編集ダイアログ）。折り返しと、今選んでいるカードは隠されていても出す扱いをここに持つ |
 | `SwipeRow` | `components/SwipeRow.jsx` | 行タップ + 左スワイプ削除 |
@@ -112,7 +127,7 @@ SettingsMain.jsx → SalarySettings.jsx / CardSettings.jsx / DataSettings.jsx
 | `CardHeaderBar` / `CollapsibleHeader` | `components/` | カードの見出し。`onToggle` を渡すと開閉できる。見出しに操作ボタンを並べるときは `CollapsibleHeader` の `actions` |
 | `WeeklyBudgetDialog` | `components/WeeklyBudgetDialog.jsx` | 週予算の編集（生活費カードと支出合計のどちらからも同じもの） |
 | `SalaryFields` | `components/SalaryFields.jsx` | 給与タブと給与設定で共通の入力欄。読み書きは `utils/useSalaryMonth.js` |
-| `RemainingHint` | `components/RemainingHint.jsx` | 金額を打った時点の、週予算とカード上限の残り |
+| `RemainingHint` | `components/RemainingHint.jsx` | 金額を打った時点の、週予算とカード上限の残り（追加画面では電卓で狭いので 1 行の `oneLine`） |
 | `SearchScreen` | `components/SearchScreen.jsx` | 全カード・全期間の横断検索（支出一覧タブの虫めがね） |
 
 ### 行の操作
@@ -126,17 +141,27 @@ SettingsMain.jsx → SalarySettings.jsx / CardSettings.jsx / DataSettings.jsx
 元データを読み直して、画面で直した項目だけを重ねる（表示用の値を書き戻すと、
 振替の印や値上げの記録が落ちる）。
 
-### CalcPad の値の受け渡し
+### 電卓の値
 
-電卓は入力値を props ではなく **ref**（`valueRef`）で受け取る。
-props で渡すと 1 タップごとに props が変わって `memo` が必ず外れ、
-パッド全体が再レンダーされるため。
+**途中の式（`1000+500`）も、入力中の値そのものに入れて持つ。** 電卓の内側に「前の数と演算子」を
+別に持っていたときは、計算し終える前に外側の「保存」を押すと、最後に打った 500 だけが
+保存されていた。値が 1 つなら、どのボタンから読んでも `parseAmount`（`utils/amount.js`）が
+計算し終えた額を返す。「=」を押したあとも末尾に `=` を残して持つ（続けて数字を打ったら
+新しい数、演算子なら続きの計算、と見分けるため。`parseAmount` は末尾の `=` を無視する）。
+
+`CalcPad` は入力値を props ではなく **ref**（`valueRef`）で受け取る。props で渡すと
+1 タップごとに props が変わって `memo` が必ず外れ、パッド全体が再レンダーされるため。
 
 ## データフロー
 
 - 全データは localStorage に保存（サーバー通信なし。通信は「更新を確認」を押したときだけ）
 - `src/utils/date.js` — 日付と年月。「今日」は端末の時刻で作る（`toISOString` は UTC なので、
   朝 9 時まで前日になる）
+- `src/utils/holidays.js` — 祝日と銀行の休み。引き落とし日は `nextBusinessDay` で次に銀行が開く日へ送る
+  （表を持たず、祝日法の決まりから計算する。法律が変わったらここを直す）
+- `src/utils/reload.js` — 見えているタブに読み直してもらう合図
+- `src/utils/rows.js` — 保存した一覧を読むときの下ごしらえ（壊れた行で画面を落とさない）
+- `src/utils/taxProfile.js` — 税の概算に使う本人の設定（`cc_tax_profile`）の読み書き
 - `src/utils/storage.js` — localStorage への書き込みの入口。書けたかを必ず返す
 - `src/utils/finance.js` — 給与計算ロジック・共有関数
 - `src/utils/taxTables.js` — 源泉徴収・基礎控除・住民税・標準報酬月額の表（年度つき・出典つき）
@@ -147,6 +172,8 @@ props で渡すと 1 タップごとに props が変わって `memo` が必ず�
 - `src/utils/expenseTotals.js` — 項目別の集計と割合・返金が上回ったときの表記
 - `src/utils/fixedCost.js` — 固定費の「その月に効くか」「その月の金額」
 - `src/utils/statement.js` — カード明細との突合（記録と請求額の差）
+- `src/utils/payability.js` — 引き落とし予定・未払いの合計・通知に添える不足額（どれもここから取る）
+- `src/utils/amount.js` — 金額の文字列と電卓の計算
 - `src/utils/ccStorage.js` — クレカ・生活費・サマリー用ストレージ関数
 - `src/utils/salaryHistory.js` — 取り込んだ給与明細と源泉徴収票の読み書き
 - `src/utils/parseSalaryPdf.js` — 給与明細 PDF を開いて文字と座標を取り出す（SalaryHistory から動的 import）
@@ -184,8 +211,24 @@ NotificationCaptureService(Java)  通知を SharedPreferences に貯める
   → utils/parseCardNotification.js 文面 → 下書き（金額・日時・利用先・カード）
   → utils/inbox.js                重複を潰して cc_inbox に貯める / 承認して変動費へ
   → utils/useInbox.js             起動時と復帰時に読み直す
-  → components/InboxCard.jsx      クレカタブの「未確定の支出」
+  → components/InboxCard.jsx      クレカタブの「未確定の支出」（どのカードを見ていても全部出す）
 ```
+
+**登録するときの初期値は `draftDefaults(draft)` の 1 箇所で決める。** 「登録」を押したときと、
+行を開いて直すときで、カテゴリ・項目名・振替の初期値が違わないようにする。登録も無視も
+「元に戻す」で受信箱に戻せる。手で入れた記録と同じ買い物に見えるときは、登録したあとに知らせる。
+
+**取り込みは、中身が変わったときだけ保存する。** 保存すると版数が上がり、アプリに戻るたびに
+全部のタブが作り直される。
+
+**貯めるのは 30 日まで。数字のある通知が 300 件、数字の無い通知は本文を残さず 50 件**
+（`NotificationRetention`）。通知は全アプリぶん届くので、支出になりえない会話や連絡の中身まで
+持たない。届いたことだけは送り主と時刻で残し、設定画面で「本文は残していません」と出す。
+枠を分けないと、にぎやかなアプリが利用通知を押し出す。
+
+**同じ通知かは、元の通知の鍵（送り主と投稿時刻）で見分ける。** 支払い元・金額・時刻だけで
+見ていたときは、カードの設定を変えると読み方が変わり、さばいた通知が受信箱に復活していた。
+鍵は下書き（`cc_inbox`）と、さばいた記録（`cc_inbox_handled`）の `keys` に持つ。
 
 **送り主で記録を絞らない。** 設定 → 通知の取り込み の送信元チップは**表示**の
 絞り込み。以前は記録まで絞っており、チップを押したまま忘れると、その送り主以外の
@@ -411,6 +454,16 @@ JR 東日本は個人向けの利用履歴 API を出していない。マネー
 | `amount` | 今の金額 |
 | `amountHistory` | 過去の金額。`{ until, amount }` の `until` の月までこの額だった（古い順） |
 | `endYm` | 最後に払った月（解約したもの） |
+
+支払い元（カード）や繰り返し方を途中の月から変えたときは、**前の月までの 1 件と、その月からの
+1 件に分ける**（`applyFixedEdit`。新しいほうに別の id）。引き落とし済みの印は、その月から先の
+ぶんだけ新しい id へ移す。1 件のまま書き換えると、済んだ月の合計が別のカードへ動く。
+
+カードを通さない固定費（家賃など。`cc_summary_fixed`）も同じ欄・同じ計算で持つ。月の一覧は
+`summaryFixedForYm(ym)`、保存とやめる操作は `upsertSummaryItem` / `removeSummaryItem`。
+
+対象月や基準月が空で、どの月にも出てこない固定費は `isUnscheduled(item)` で見つけ、一覧の下に
+「月が未設定（合計に入っていません）」とまとめて出す。出さないと、直すことも消すこともできない。
 
 月の金額は `fixedAmountFor(item, ym)`、画面は `fixedForYm(cardId, ym)` で取る。
 `loadFixed` と `isActiveForYm` を組み合わせて `amount` を足すと、値上げ前の月にも

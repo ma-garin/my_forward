@@ -1,7 +1,6 @@
 import { Card, CardContent, Box, Typography, Stack, Chip, Collapse, Divider } from '@mui/material'
 import CardHeaderBar from './CardHeaderBar'
 import { fixedInventory } from '../utils/fixedInventory'
-import { fixedAmountFor } from '../utils/fixedCost'
 import { CARDS } from '../utils/ccStorage'
 import { fmt } from '../utils/finance'
 import { useAfterPaint } from '../utils/useAfterPaint'
@@ -60,7 +59,7 @@ export default function FixedInventoryCard({ fromYm, rev }) {
                         sx={{ height: 18, fontSize: 11, flexShrink: 0, bgcolor: CARDS[row._cardId]?.color, color: '#fff' }} />
                     </Stack>
                     <Typography variant="caption" color="text.secondary">
-                      ¥{fmt(fixedAmountFor(row, fromYm))} / {row._interval}
+                      ¥{fmt(row.amount)} / {row._interval}{row._note && `・${row._note}`}
                     </Typography>
                   </Box>
                   <Box sx={{ textAlign: 'right', flexShrink: 0 }}>

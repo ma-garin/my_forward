@@ -44,19 +44,27 @@ export function incomeDiffLabel(diff) {
  * その月の支給と控除。給与明細を取り込んでいれば明細、無ければシミュレーション。
  * 社会保険・住民税・ふるさと納税の見込みは、月の支給額をここからだけ取る。
  *
+ * 明細で読めなかった控除は 0 円にせず、給与タブの額で埋めて filled に名前を入れる。
+ * 0 円とみなすと社会保険料が少なく見え、ふるさと納税の上限が多めに出る。
+ *
  * @returns {{
  *   source: 'actual'|'sim', totalPay: number, takeHome: number,
  *   health: number, pension: number, employment: number, resident: number,
  *   social: number, overtimeHours: number|null,
+ *   filled: ('health'|'pension'|'employment'|'resident')[],
  * }}
  */
 export function salaryMonthFor(ym) {
   const [year, month] = ym.split('-').map(Number)
   const slip = actualSalaryFor(year, month)
+  const data = loadSalaryMonth(ym)
+  const b = salaryBreakdown(data, ym)
+  const sim = {
+    health: b.kenkouhoken, pension: b.kouseinenkin, employment: b.koyou, resident: b.jyuuminzei,
+  }
   if (slip?.totalPay) {
-    const health = slip.health ?? 0
-    const pension = slip.pension ?? 0
-    const employment = slip.employment ?? 0
+    const filled = Object.keys(sim).filter((key) => slip[key] == null)
+    const [health, pension, employment, resident] = Object.keys(sim).map((key) => slip[key] ?? sim[key])
     return {
       source: 'actual',
       totalPay: slip.totalPay,
@@ -64,22 +72,19 @@ export function salaryMonthFor(ym) {
       health,
       pension,
       employment,
-      resident: slip.resident ?? 0,
+      resident,
       social: health + pension + employment,
       overtimeHours: slip.overtimeHours ?? null,
+      filled,
     }
   }
-  const data = loadSalaryMonth(ym)
-  const b = salaryBreakdown(data, ym)
   return {
     source: 'sim',
     totalPay: b.gross,
     takeHome: b.takeHome,
-    health: b.kenkouhoken,
-    pension: b.kouseinenkin,
-    employment: b.koyou,
-    resident: b.jyuuminzei,
+    ...sim,
     social: b.social,
     overtimeHours: data.overtime,
+    filled: [],
   }
 }

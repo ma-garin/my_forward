@@ -4,12 +4,12 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import CardHeaderBar from './CardHeaderBar'
 import { primaryCutoffDay } from '../utils/ccStorage'
-import { currentBillingYm, fmt } from '../utils/finance'
+import { yen } from '../utils/expenseTotals'
+import { currentBillingYm } from '../utils/finance'
 import { yearlyBalance } from '../utils/monthly'
 import { useAfterPaint } from '../utils/useAfterPaint'
 import { useStickyState } from '../utils/useStickyState'
 
-const amt = (v) => `${v < 0 ? '−' : ''}¥${fmt(Math.abs(v))}`
 const pct = (v) => `${v < 0 ? '−' : ''}${Math.abs(v)}%`
 const tone = (v) => (v < 0 ? 'error.main' : 'success.main')
 const CELL_SX = { flex: 1, fontSize: 11, textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }
@@ -29,9 +29,8 @@ export default function YearlyReviewCard({ year: initialYear, rev }) {
   // 12 ヶ月 × カード枚数ぶんの読み込みになるので、最初の描画のあとに回す
   const data = useAfterPaint(() => yearlyBalance(year), [year, rev])
 
-  const summary = !data ? '集計中'
-    : data.filledCount === 0 ? '記録なし'
-      : `貯蓄率 ${pct(data.savingRate)}（${data.filledCount}ヶ月ぶん）`
+  const filled = data?.filledCount ?? 0
+  const summary = !data ? '集計中' : filled === 0 ? '記録なし' : `貯蓄率 ${pct(data.savingRate)}`
   // 棒の幅は「その年でいちばん大きい月」を基準にする
   const peak = Math.max(1, ...(data?.months ?? []).filter((m) => !m.empty).flatMap((m) => [m.income, m.expense]))
 
@@ -39,7 +38,8 @@ export default function YearlyReviewCard({ year: initialYear, rev }) {
     <Card sx={{ mb: 1.5 }}>
       {/* 畳むと見出しだけになる。どの年の・何ヶ月ぶんの貯蓄率かは見出しが持つ
           （年を右に置くと、360px 幅では題名が切れる） */}
-      <CardHeaderBar title={`${year}年の振り返り`} open={open} onToggle={() => setOpen((v) => !v)} right={summary} />
+      <CardHeaderBar title={`${year}年の振り返り`} open={open} onToggle={() => setOpen((v) => !v)}
+        right={summary} rightSub={filled > 0 && `${filled}ヶ月ぶん`} />
 
       <Collapse in={open} unmountOnExit>
         <CardContent sx={{ px: 2, py: 1, '&:last-child': { pb: 1.5 } }}>
@@ -54,7 +54,7 @@ export default function YearlyReviewCard({ year: initialYear, rev }) {
             </IconButton>
           </Stack>
 
-          {!data || data.filledCount === 0 ? (
+          {filled === 0 ? (
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', textAlign: 'center', py: 1 }}>
               {data ? `${year}年の記録はまだありません。支出や手取りを入れた月から集計します` : '集計中'}
             </Typography>
@@ -62,9 +62,9 @@ export default function YearlyReviewCard({ year: initialYear, rev }) {
             <>
               <Stack direction="row" divider={<Divider orientation="vertical" flexItem />} alignItems="flex-end" sx={{ mt: 0.5 }}>
                 {[
-                  { label: '入った', text: `¥${fmt(data.income)}` },
-                  { label: '出た', text: `¥${fmt(data.expense)}` },
-                  { label: '残った', text: amt(data.balance), result: true },
+                  { label: '入った', text: yen(data.income) },
+                  { label: '出た', text: yen(data.expense) },
+                  { label: '残った', text: yen(data.balance), result: true },
                 ].map(({ label, text, result }) => (
                   <Stack key={label} alignItems="center" sx={{ flex: result ? 1.3 : 1, minWidth: 0 }}>
                     <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>{label}</Typography>
@@ -79,7 +79,7 @@ export default function YearlyReviewCard({ year: initialYear, rev }) {
               </Stack>
 
               <Typography sx={{ textAlign: 'center', fontSize: 11, color: 'text.secondary', mt: 0.5 }}>
-                記録のある {data.filledCount}ヶ月ぶんの集計・1ヶ月あたり 収入 ¥{fmt(data.avgIncome)} / 支出 ¥{fmt(data.avgExpense)}
+                記録のある {filled}ヶ月ぶんの集計・1ヶ月あたり 収入 {yen(data.avgIncome)} / 支出 {yen(data.avgExpense)}
               </Typography>
 
               <Divider sx={{ my: 1 }} />
@@ -100,9 +100,9 @@ export default function YearlyReviewCard({ year: initialYear, rev }) {
                       </Typography>
                     ) : (
                       <>
-                        <Typography sx={CELL_SX}>¥{fmt(m.income)}</Typography>
-                        <Typography sx={CELL_SX}>¥{fmt(m.expense)}</Typography>
-                        <Typography sx={{ ...CELL_SX, fontWeight: 700, color: tone(m.balance) }}>{amt(m.balance)}</Typography>
+                        <Typography sx={CELL_SX}>{yen(m.income)}</Typography>
+                        <Typography sx={CELL_SX}>{yen(m.expense)}</Typography>
+                        <Typography sx={{ ...CELL_SX, fontWeight: 700, color: tone(m.balance) }}>{yen(m.balance)}</Typography>
                       </>
                     )}
                   </Stack>

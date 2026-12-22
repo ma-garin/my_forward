@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { forecastCycle, cycleRange, dailyAllowance } from './forecast'
+import { forecastCycle, dailyAllowance } from './forecast'
 import { CARDS } from './ccStorage'
 
 const JCB = CARDS.jcb      // 15日締め
@@ -7,26 +7,6 @@ const VISA = CARDS.smbc    // 月末締め
 const CASH = CARDS.cash    // 締め日なし（暦月）
 
 const d = (y, m, day) => new Date(y, m - 1, day)
-
-describe('請求サイクルの期間', () => {
-  it('15日締めは翌月15日までが 1 サイクル', () => {
-    const { start, end } = cycleRange(JCB, '2026-08')
-    expect(start).toEqual(d(2026, 8, 16))
-    expect(end).toEqual(d(2026, 9, 15))
-  })
-
-  it('月末締めは暦月と同じ', () => {
-    const { start, end } = cycleRange(VISA, '2026-08')
-    expect(start).toEqual(d(2026, 8, 1))
-    expect(end).toEqual(d(2026, 8, 31))
-  })
-
-  it('締め日を持たない支払い元も暦月', () => {
-    const { start, end } = cycleRange(CASH, '2026-02')
-    expect(start).toEqual(d(2026, 2, 1))
-    expect(end).toEqual(d(2026, 2, 28))
-  })
-})
 
 describe('着地の見込み', () => {
   it('変動費は過去 3 サイクルの中央値を使う（今月のペースで延ばさない）', () => {
@@ -164,6 +144,13 @@ describe('1 日あたり使える額', () => {
       .toEqual({ basis: 'living', remaining: 24000, remainingDays: 21, perDay: 1143, over: false })
     // 上限があれば上限が先
     expect(dailyAllowance({ card: VISA, ym: '2026-08', limit: 50000, living, now: d(2026, 8, 25) }).basis).toBe('limit')
+  })
+
+  it('家計と締め日が違うカードでも、生活費はそのカードの今の請求月に出す', () => {
+    // 12/10。JCB の今は 11 月（12/15 締め）、VISA の今は 12 月
+    const p = { card: VISA, living: { card: JCB, budget: 40000, spent: 0 }, now: d(2026, 12, 10) }
+    expect(dailyAllowance({ ...p, ym: '2026-12' })).toMatchObject({ basis: 'living', remainingDays: 5, perDay: 8000 })
+    expect(dailyAllowance({ ...p, ym: '2026-11' })).toBe(null)
   })
 
   it('根拠になる額が無ければ出さない', () => {

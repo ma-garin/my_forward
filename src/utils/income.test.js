@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { takeHomeFor, incomeDiffLabel } from './income'
+import { takeHomeFor, incomeDiffLabel, salaryMonthFor } from './income'
+import { saveExtra } from './salaryHistory'
 
 beforeEach(() => localStorage.clear())
 
@@ -86,5 +87,28 @@ describe('その月の手取り', () => {
     expect(incomeDiffLabel(0)).toBe('見込みどおり')
     expect(incomeDiffLabel(1)).toBe('見込みより多い')
     expect(incomeDiffLabel(-1)).toBe('見込みより少ない')
+  })
+})
+
+describe('明細で読めなかった控除', () => {
+  const slip = (more) => ({
+    type: 'salary', year: 2026, month: 7, totalPay: 320000, takeHome: 250000,
+    health: 16000, pension: 29280, employment: 1600, resident: 13000, ...more,
+  })
+
+  it('0 円にせず給与タブの額で埋め、どれを埋めたかを返す', () => {
+    putSim('2026-07')
+    saveExtra([slip({ health: null, employment: null })])
+    expect(salaryMonthFor('2026-07')).toMatchObject({
+      source: 'actual', health: 15000, pension: 29280, employment: 1500, resident: 13000,
+      social: 15000 + 29280 + 1500, filled: ['health', 'employment'],
+    })
+  })
+
+  it('明細に 0 円とあればそのまま。全部読めていれば何も埋めない', () => {
+    putSim('2026-07')
+    saveExtra([slip({ health: 0 })])
+    expect(salaryMonthFor('2026-07')).toMatchObject({ health: 0, filled: [] })
+    expect(salaryMonthFor('2026-08')).toMatchObject({ source: 'sim', health: 15000, filled: [] })
   })
 })

@@ -1,5 +1,5 @@
 import { CARDS } from './ccStorage'
-import { cutoffDateForYm, startOfDay } from './billingCycle'
+import { isCycleClosed } from './billingCycle'
 import { removeItem, writeItem } from './storage'
 
 /**
@@ -42,7 +42,7 @@ export function saveStatement(cardId, ym, amount) {
 export function isClosed(cardId, ym, now = new Date()) {
   const card = CARDS[cardId]
   if (!card || card.noBilling) return false
-  return startOfDay(now) > startOfDay(cutoffDateForYm(card, ym))
+  return isCycleClosed(card, ym, now)
 }
 
 /**

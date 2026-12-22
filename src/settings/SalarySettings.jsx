@@ -70,7 +70,7 @@ export default function SalarySettings() {
   const customItems = (listKey) => (
     <>
       {data[listKey].map((item) => (
-        <SalaryItemRow key={item.id} item={item}
+        <SalaryItemRow key={item.id} item={item} withTax={listKey === 'payItems'}
           onEdit={(fields) => editItem(listKey, item.id, fields)}
           onDelete={() => removeItem(listKey, item.id)} />
       ))}
@@ -105,6 +105,7 @@ export default function SalarySettings() {
 
       <AddSalaryItemDialog
         open={adding !== null}
+        withTax={adding === 'payItems'}
         title={adding === 'dedItems' ? '控除の項目を追加' : '支給の項目を追加'}
         onClose={() => setAdding(null)}
         onAdd={(item) => addItem(adding, item)}

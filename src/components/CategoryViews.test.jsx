@@ -58,7 +58,7 @@ describe('カテゴリ別集計', () => {
     const onUpdate = show({ varList: [...LIST, buy('Suica', 3000, '食費', { transfer: true })] })
     localStorage.setItem('cc_var_jcb_2026-10', JSON.stringify([buy('Suica', 3000, '食費', { transfer: true })]))
     fireEvent.click(button(/^食費の内訳/))
-    fireEvent.click(within(screen.getByRole('dialog', { name: '食費の内訳' })).getByRole('button', { name: /Suica/ }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: '食費の内訳' })).getByRole('button', { name: /Suica(?!.*を削除)/ }))
     fireEvent.change(screen.getByLabelText('項目名'), { target: { value: 'Suica チャージ' } })
     fireEvent.click(button('保存'))
     expect(loadVar('jcb', '2026-10')).toEqual([
@@ -72,7 +72,7 @@ describe('カテゴリ別集計', () => {
     const off = onToast((t) => toasts.push(t))
     show()
     fireEvent.click(button(/^日用品の内訳/))
-    fireEvent.click(button('削除'))
+    fireEvent.click(button('洗剤を削除'))
     expect(loadVar('jcb', '2026-10').map((x) => x.id)).not.toContain('洗剤')
     expect(toasts[0].message).toBe('「洗剤」を削除しました')
     toasts[0].action.onClick()
@@ -87,6 +87,21 @@ describe('カテゴリ別集計', () => {
     ;['6', '00', '0', '確認'].forEach((key) => fireEvent.click(button(key)))
     fireEvent.click(await screen.findByRole('button', { name: '保存' }))
     expect(loadCategoryBudgets()).toEqual({ 食費: 6000 })
+    expect(screen.getByText('全カードで予算の50%')).toBeInTheDocument()
+  })
+
+  it('予算の割合は、カード 1 枚の画面でも全部の支払い元の合計で出す', () => {
+    localStorage.setItem('cc_category_budgets', JSON.stringify({ 食費: 6000 }))
+    localStorage.setItem('cc_var_smbc_2026-10', JSON.stringify([buy('外食', 1500, '食費')]))
+    show()
+    // JCB の 3,000 と VISA の 1,500
+    expect(screen.getByText('全カードで予算の75%')).toBeInTheDocument()
+    expect(button('食費の内訳を見る ¥3,000')).toBeInTheDocument()
+  })
+
+  it('全カードの画面では、行の額と比べる', () => {
+    localStorage.setItem('cc_category_budgets', JSON.stringify({ 食費: 6000 }))
+    show({ cardId: 'all' })
     expect(screen.getByText('予算の50%')).toBeInTheDocument()
   })
 })

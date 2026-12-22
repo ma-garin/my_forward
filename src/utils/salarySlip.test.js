@@ -182,6 +182,145 @@ describe('給与明細を読む', () => {
   })
 })
 
+// Chromium で作った見本。項目名は左寄せ・金額は右寄せ
+const LEFT_NAMES_RIGHT_AMOUNTS = [
+  ['2026', 6, 15, 20, 9], ['年', 26, 15, 9, 9], ['11', 35, 15, 9.3, 9], ['月分', 44.4, 15, 18, 9],
+  ['給与明細書', 64.9, 15, 45, 9],
+  ['基本給', 10.5, 42, 36, 12], ['住宅手当', 112.3, 42, 48, 12], ['通勤手当', 214.2, 42, 48, 12],
+  ['時間外手当', 316, 42, 60, 12], ['支給合計', 417.9, 42, 48, 12],
+  ['280,000', 60.7, 62.2, 43.4, 12], ['20,000', 169.2, 62.2, 36.7, 12], ['8,000', 277.8, 62.2, 30, 12],
+  ['30,000', 372.9, 62.2, 36.7, 12], ['338,000', 468.1, 62.2, 43.4, 12],
+  ['健康保険', 10.5, 81.7, 48, 12], ['厚生年金', 112.3, 81.7, 48, 12], ['雇用保険', 214.2, 81.7, 48, 12],
+  ['所得税', 316, 81.7, 36, 12], ['住民税', 417.9, 81.7, 36, 12],
+  ['14,900', 67.4, 102, 36.7, 12], ['27,450', 169.2, 102, 36.7, 12], ['1,690', 277.8, 102, 30, 12],
+  ['6,750', 379.6, 102, 30, 12], ['12,300', 474.8, 102, 36.7, 12],
+  ['勤務日数', 10.5, 121.5, 48, 12], ['残業時間', 112.3, 121.5, 48, 12],
+  ['控除合計', 316, 121.5, 48, 12], ['差引支給額', 417.9, 121.5, 60, 12],
+  ['20', 90.7, 141.7, 13.3, 12], ['12.5', 182.6, 141.7, 23.4, 12],
+  ['63,090', 372.9, 141.7, 36.7, 12], ['274,910', 468.1, 141.7, 43.4, 12],
+]
+
+/** 欄の幅が pitch の表の 1 段。寄せ方は 'left' | 'center' | 'right'。空の欄は '' */
+const tableRow = (top, names, values, nameAlign, valueAlign, pitch = 90) => {
+  const w = (t) => [...t].reduce((s, c) => s + (c.charCodeAt(0) > 255 ? 9 : 4.5), 0)
+  const put = (t, i, align, y) => {
+    const [l, r] = [30 + i * pitch, 24 + (i + 1) * pitch]
+    const x = align === 'left' ? l : align === 'right' ? r - w(t) : (l + r - w(t)) / 2
+    return [t, x, y, w(t), 9]
+  }
+  return [
+    ...names.map((t, i) => put(t, i, nameAlign, top)),
+    ...values.map((t, i) => put(t, i, valueAlign, top + 14)),
+  ].filter(([t]) => t)
+}
+const at = (text, x0, top) => [text, x0, top, text.length * 9, 9]
+const readSlip = (rows, name = '2026年10月.pdf') => parseSlipItems(items(rows), name).data
+
+describe('項目名の下に金額がある表', () => {
+  it('項目名が左寄せ・金額が右寄せの PDF で、隣の項目の金額を入れない', () => {
+    const data = readSlip(LEFT_NAMES_RIGHT_AMOUNTS, 'a.pdf')
+    expect(data).toEqual({
+      year: 2026, month: 11, type: 'salary',
+      totalPay: 338000, totalDed: 63090, takeHome: 274910,
+      basePay: 280000, overtime: 30000, overtimeHours: 12.5, workDays: 20,
+      health: 14900, pension: 27450, employment: 1690, income: 6750, resident: 12300, union: null,
+    })
+    expect(slipNotes(data)).toEqual([])
+  })
+
+  it.each([
+    ['left', 'left'], ['left', 'right'], ['center', 'center'], ['center', 'right'], ['right', 'right'],
+  ])('項目名 %s・金額 %s の並びで、広い欄でも空欄があっても取り違えない', (nameAlign, valueAlign) => {
+    for (const pitch of [70, 90, 130]) {
+      const data = readSlip([
+        ...tableRow(60, ['基本給', '通勤手当', '時間外手当', '支給合計'], ['280,000', '8,000', '', '288,000'], nameAlign, valueAlign, pitch),
+        ...tableRow(110, ['健康保険料', '厚生年金', '雇用保険', '所得税', '住民税'], ['14,900', '27,450', '', '6,750', '12,300'], nameAlign, valueAlign, pitch),
+        ...tableRow(160, ['控除合計', '差引支給額'], ['61,400', '226,600'], nameAlign, valueAlign, pitch),
+      ])
+      expect(data).toMatchObject({
+        basePay: 280000, overtime: null, totalPay: 288000, health: 14900, pension: 27450, employment: null,
+        income: 6750, resident: 12300, totalDed: 61400, takeHome: 226600,
+      })
+      expect(data.mismatch).toBeUndefined()
+    }
+  })
+
+  it('どちらの列とも決められない金額は、近い項目に入れず読めなかったことにする', () => {
+    // 中央寄せの表で、項目名と項目名の間に金額がある
+    const data = readSlip([
+      ...tableRow(60, ['健康保険料', '厚生年金', '雇用保険'], ['14,900', '', '1,800'], 'center', 'center'),
+      ['27,450', 180, 74, 27, 9],
+      ...tableRow(110, ['控除合計', '差引支給額'], ['44,150', '226,600'], 'center', 'center'),
+    ])
+    expect(data).toMatchObject({ health: 14900, pension: null, employment: 1800, mismatch: ['控除'] })
+  })
+})
+
+describe('項目名の取り違え', () => {
+  const NET = [at('差引支給額', 30, 200), at('274,910', 120, 200)]
+
+  it('番号・記号・報酬月額を保険料に入れない', () => {
+    const data = readSlip([
+      at('健康保険', 30, 40), at('(番号)', 80, 40), at('123', 150, 40), at('厚生年金番号', 200, 40), at('4567', 290, 40),
+      at('健康保険番号', 30, 60), at('123', 120, 60), at('雇用保険番号', 200, 60), at('8901', 290, 60),
+      at('健保月額', 30, 80), at('300,000', 120, 80),
+      at('健康保険料', 30, 100), at('14,900', 120, 100), at('厚生年金保険料', 200, 100), at('27,450', 290, 100),
+      at('雇用保険料', 30, 120), at('1,690', 120, 120), ...NET,
+    ])
+    expect(data).toMatchObject({ health: 14900, pension: 27450, employment: 1690 })
+  })
+
+  it('残業代が空欄の月に、単価や深夜手当を残業代に入れない', () => {
+    const data = readSlip([
+      at('時間外手当単価', 30, 40), at('2,145', 120, 40), at('深夜残業手当', 200, 40), at('3,000', 290, 40),
+      at('基本給', 30, 60), at('280,000', 120, 60),
+      at('時間外手当', 30, 80), at('通勤手当', 200, 80), at('8,000', 290, 80), ...NET,
+    ])
+    expect(data).toMatchObject({ overtime: null, basePay: 280000 })
+  })
+})
+
+describe('合計との検算', () => {
+  const slipWith = (health, ...more) => readSlip([
+    at('基本給', 30, 40), at('280,000', 120, 40), at('通勤手当', 200, 40), at('8,000', 290, 40),
+    at('健康保険', 30, 60), at(health, 120, 60), at('厚生年金', 200, 60), at('27,450', 290, 60), ...more,
+    at('支給合計', 30, 100), at('288,000', 120, 100), at('控除合計', 200, 100), at('44,350', 290, 100),
+    at('差引支給額', 30, 120), at('243,650', 120, 120),
+  ])
+
+  it('記録しない項目（通勤手当・介護保険料）を足して合えば、何も言わない', () => {
+    expect(slipWith('14,900', at('介護保険料', 30, 80), at('2,000', 120, 80)).mismatch).toBeUndefined()
+  })
+
+  it('内訳が合計と合わなければ知らせる', () => {
+    const data = slipWith('14,900')
+    expect(data.mismatch).toEqual(['控除'])
+    expect(slipNotes(data)).toContain('控除の内訳が合計と合いません。確かめてください')
+  })
+})
+
+describe('明細の年月', () => {
+  const body = (...lines) => [...lines.map((t, i) => at(t, 30, 20 + i * 20)), at('差引支給額', 30, 120), at('274,910', 120, 120)]
+  const ymOf = (rows, name) => {
+    const { year, month } = readSlip(rows, name)
+    return `${year}-${month}`
+  }
+
+  it('ファイル名の月と本文の年を組み合わせて、1 年先の明細にしない', () => {
+    const paidNextYear = body('給与明細 12月分', '支給日 2027年1月25日')
+    expect(() => ymOf(paidNextYear, '12月.pdf')).toThrow('何年何月')
+    expect(() => ymOf(paidNextYear, 'a.pdf')).toThrow('何年何月')
+    expect(ymOf(paidNextYear, '2026年12月.pdf')).toBe('2026-12')
+  })
+
+  it('本文だけで年月がそろい、ファイル名と食い違わなければそれを使う', () => {
+    const rows = body('2026年12月分 給与明細', '支給日 2027年1月25日')
+    expect(ymOf(rows, '12月.pdf')).toBe('2026-12')
+    expect(ymOf(rows, 'a.pdf')).toBe('2026-12')
+    expect(() => ymOf(rows, '1月.pdf')).toThrow('何年何月')
+  })
+})
+
 describe('源泉徴収票を読む', () => {
   const expected = {
     type: 'withholding',

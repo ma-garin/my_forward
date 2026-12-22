@@ -29,6 +29,12 @@ const IN_JULY = new Date(2026, 6, 25)
 const YEAR_END = new Date(2027, 0, 20)
 
 describe('生活費予算', () => {
+  it('その月だけ 0 円に変えた月は 0 円（週予算に戻らない）', () => {
+    localStorage.setItem('cc_living_unit', '10000')
+    localStorage.setItem('cc_living_override_jcb_2026-12', '0')
+    expect(livingBudgetFor('2026-12')).toBe(0)
+  })
+
   it('週予算 × その請求月の週数', () => {
     localStorage.setItem('cc_living_unit', '10000')
     // 2026-07 サイクル = 7/16〜8/15。金曜は 7/17,24,31 と 8/7,14 の 5 回
@@ -140,6 +146,12 @@ describe('月次の収支', () => {
     expect(monthlyBalance('2026-07', IN_JULY)).toMatchObject({ cards: 60000, living: 0, expense: 60000 })
   })
 
+  it('予算を決めていない月の返金は、そのまま支出から引く', () => {
+    localStorage.setItem('cc_living_unit', '0')
+    putVar('jcb', '2026-07', [{ ...buy('a', 3000, '2026-07-20'), category: '食費', sign: 1 }])
+    expect(monthlyBalance('2026-07', IN_JULY)).toMatchObject({ living: 0, expense: -3000 })
+  })
+
   it('締め日を過ぎた月は、使い残した予算を支出に入れない', () => {
     localStorage.setItem('cc_living_unit', '10000')
     putVar('jcb', '2026-07', [{ ...buy('a', 12000, '2026-07-20'), category: '食費' }])
@@ -219,6 +231,19 @@ describe('年次の収支', () => {
     // 年が明けても、12 月ぶんの締め日（1/15）までは 12 月が今の月
     expect(yearlyBalance(2026, new Date(2027, 0, 10)).filledCount).toBe(7)
     expect(yearlyBalance(2027, new Date(2027, 0, 10)).filledCount).toBe(0)
+  })
+
+  it('給与を入れ始める前の月は、昔の形式の控えが残っていても数えない', () => {
+    const sim = { fixed: { shokunokyuu: 250000 }, overtime: 0, bonusTakeHome: '400000' }
+    localStorage.setItem('salary_simulation', JSON.stringify(sim))
+    putSim({ '2026-11': sim })
+    expect(yearlyBalance(2025, YEAR_END).filledCount).toBe(0)
+    expect(yearlyBalance(2026, YEAR_END).months.filter((m) => !m.empty).map((m) => m.ym)).toEqual(['2026-11', '2026-12'])
+    // 支出の記録がある月なら、控えの給与で収支を出す（賞与は入れた月だけ）
+    putVar('jcb', '2026-05', [buy('a', 10000, '2026-05-20')])
+    const may = yearlyBalance(2026, YEAR_END).months[4]
+    expect(may).toMatchObject({ empty: false, bonus: 0 })
+    expect(may.salary).toBeGreaterThan(0)
   })
 
   it('固定費しか無い月は、記録のある月に数えない', () => {

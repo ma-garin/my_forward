@@ -30,6 +30,21 @@ const MAX_HANDLED = 400
 export const isSamePurchase = (a, b) =>
   a.cardId === b.cardId && a.amount === b.amount && Math.abs(a.at - b.at) <= NEAR_MS
 
+/**
+ * 元の通知の鍵。端末側も送り主と投稿時刻で同じ通知かを見分けている。
+ * 支払い元は設定しだいで読み方が変わるが、鍵は変わらない。
+ */
+const noticeKey = (r) => (r.packageName && r.postTime ? `${r.packageName}|${r.postTime}` : null)
+
+const hasKey = (x, key) => key !== null && !!x.keys?.includes(key)
+
+/** まとめた通知の鍵を足す。足したら true（鍵を持たない頃の記録にもここで付く） */
+function addKey(x, key) {
+  if (key === null || hasKey(x, key)) return false
+  x.keys = [...(x.keys ?? []), key]
+  return true
+}
+
 export const loadInbox = () => readJson(KEY_PENDING, [])
 const loadHandled = () => readJson(KEY_HANDLED, [])
 
@@ -47,10 +62,10 @@ function parseAll(records) {
   const known = cards === parsedWith ? parsed : new Map()
   const next = new Map()
   const drafts = records.map((r) => {
-    const key = JSON.stringify(r)
-    const draft = known.has(key) ? known.get(key) : parseCardNotification(r)
-    next.set(key, draft)
-    return draft
+    const json = JSON.stringify(r)
+    const draft = known.has(json) ? known.get(json) : parseCardNotification(r)
+    next.set(json, draft)
+    return draft && { draft, key: noticeKey(r) }
   })
   parsed = next // 記録から消えたぶんは一緒に捨てる
   parsedWith = cards
@@ -72,16 +87,33 @@ export function ingestNotifications(records) {
   const handled = loadHandled()
   const added = []
   let filled = false
+  let handledKeyed = false
 
   // 古い順に見る。同じ買い物なら先に届いた通知（＝情報が多い Vpass）を残したいが、
   // 順序に依存しないよう、後から来た店名付きで補完する
-  for (const d of parseAll(records).reverse()) {
-    if (handled.some((h) => isSamePurchase(h, d))) continue
-
-    const dup = [...inbox, ...added].find((x) => isSamePurchase(x, d))
+  for (const { draft: d, key } of parseAll(records).reverse()) {
+    let dup = [...inbox, ...added].find((x) => hasKey(x, key))
     if (!dup) {
-      added.push({ id: newId(), ...d })
+      const done = handled.find((h) => hasKey(h, key)) ?? handled.find((h) => isSamePurchase(h, d))
+      if (done) {
+        // 鍵も控える。控えないと、支払い元の読み方が変わったときにこの通知だけ復活する
+        if (addKey(done, key)) handledKeyed = true
+        continue
+      }
+      dup = [...inbox, ...added].find((x) => isSamePurchase(x, d))
+    }
+    if (!dup) {
+      const draft = { id: newId(), ...d }
+      addKey(draft, key)
+      added.push(draft)
       continue
+    }
+    if (addKey(dup, key)) filled = true
+    // カードの設定を変えて読み方が変わった。まとめた通知どうしで食い違うと
+    // 読むたびに入れ替わるので、最初の通知だけに従う
+    if (dup.cardId !== d.cardId && key !== null && dup.keys[0] === key) {
+      dup.cardId = d.cardId
+      filled = true
     }
     // 片方にしか無い情報で埋める。
     // ・店名 … Google ウォレットは利用先を持たない
@@ -99,6 +131,7 @@ export function ingestNotifications(records) {
 
   const changed = added.length > 0 || filled
   if (changed) saveInbox([...added, ...inbox])
+  if (handledKeyed) saveHandled(handled)
   return { added: added.length, changed, inbox: changed ? loadInbox() : inbox }
 }
 
@@ -110,8 +143,8 @@ export function ingestNotifications(records) {
 function settle(draft) {
   const inbox = loadInbox()
   if (!saveInbox(inbox.filter((x) => x.id !== draft.id))) throw new SaveFailedError()
-  const { cardId, amount, at } = draft
-  if (!saveHandled([{ cardId, amount, at }, ...loadHandled()])) {
+  const { cardId, amount, at, keys } = draft
+  if (!saveHandled([{ cardId, amount, at, keys }, ...loadHandled()])) {
     saveInbox(inbox)
     throw new SaveFailedError()
   }

@@ -178,14 +178,30 @@ describe('カードを通さない固定費', () => {
     expect(within(cardOf('収支サマリー')).getByText('出た').parentElement).toHaveTextContent('¥130,000')
   })
 
-  it('消しても元に戻せる', async () => {
+  it('やめた月から先だけ消え、元に戻せる', async () => {
     const user = userEvent.setup()
     put('cc_summary_fixed', [RENT, { id: 'ins', label: '保険', amount: 3000 }])
     render(<Kakeibo />)
     await user.click(screen.getByRole('button', { name: '家賃 ¥80,000 を編集' }))
     await user.click(screen.getByRole('button', { name: '削除' }))
+    await user.click(await screen.findByRole('button', { name: /からやめる$/ }))
+    // 引っ越す前の月の収支は変わらない
+    expect(monthlyBalance('2026-11').fixed).toBe(83000)
+    expect(monthlyBalance('2026-12').fixed).toBe(3000)
+
+    act(() => toasts.at(-1).action.onClick())
+    expect(monthlyBalance('2026-12').fixed).toBe(83000)
+  })
+
+  it('過去の月からも消したものも、元に戻せる', async () => {
+    const user = userEvent.setup()
+    put('cc_summary_fixed', [RENT, { id: 'ins', label: '保険', amount: 3000 }])
+    render(<Kakeibo />)
+    await user.click(screen.getByRole('button', { name: '家賃 ¥80,000 を編集' }))
+    await user.click(screen.getByRole('button', { name: '削除' }))
+    await user.click(await screen.findByRole('button', { name: '過去の月からも消す' }))
     expect(loadSummaryFixed().map((x) => x.id)).toEqual(['ins'])
-    expect(toasts.at(-1).message).toBe('「家賃」を消しました')
+    expect(toasts.at(-1).message).toBe('「家賃」を削除しました')
 
     act(() => toasts.at(-1).action.onClick())
     expect(loadSummaryFixed().map((x) => x.id)).toEqual(['rent', 'ins'])
@@ -245,7 +261,7 @@ describe('畳めるカード', () => {
     const diagnosis = await header(/家計診断 [A-D] \d+点/)
     expect(diagnosis).toHaveAttribute('aria-expanded', 'false')
     expect(await header('固定費の棚卸し 年 ¥60,000')).toHaveAttribute('aria-expanded', 'false')
-    expect(await header(/2026年の振り返り 貯蓄率 \d+%（1ヶ月ぶん）/)).toHaveAttribute('aria-expanded', 'false')
+    expect(await header(/2026年の振り返り 貯蓄率 \d+% ?1ヶ月ぶん/)).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByText('貯蓄率')).toBeNull()
 
     await userEvent.click(diagnosis)
@@ -281,7 +297,7 @@ describe('畳めるカード', () => {
     put('cc_var_jcb_2026-10', [buy('b', 10000, 'その他', '2026-10-18')])
     render(<Kakeibo />)
 
-    await userEvent.click(await header(/2026年の振り返り 貯蓄率 −?\d+%（2ヶ月ぶん）/))
+    await userEvent.click(await header(/2026年の振り返り 貯蓄率 −?\d+% ?2ヶ月ぶん/))
     expect(screen.getByText(/記録のある 2ヶ月ぶんの集計/)).toBeInTheDocument()
     expect(screen.getAllByText('これから')).toHaveLength(2)
     expect(screen.getAllByText('記録なし')).toHaveLength(8)

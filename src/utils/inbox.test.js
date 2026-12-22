@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { ingestNotifications, loadInbox, acceptDraft, dismissDraft, draftDefaults } from './inbox'
-import { getDataVersion, loadVar, saveVar } from './ccStorage'
+import { CARD_LIST, DEFAULT_CARD_LIST, getDataVersion, loadVar, saveCards, saveVar } from './ccStorage'
 import { todayStr } from './date'
 import { parseCardNotification } from './parseCardNotification'
 import { SaveFailedError } from './storage'
@@ -11,7 +11,10 @@ vi.mock('./parseCardNotification', async (original) => {
   return { ...real, parseCardNotification: vi.fn(real.parseCardNotification) }
 })
 
-beforeEach(() => localStorage.clear())
+beforeEach(() => {
+  localStorage.clear()
+  saveCards(DEFAULT_CARD_LIST)
+})
 
 const at = (h, m) => new Date(2026, 7, 14, h, m).getTime()
 
@@ -289,5 +292,93 @@ describe('読み直し', () => {
     parseCardNotification.mockClear()
     ingestNotifications([vpass(2222, '次の店', 7, 40), ...records])
     expect(parseCardNotification).toHaveBeenCalledTimes(1)
+  })
+})
+
+it('さばいた記録が上限（400 件）を超えても、いま無視した通知は復活しない', () => {
+  localStorage.setItem('cc_inbox_handled', JSON.stringify(
+    Array.from({ length: 400 }, (_, i) => ({ cardId: 'jcb', amount: 1, at: i }))))
+  const records = [vpass(1320, 'スシロー', 12, 12)]
+  ingestNotifications(records)
+  dismissDraft(loadInbox()[0].id)
+  expect(ingestNotifications(records).inbox).toEqual([])
+})
+
+describe('支払い元の設定を変えたあとの読み直し', () => {
+  const GOLD = { name: '三井住友ゴールドVISA(NL)', cutoffDay: 0, paymentDay: 26, color: '#123456' }
+  // 同じ文面が、短縮名の長く一致するこちらに読まれるようになる
+  const addCard = () => saveCards([...CARD_LIST, { ...GOLD, id: 'x1', shortName: '三井住友ゴールド' }])
+  const recreateVisa = () =>
+    saveCards([...CARD_LIST.filter((c) => c.id !== 'smbc'), { ...GOLD, id: 'x2', shortName: 'VISA' }])
+  const wallet = () => gpay(1320, 12, 14, '三井住友ゴールドVISA(NL)')
+  const records = () => [vpass(1320, 'スシロー', 12, 12)]
+  const handled = () => JSON.parse(localStorage.getItem('cc_inbox_handled'))
+
+  it.each([['カードを足した', addCard], ['カードを作り直した', recreateVisa]])('登録した通知は復活しない（%s）', (_name, change) => {
+    ingestNotifications(records())
+    acceptDraft(loadInbox()[0].id)
+    change()
+    expect(ingestNotifications(records()).inbox).toEqual([])
+  })
+
+  it('まとめた通知は、どちらから読んでも復活しない', () => {
+    const both = [wallet(), ...records()]
+    ingestNotifications(both)
+    dismissDraft(loadInbox()[0].id)
+    addCard()
+    expect(ingestNotifications(both).inbox).toEqual([])
+  })
+
+  it('さばいた後に届いた同じ買い物の通知も復活しない', () => {
+    ingestNotifications(records())
+    dismissDraft(loadInbox()[0].id)
+    ingestNotifications([wallet(), ...records()])
+    addCard()
+    expect(ingestNotifications([wallet(), ...records()]).inbox).toEqual([])
+  })
+
+  it('未処理の下書きは増やさず、支払い元だけ新しくする', () => {
+    ingestNotifications(records())
+    const [before] = loadInbox()
+    addCard()
+    expect(ingestNotifications(records())).toMatchObject({ added: 0, changed: true })
+    expect(loadInbox()).toEqual([{ ...before, cardId: 'x1' }])
+    expect(ingestNotifications(records()).changed).toBe(false)
+  })
+
+  it('支払い元が決まらずに見送った通知は、カードを足すと拾える', () => {
+    const unknown = [gpay(1320, 12, 14, 'ZZZカード')]
+    expect(ingestNotifications(unknown).inbox).toEqual([])
+    saveCards([...CARD_LIST, { ...GOLD, id: 'zzz', name: 'ZZZカード', shortName: 'ZZZ' }])
+    expect(ingestNotifications(unknown).inbox).toMatchObject([{ cardId: 'zzz', amount: 1320 }])
+  })
+
+  it('まとめた通知の支払い元が食い違っても、読むたびに入れ替わらない', () => {
+    const both = [gpay(1320, 12, 14, 'VISA'), ...records()]
+    ingestNotifications(both)
+    addCard()
+    ingestNotifications(both)
+    expect(loadInbox()).toHaveLength(1)
+    expect(ingestNotifications(both).changed).toBe(false)
+  })
+
+  it('鍵の無い古い記録も今までどおり見分け、読み直したときに鍵が付く', () => {
+    ingestNotifications(records())
+    dismissDraft(loadInbox()[0].id)
+    localStorage.setItem('cc_inbox_handled', JSON.stringify(handled().map(({ cardId, amount, at }) => ({ cardId, amount, at }))))
+    const version = getDataVersion()
+    expect(ingestNotifications(records()).inbox).toEqual([])
+    expect(getDataVersion()).toBe(version)
+    addCard()
+    expect(ingestNotifications(records()).inbox).toEqual([])
+  })
+
+  it('さばいた記録は 400 件まで', () => {
+    localStorage.setItem('cc_inbox_handled', JSON.stringify(
+      Array.from({ length: 400 }, (_, i) => ({ cardId: 'jcb', amount: 1, at: i }))))
+    ingestNotifications(records())
+    dismissDraft(loadInbox()[0].id)
+    expect(handled()).toHaveLength(400)
+    expect(handled()[0]).toMatchObject({ cardId: 'smbc', amount: 1320 })
   })
 })

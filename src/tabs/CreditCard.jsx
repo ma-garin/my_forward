@@ -10,18 +10,21 @@ import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
 import SwapVertIcon from '@mui/icons-material/SwapVert'
 import SearchIcon from '@mui/icons-material/Search'
 import CloseIcon from '@mui/icons-material/Close'
-import { loadCategories, saveCategories, fmt, newId, currentBillingYm, signedAmount } from '../utils/finance'
+import { loadCategories, saveCategories, fmt, newId, signedAmount } from '../utils/finance'
 import {
-  CARDS, CARD_LIST, billingYmForCard, loadVar, saveBilled, saveLimit, upsertFixedItem, upsertVarItem,
+  CARDS, CARD_LIST, billingYmForCard, billingYmNow, loadVar, saveBilled, saveLimit, unscheduledFixed,
+  upsertFixedItem, upsertVarItem,
 } from '../utils/ccStorage'
-import { addMonth, todayStr, ymStr } from '../utils/date'
+import { addMonth, todayStr, ymStr, ymLabel } from '../utils/date'
 import { readCardCycle } from '../utils/cardCycle'
 import { isCardVisible, visibleCardList } from '../utils/cardVisibility'
 import { cyclePeriodFor } from '../utils/cyclePeriod'
 import { findDuplicate, duplicateMessage } from '../utils/duplicates'
 import { yen } from '../utils/expenseTotals'
 import { firstYmOf, isActiveForYm } from '../utils/fixedCost'
-import { onQuickAdd, takePendingQuickAdd } from '../utils/quickAdd'
+import { loadInbox } from '../utils/inbox'
+import { hasPrefill, onQuickAdd, takePendingQuickAdd } from '../utils/quickAdd'
+import { useReload } from '../utils/reload'
 import { writeItem } from '../utils/storage'
 import { dismissSubscription, restoreSubscription, subscriptionKey } from '../utils/subscriptions'
 import { toast, toastUndo } from '../utils/toast'
@@ -43,7 +46,7 @@ import MonthNav from '../components/MonthNav'
 import StatementReconcile from '../components/StatementReconcile'
 import SubscriptionCard from '../components/SubscriptionCard'
 import YearlySummary from '../components/YearlySummary'
-import { VarExpenseTable, DailyBarChart } from '../components/CCExpenseViews'
+import { DailyBarChart, ExpenseGroupHeader, ExpenseRow, VarExpenseTable } from '../components/CCExpenseViews'
 import { useExpenseEditor } from '../components/useExpenseEditor'
 
 // 変動費リストの並び順。表示の好みだけで集計には影響しないので版数は上げない
@@ -71,11 +74,9 @@ function matchesQuery(item, query) {
   return [item.payee, item.name, item.category].some((v) => (v ?? '').toLowerCase().includes(needle))
 }
 
-const ymLabel = (ym) => `${Number(ym.slice(0, 4))}年${Number(ym.slice(5))}月`
+// 行の memo が外れないよう、参照を固定する
+const UNSCHEDULED_NOTES = ['押して支払う月を入れてください']
 
-// 締め日はカードごとに違う。JCB（15 日締め）の判定を全カードに使うと、
-// 11/3 に月末締めのカードを開いたとき 10 月が出てしまう
-const billingYmNow = (cardId) => currentBillingYm(CARDS[cardId]?.cutoffDay ?? 0)
 
 export default function CreditCard() {
   // 設定で全部消すこともできる。カードがある前提の画面なので、入口で分ける
@@ -114,9 +115,11 @@ function CreditCardTab() {
   // ── 記録 ──────────────────────────────────────────
   // 画面の数字は全部 cycle から出す。保存したら refresh で読み直す（一覧だけを
   // 差し替えると、前月比や年間の合計が古いまま残る）
-  const [rev, refresh] = useReducer((n) => n + 1, 0)
-  const cycle = useMemo(() => ({ ...readCardCycle(cardId, ym), rev }), [cardId, ym, rev])
-  const [categories, setCategories] = useState(loadCategories)
+  const [rev, refresh] = useReload()
+  const cycle = useMemo(() => ({
+    ...readCardCycle(cardId, ym), unscheduled: unscheduledFixed(cardId), rev,
+  }), [cardId, ym, rev])
+  const { categories } = useMemo(() => ({ categories: loadCategories(), rev }), [rev])
 
   // ── 画面の状態 ─────────────────────────────────────
   const [fixedOpen, setFixedOpen] = useStickyState('cc.fixedOpen', false)
@@ -129,16 +132,19 @@ function CreditCardTab() {
   const [screen,    setScreen]    = useState({ open: false, prefill: null })
 
   // アプリの外（ホーム画面のショートカット / 共有シート）からの要求で開く。
-  // 起動直後は購読より先に要求が届くことがあるので、購読した直後にも取りに行く
+  // 起動直後は購読より先に要求が届くことがあるので、購読した直後にも取りに行く。
+  // 要求を取り出すのは描き終えてから。同じ更新でこのタブが作り直されるときに、
+  // 捨てられる側が取り出すと、共有した内容ごと消える
+  const [asked, noteRequest] = useReducer((n) => n + 1, 0)
+  useEffect(() => onQuickAdd(noteRequest), [])
   useEffect(() => {
-    const openFromRequest = () => {
+    const timer = setTimeout(() => {
       const prefill = takePendingQuickAdd()
-      if (prefill) setScreen({ open: true, prefill })
-    }
-    const off = onQuickAdd(openFromRequest)
-    const timer = setTimeout(openFromRequest, 0)
-    return () => { clearTimeout(timer); off() }
-  }, [])
+      // 中身の無い要求で、入力中の内容を消さない
+      if (prefill) setScreen((s) => (s.open && !hasPrefill(prefill) ? s : { open: true, prefill }))
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [asked])
 
   // ── 保存したあとの知らせ ─────────────────────────────
   // 日付やカードによっては、今見ていない月に入る。黙っていると消えたように
@@ -176,7 +182,7 @@ function CreditCardTab() {
     refresh()
     if (dup) notifySaved(duplicateMessage(dup), to, toYm, 'warning')
     else notifySaved('記録しました', to, toYm)
-  }), [cardId, ym, notifySaved])
+  }), [cardId, ym, notifySaved, refresh])
 
   const addFixed = (payload) => trySave(() => {
     // scope は編集のときだけ意味を持つ（保存する項目には入れない）
@@ -199,14 +205,14 @@ function CreditCardTab() {
   const target = useCallback((type, item) => ({ ...item, _type: type, _cardId: cardId, _ym: ym }), [cardId, ym])
   const editFixed = useCallback((item) => edit(target('fixed', item)), [edit, target])
   const editVar   = useCallback((item) => edit(target('var', item)), [edit, target])
-  const removeFixed = useCallback((id) => remove(target('fixed', cycle.fixedList.find((x) => x.id === id))), [remove, target, cycle])
-  const removeVar   = useCallback((id) => remove(target('var', cycle.varList.find((x) => x.id === id))), [remove, target, cycle])
+  const removeFixed = useCallback((_id, item) => remove(target('fixed', item)), [remove, target])
+  const removeVar   = useCallback((_id, item) => remove(target('var', item)), [remove, target])
 
   const toggleBilled = useCallback((id) => {
     const ids = cycle.billedIds
     saveBilled(cardId, ym, ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id])
     refresh()
-  }, [cardId, ym, cycle])
+  }, [cardId, ym, cycle, refresh])
 
   const changeLimit = (raw) => {
     const ok = saveLimit(cardId, raw)
@@ -216,17 +222,20 @@ function CreditCardTab() {
 
   const changeCategories = (next) => {
     const ok = saveCategories(next)
-    if (ok) setCategories(next)
+    refresh()
     return ok
   }
 
   // ── 通知から作った下書き ──────────────────────────────
-  const { drafts, accept, dismiss } = useInbox()
+  // useInbox は自分が承認・無視したぶんしか知らない。タブが作り直される前の「無視」を
+  // 元に戻したときも出るよう、読み直しのたびに保存されている受信箱を見る
+  const { drafts: known, accept, dismiss } = useInbox()
+  const { drafts } = useMemo(() => ({ drafts: loadInbox(), known, rev }), [known, rev])
   const acceptDraft = useCallback((id, overrides) => {
     const result = accept(id, overrides)
     refresh()
     return result
-  }, [accept])
+  }, [accept, refresh])
 
   // ── サブスクの提案 ───────────────────────────────────
   // 変動費として記録済みの月から固定費にすると、その月は 2 回数えてしまう。
@@ -342,7 +351,8 @@ function CreditCardTab() {
       {isCardVisible('cc.fixed') && (
         <Card sx={{ mb: 1.5 }}>
           <CollapsibleHeader
-            title="固定費" sub={`${cycle.fixedList.length}件`} right={`¥${fmt(cycle.fixedTotal)}`}
+            title="固定費"
+            sub={`${cycle.fixedList.length}件${cycle.unscheduled.length > 0 ? `・月が未設定 ${cycle.unscheduled.length}件` : ''}`} right={`¥${fmt(cycle.fixedTotal)}`}
             open={fixedOpen} onToggle={() => setFixedOpen((v) => !v)}
             actions={<HeaderAction label="固定費を追加" onClick={() => setAdding('fixed')}><AddIcon /></HeaderAction>}
           />
@@ -351,6 +361,17 @@ function CreditCardTab() {
               fixedList={cycle.fixedList} onEdit={editFixed} onDelete={removeFixed}
               billedIds={cycle.billedIds} onToggleBilled={toggleBilled}
             />
+            {/* 対象月や基準月が空で、どの月にも出てこないもの。ここに出さないと、
+                直すことも消すこともできない */}
+            {cycle.unscheduled.length > 0 && (
+              <>
+                <ExpenseGroupHeader label="月が未設定（合計に入っていません）"
+                  total={cycle.unscheduled.reduce((s, x) => s + x.amount, 0)} />
+                {cycle.unscheduled.map((item) => (
+                  <ExpenseRow key={item.id} item={item} notes={UNSCHEDULED_NOTES} onEdit={editFixed} onDelete={removeFixed} />
+                ))}
+              </>
+            )}
           </Collapse>
         </Card>
       )}
@@ -417,11 +438,12 @@ function CreditCardTab() {
       )}
       {isCardVisible('cc.yearly') && <YearlySummary year={year} cardId={cardId} version={rev} />}
 
-      {/* 見出しの＋。日付は今日から始め、入れた日付の請求月に保存する */}
+      {/* 見出しの＋。日付は今日から始め、入れた日付の請求月に保存する。固定費は見ている月から
+          始める（空のまま保存すると、締めの済んだ過去の月にまで足される） */}
       {adding && (
         <ExpenseDialog
           open isFixed={adding === 'fixed'} title={adding === 'fixed' ? '固定費を追加' : '変動費を追加'}
-          initial={adding === 'fixed' ? undefined : { date: todayStr() }}
+          initial={adding === 'fixed' ? { startYm: ym } : { date: todayStr() }}
           categories={categories} cardId={cardId} viewYm={ym}
           onClose={() => setAdding(null)} onSave={adding === 'fixed' ? addFixed : addVar}
         />

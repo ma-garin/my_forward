@@ -8,13 +8,19 @@ import Cashflow from './Cashflow'
 const put = (key, v) => localStorage.setItem(key, JSON.stringify(v))
 const buy = (id, amount, date, extra) =>
   ({ id, name: id, payee: '', amount, category: '食費', spendType: '消費', date, ...extra })
-const button = (name) => screen.getByRole('button', { name })
+// 行の後ろに隠れている「◯◯を削除」も同じ名前を含むので、行のほうを取る
+const rowOf = (scope, name) => {
+  const found = scope.getAllByRole('button', { name }).filter((b) => !/を削除$/.test(b.getAttribute('aria-label') ?? ''))
+  expect(found).toHaveLength(1)
+  return found[0]
+}
+const button = (name) => rowOf(screen, name)
 const total = () => screen.getByText(/^月合計/).nextSibling.textContent
 const show = () => render(<><Cashflow /><ToastHost /></>)
 // 行の後ろに隠れている「削除」を押す（スワイプして出したときと同じボタン）
 const swipeDelete = (name) => {
   const row = button(name)
-  fireEvent.click(within(row.parentElement.parentElement).getByRole('button', { name: '削除' }))
+  fireEvent.click(within(row.parentElement.parentElement).getByRole('button', { name: /を削除$/ }))
 }
 
 beforeEach(() => {
@@ -97,12 +103,34 @@ describe('直す', () => {
     show()
     fireEvent.click(button(/Netflix/))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'VISA' }))
+    fireEvent.click(screen.getByLabelText('過去の月もすべて直す'))
     fireEvent.click(button('保存'))
     expect(loadFixed('jcb')).toEqual([])
     expect(loadFixed('smbc').map((x) => x.id)).toEqual(['f1'])
     // 一覧で見せるために付けた値は保存しない
     expect(Object.keys(loadFixed('smbc')[0]).filter((k) => /^_|date|notes|sub/.test(k))).toEqual([])
     expect(loadBilled('smbc', '2026-11')).toEqual(['f1'])
+  })
+
+  it('固定費のカードをこの月から変えると、済んだ月は元のカードに残る', () => {
+    put('cc_fixed_jcb', [{ id: 'f1', name: 'Netflix', amount: 1590, category: '遊興費', day: 5 }])
+    put('cc_billed_jcb_2026-11', ['f1'])
+    put('cc_billed_jcb_2026-12', ['f1'])
+    show()
+    fireEvent.click(button(/Netflix/))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'VISA' }))
+    fireEvent.click(button('保存'))
+
+    expect(loadFixed('jcb')).toMatchObject([{ id: 'f1', endYm: '2026-11' }])
+    const [moved, ...rest] = loadFixed('smbc')
+    expect(rest).toEqual([])
+    expect(moved).toMatchObject({ name: 'Netflix', amount: 1590, startYm: '2026-12' })
+    expect(moved.id).not.toBe('f1')
+    // 印は、移した月から先だけが付いていく
+    expect(loadBilled('jcb', '2026-11')).toEqual(['f1'])
+    expect(loadBilled('jcb', '2026-12')).toEqual([])
+    expect(loadBilled('smbc', '2026-12')).toEqual([moved.id])
+    expect(total()).toBe('¥1,590')
   })
 
   it('別の月の日付に直したら、どの月に入ったかを知らせて見に行ける', () => {
@@ -163,16 +191,47 @@ describe('月の移動', () => {
   })
 })
 
+describe('画面を移ってからの「元に戻す」', () => {
+  beforeEach(() => {
+    put('cc_var_smbc_2026-11', [buy('先月', 500, '2026-11-10')])
+    put('cc_var_smbc_2026-12', [buy('昼食', 1000, '2026-12-05'), buy('夕食', 2000, '2026-12-06')])
+    show()
+  })
+
+  it('別の月へ移っていても、見出しと中身は同じ月のまま', () => {
+    swipeDelete(/昼食/)
+    fireEvent.click(button('前の月'))
+    fireEvent.click(button('元に戻す'))
+    expect(screen.getByText('11/1〜11/30 に使ったもの')).toBeInTheDocument()
+    expect(total()).toBe('¥500')
+    fireEvent.click(button('次の月'))
+    expect(total()).toBe('¥3,000')
+  })
+
+  it('検索で消し、検索を閉じてから戻しても、一覧と合計に戻る', async () => {
+    fireEvent.click(button('支出を検索'))
+    const s = screen.getByRole('dialog', { name: '支出を検索' })
+    fireEvent.change(within(s).getByLabelText('検索する言葉'), { target: { value: '昼食' } })
+    fireEvent.click(within(s).getByRole('button', { name: /昼食を削除$/ }))
+    fireEvent.click(within(s).getByRole('button', { name: '戻る' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '支出を検索' })).toBeNull())
+    expect(total()).toBe('¥2,000')
+    fireEvent.click(button('元に戻す'))
+    expect(total()).toBe('¥3,000')
+  })
+})
+
 it('検索の中で直した内容が、閉じたあとの一覧に出る', async () => {
   put('cc_var_smbc_2026-12', [buy('昼食', 1000, '2026-12-03')])
   show()
   fireEvent.click(button('支出を検索'))
   const dialog = within(screen.getByRole('dialog', { name: '支出を検索' }))
   fireEvent.change(dialog.getByLabelText('検索する言葉'), { target: { value: '昼食' } })
-  fireEvent.click(dialog.getByRole('button', { name: /昼食/ }))
+  fireEvent.click(rowOf(dialog, /昼食/))
   fireEvent.change(screen.getByLabelText('項目名'), { target: { value: 'ランチ' } })
   fireEvent.click(button('保存'))
+  await waitFor(() => expect(window.history.state).toEqual({ searchOpen: true }))
   await act(async () => { window.history.back() })
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '支出を検索' })).toBeNull())
-  expect(await screen.findByRole('button', { name: /ランチ/ })).toBeInTheDocument()
+  expect(button(/ランチ/)).toBeInTheDocument()
 })

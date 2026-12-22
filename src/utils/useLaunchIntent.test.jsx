@@ -31,7 +31,7 @@ vi.mock('@capacitor/app', () => ({ App: plugin }))
 
 const Host = ({ onOpen }) => { useLaunchIntent(onOpen); return null }
 const start = async () => {
-  const opened = vi.fn()
+  const opened = vi.fn((open) => open())
   const view = render(<Host onOpen={opened} />)
   await act(async () => {})
   return { opened, unmount: view.unmount }

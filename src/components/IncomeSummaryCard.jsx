@@ -2,6 +2,7 @@ import { useReducer, useState } from 'react'
 import { Card, CardContent, Typography, Stack, Divider, Button,
          Dialog, DialogTitle, DialogContent, DialogActions } from '@mui/material'
 import EditIcon from '@mui/icons-material/Edit'
+import { yen } from '../utils/expenseTotals'
 import { fmt } from '../utils/finance'
 import { monthlyBalance } from '../utils/monthly'
 import { loadOtherIncome, saveOtherIncome } from '../utils/ccStorage'
@@ -61,30 +62,30 @@ export default function IncomeSummaryCard({ ym, isCurrentMonth = false, onChange
       <Card sx={{ mb: 1.5 }}>
         <CardHeaderBar title="収支サマリー" />
         <CardContent sx={{ px: 2, py: 1.5, '&:last-child': { pb: 1.5 } }}>
-          <TotalRow label="入った" value={hasIncome ? `¥${fmt(b.income)}` : '未入力'} />
+          <TotalRow label="入った" value={hasIncome ? yen(b.income) : '未入力'} />
           {b.salary > 0 && (
-            <DetailRow label={`手取り（${b.isActual ? '実績' : '見込み'}）`} value={`¥${fmt(b.salary)}`} />
+            <DetailRow label={`手取り（${b.isActual ? '実績' : '見込み'}）`} value={yen(b.salary)} />
           )}
-          {b.bonus > 0 && <DetailRow label="賞与（手取り）" value={`¥${fmt(b.bonus)}`} />}
+          {b.bonus > 0 && <DetailRow label="賞与（手取り）" value={yen(b.bonus)} />}
           <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ pl: 1.5 }}>
             <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>その他収入</Typography>
             <Button
               onClick={() => setDraft(other)} endIcon={<EditIcon sx={{ fontSize: '14px !important' }} />}
-              aria-label={other === '' ? 'その他収入を追加' : `その他収入を編集（¥${fmt(b.other)}）`}
+              aria-label={other === '' ? 'その他収入を追加' : `その他収入を編集（${yen(b.other)}）`}
               sx={{ minHeight: 40, minWidth: 40, px: 1, mr: 0, fontSize: 12, textDecoration: 'underline', ...NUM_SX }}
             >
-              {other === '' ? '追加' : `¥${fmt(b.other)}`}
+              {other === '' ? '追加' : yen(b.other)}
             </Button>
           </Stack>
 
           <Divider sx={{ my: 1 }} />
 
-          <TotalRow label="出た" value={`¥${fmt(b.expense)}`} />
-          <DetailRow label="カード・現金" value={`¥${fmt(b.cards)}`} />
-          {b.fixed > 0 && <DetailRow label="カードを通さない固定費" value={`¥${fmt(b.fixed)}`} />}
+          <TotalRow label="出た" value={yen(b.expense)} />
+          <DetailRow label="カード・現金" value={yen(b.cards)} />
+          {b.fixed > 0 && <DetailRow label="カードを通さない固定費" value={yen(b.fixed)} />}
           {b.livingBudget > 0 && !b.closed && (
             <DetailRow
-              label="生活費の残り" value={`¥${fmt(b.living)}`}
+              label="生活費の残り" value={yen(b.living)}
               note={`予算 ${fmt(b.livingBudget)} − 使用 ${fmt(b.livingSpent)}（使用ぶんはカード・現金に入っています）`}
             />
           )}
@@ -99,7 +100,7 @@ export default function IncomeSummaryCard({ ym, isCurrentMonth = false, onChange
                   fontSize: 28, lineHeight: 1.2, fontWeight: 700, ...NUM_SX,
                   color: b.balance < 0 ? 'error.main' : 'success.main',
                 }}>
-                  {b.balance < 0 ? '−' : ''}¥{fmt(Math.abs(b.balance))}
+                  {yen(b.balance)}
                 </Typography>
               </Stack>
               <Typography sx={{ fontSize: 11, color: 'text.secondary', textAlign: 'right' }}>

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import {
-  Box, Button, Dialog, DialogActions, DialogContent, DialogTitle,
-  IconButton, Stack, TextField, Typography,
+  Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle,
+  FormControlLabel, IconButton, Stack, TextField, Typography,
 } from '@mui/material'
 import DeleteIcon from '@mui/icons-material/Delete'
 import { parseAmount } from '../utils/amount'
@@ -60,34 +60,61 @@ function LabelField({ value, onCommit }) {
   )
 }
 
-/** 自分で足した支給・控除の 1 行（名前と金額をその場で直せる） */
-export function SalaryItemRow({ item, onEdit, onDelete }) {
+/**
+ * 自分で足した支給に税と雇用保険がかかるか。手当はほとんどかかるが、
+ * 立替金の精算のようにかからないものもあるので選べるようにする。
+ */
+function TaxableCheck({ checked, onChange, itemLabel }) {
   return (
-    <Stack direction="row" alignItems="center" gap={0.75} sx={{ py: 0.75 }}>
-      <Box sx={{ flex: 1, minWidth: 0 }}>
-        <LabelField value={item.label} onCommit={(label) => onEdit({ label })} />
-      </Box>
-      <Box sx={{ width: 120, flexShrink: 0 }}>
-        <AmountField label="金額" value={String(item.amount)} allowZero
-          onChange={(raw) => onEdit({ amount: parseAmount(raw) })} />
-      </Box>
-      <IconButton aria-label={`${item.label}を削除`} onClick={onDelete} sx={DELETE_SX}>
-        <DeleteIcon fontSize="small" />
-      </IconButton>
-    </Stack>
+    <FormControlLabel
+      control={(
+        <Checkbox size="small" checked={checked} onChange={(e) => onChange(e.target.checked)}
+          slotProps={{ input: { 'aria-label': `${itemLabel ? `${itemLabel}に` : ''}所得税・雇用保険がかかる` } }} />
+      )}
+      label="所得税・雇用保険がかかる"
+      sx={{ minHeight: 40, mr: 0, '& .MuiFormControlLabel-label': { fontSize: 12 } }}
+    />
+  )
+}
+
+/**
+ * 自分で足した支給・控除の 1 行（名前と金額をその場で直せる）。
+ * withTax は支給の項目だけ（控除には税の対象かどうかが無い）
+ */
+export function SalaryItemRow({ item, withTax, onEdit, onDelete }) {
+  return (
+    <Box sx={{ py: 0.75 }}>
+      <Stack direction="row" alignItems="center" gap={0.75}>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <LabelField value={item.label} onCommit={(label) => onEdit({ label })} />
+        </Box>
+        <Box sx={{ width: 120, flexShrink: 0 }}>
+          <AmountField label="金額" value={String(item.amount)} allowZero
+            onChange={(raw) => onEdit({ amount: parseAmount(raw) })} />
+        </Box>
+        <IconButton aria-label={`${item.label}を削除`} onClick={onDelete} sx={DELETE_SX}>
+          <DeleteIcon fontSize="small" />
+        </IconButton>
+      </Stack>
+      {withTax && (
+        <TaxableCheck itemLabel={item.label} checked={!!item.taxable} onChange={(taxable) => onEdit({ taxable })} />
+      )}
+    </Box>
   )
 }
 
 /** 支給・控除の項目を足すダイアログ */
-export function AddSalaryItemDialog({ open, title, onClose, onAdd }) {
+export function AddSalaryItemDialog({ open, title, withTax, onClose, onAdd }) {
   const [label, setLabel] = useState('')
   const [amount, setAmount] = useState('')
+  const [taxable, setTaxable] = useState(true)
   const valid = label.trim() !== '' && parseAmount(amount) > 0
 
-  const close = () => { setLabel(''); setAmount(''); onClose() }
+  const close = () => { setLabel(''); setAmount(''); setTaxable(true); onClose() }
   const add = () => {
     // 保存できなかったときは閉じない（打った内容を失わせない）
-    if (onAdd({ id: newId(), label: label.trim(), amount: parseAmount(amount) })) close()
+    const item = { id: newId(), label: label.trim(), amount: parseAmount(amount) }
+    if (onAdd(withTax ? { ...item, taxable } : item)) close()
   }
 
   return (
@@ -98,6 +125,14 @@ export function AddSalaryItemDialog({ open, title, onClose, onAdd }) {
           <TextField label="項目名" size="small" fullWidth autoFocus
             value={label} onChange={(e) => setLabel(e.target.value)} />
           <AmountField label="金額" value={amount} onChange={setAmount} />
+          {withTax && (
+            <Box>
+              <TaxableCheck checked={taxable} onChange={setTaxable} />
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                立替金の精算など、税のかからないものは外します。
+              </Typography>
+            </Box>
+          )}
         </Stack>
       </DialogContent>
       <DialogActions>

@@ -1,5 +1,5 @@
-import { useReducer } from 'react'
 import { loadSalaryMonth, saveSalaryMonth } from './finance'
+import { useReload } from './reload'
 import { toastUndo } from './toast'
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
@@ -19,7 +19,7 @@ function insertAt(list, item, index) {
  * 読むだけでは保存しない。変えた項目だけを渡せば、その場で保存する。
  */
 export function useSalaryMonth(ym) {
-  const [, reload] = useReducer((n) => n + 1, 0)
+  const [, reload] = useReload()
   const data = loadSalaryMonth(ym)
 
   /** @param {(current: object) => object} change 変える項目だけを返す */

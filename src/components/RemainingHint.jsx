@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Box, Typography } from '@mui/material'
-import { fmt } from '../utils/finance'
+import { yen } from '../utils/expenseTotals'
 import { limitBase, limitLabel, livingBase, remainingAfter } from '../utils/remaining'
 
-const yen = (n) => (n < 0 ? `−¥${fmt(-n)}` : `¥${fmt(n)}`)
 
 function Row({ label, before, after }) {
   return (
@@ -23,6 +22,22 @@ function Row({ label, before, after }) {
   )
 }
 
+/** 1 行版。打つたびに数字が動くので、前の額は添えない */
+function Line({ entered, items }) {
+  return (
+    <Box aria-live="polite" sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1, fontSize: 12, lineHeight: 1.5,
+      color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>
+      <span>{entered ? 'この後の残り' : '今の残り'}</span>
+      {items.map(([label, amount]) => (
+        <span key={label}>
+          {label}{' '}
+          <Box component="span" sx={{ fontWeight: 700, color: amount < 0 ? 'error.main' : 'text.primary' }}>{yen(amount)}</Box>
+        </span>
+      ))}
+    </Box>
+  )
+}
+
 /**
  * 金額を打った時点の「この後の残り」。
  *
@@ -35,8 +50,10 @@ function Row({ label, before, after }) {
  * @param {number} [p.baseAmount] もう使用分に入っている額（同じカード・分類のまま額だけ直すとき）
  * @param {object} [p.original] 直す前の記録（cardId・ym つき）。カードや分類も直せる画面はこちらを渡す
  * @param {0|1} [p.sign] @param {boolean} [p.transfer] @param {string} [p.date]
+ * @param {boolean} [p.oneLine] 1 行に収める。電卓と入力欄が同じ画面にある
+ *   支出の追加では、1 行ぶんでも入力欄に回す
  */
-export default function RemainingHint({ cardId, ym, category, amount, baseAmount = 0, original, sign, transfer, date }) {
+export default function RemainingHint({ cardId, ym, category, amount, baseAmount = 0, original, sign, transfer, date, oneLine }) {
   const [living] = useState(() => livingBase())
   const limit = useMemo(() => limitBase(cardId, ym), [cardId, ym])
   const rest = remainingAfter({
@@ -44,6 +61,14 @@ export default function RemainingHint({ cardId, ym, category, amount, baseAmount
   })
   if (!rest.living && !rest.limit) return null
 
+  if (oneLine) {
+    return (
+      <Line entered={amount > 0} items={[
+        ...(rest.living ? [['今週の生活費', rest.living.after]] : []),
+        ...(rest.limit ? [[limitLabel(cardId, ym).replace(/の上限$/, ''), rest.limit.after]] : []),
+      ]} />
+    )
+  }
   return (
     <Box aria-live="polite">
       {rest.living && <Row label="今週の生活費" {...rest.living} />}

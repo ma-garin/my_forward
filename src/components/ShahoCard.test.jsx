@@ -49,6 +49,14 @@ describe('9月からの社会保険料のカード', () => {
     expect(screen.getByText(/健康保険の増減は含めていません/)).toBeInTheDocument()
   })
 
+  it('明細で読めなかった健康保険は、給与タブの額で計算したと添える', () => {
+    saveSim()
+    saveExtra([slip(4, 471000), slip(5, 466000)].map((s) => ({ ...s, health: null })))
+    show()
+    expect(screen.getByText('月 ¥4,275 増の見込み')).toBeInTheDocument()
+    expect(screen.getByText(/^健康保険の控除額が明細から読めないため、給与タブの額で計算しています。概算です。/)).toBeInTheDocument()
+  })
+
   it('厚生年金の控除額が無ければ、それだけを出す', () => {
     show()
     expect(screen.getByText('厚生年金の控除額を入れると等級を出せます')).toBeInTheDocument()

@@ -2,7 +2,7 @@ import { useReducer, useState } from 'react'
 import { Box, Button, Card, CardContent, Collapse, Stack, Typography } from '@mui/material'
 import EditIcon from '@mui/icons-material/Edit'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
-import { fmt } from '../utils/finance'
+import { yen } from '../utils/expenseTotals'
 import {
   CARD_LIST, CHART_COLORS, LIVING_CATEGORIES, getBillingMonthsForRange, getRecentWeeks,
   loadLivingOverride, loadLivingUnit, loadVar, sumLiving, sumLivingByCategory,
@@ -42,7 +42,7 @@ function CatBreakdown({ catMap, total }) {
             <Box sx={{ height: 6, flex: 1, borderRadius: 3, bgcolor: 'var(--surface-muted)', overflow: 'hidden' }}>
               <Box sx={{ height: '100%', width: `${pct}%`, borderRadius: 3, bgcolor: CAT_COLORS[i] }} />
             </Box>
-            <Typography sx={{ fontSize: 11, minWidth: 60, textAlign: 'right', ...NUM_SX }}>¥{fmt(amount)}</Typography>
+            <Typography sx={{ fontSize: 11, minWidth: 60, textAlign: 'right', ...NUM_SX }}>{yen(amount)}</Typography>
           </Stack>
         )
       })}
@@ -60,14 +60,14 @@ function Remaining({ period, used, budget, basis }) {
         <Typography sx={{ fontSize: 12 }}>{budget <= 0 ? '使った額' : remain >= 0 ? '残り' : '予算を超えた額'}</Typography>
         <Typography sx={{ fontSize: 22, fontWeight: 700, lineHeight: 1.4, ...NUM_SX,
           color: budget > 0 && remain < 0 ? 'error.main' : 'text.primary' }}>
-          ¥{fmt(budget > 0 ? Math.abs(remain) : used)}
+          {yen(budget > 0 ? Math.abs(remain) : used)}
         </Typography>
       </Stack>
       {budget > 0 && (
         <>
           <Stack direction="row"><MiniBar pct={(used / budget) * 100} /></Stack>
           <Typography sx={{ mt: 0.5, fontSize: 11, color: 'text.secondary' }}>
-            使用 ¥{fmt(used)} ／ 予算 ¥{fmt(budget)}{basis && `（${basis}）`}
+            使用 {yen(used)} ／ 予算 {yen(budget)}{basis && `（${basis}）`}
           </Typography>
         </>
       )}
@@ -96,7 +96,7 @@ function WeekHistory({ unit }) {
           <MiniBar pct={unit > 0 ? (used / unit) * 100 : 0} />
           <Typography component="span" sx={{ fontSize: 12, minWidth: 60, textAlign: 'right', ...NUM_SX,
             color: over ? 'error.main' : 'inherit' }}>
-            ¥{fmt(used)}
+            {yen(used)}
           </Typography>
         </Box>
         <Collapse in={isOpen} unmountOnExit>
@@ -137,7 +137,7 @@ export default function LivingExpenseCard({ ym, onChanged }) {
             <Button color="inherit" onClick={() => setEditOpen(true)} aria-label="生活費の週予算を編集"
               endIcon={<EditIcon sx={{ fontSize: '14px !important' }} />}
               sx={{ minHeight: 40, px: 0.5, fontSize: 12, textDecoration: 'underline', ...NUM_SX }}>
-              {unit > 0 ? `週予算 ¥${fmt(unit)}` : '週予算を決める'}
+              {unit > 0 ? `週予算 ${yen(unit)}` : '週予算を決める'}
             </Button>
           }
         />
@@ -167,7 +167,7 @@ export default function LivingExpenseCard({ ym, onChanged }) {
               <Remaining
                 period={`${month}月の請求ぶん（${cyclePeriodFor(ym).label}）`}
                 used={monthSpent} budget={monthBudget}
-                basis={loadLivingOverride(ym) != null ? 'この月だけの予算' : `${livingWeeksFor(ym)}週 × ¥${fmt(unit)}`}
+                basis={loadLivingOverride(ym) != null ? 'この月だけの予算' : `${livingWeeksFor(ym)}週 × ${yen(unit)}`}
               />
               <CatBreakdown catMap={sumLivingByCategory(monthList)} total={monthSpent} />
             </Box>

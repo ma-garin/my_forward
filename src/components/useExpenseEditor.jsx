@@ -3,6 +3,7 @@ import { loadFixed, loadVar, removeVarItem, upsertFixedItem, upsertVarItem } fro
 import { loadCategories, newId } from '../utils/finance'
 import { toastUndo } from '../utils/toast'
 import { trySave } from '../utils/trySave'
+import { useDialogStep } from '../utils/useAndroidBack'
 import ExpenseDialog from './ExpenseDialog'
 import FixedDeleteDialog from './FixedDeleteDialog'
 
@@ -41,6 +42,12 @@ function saveExpense(target, payload) {
 export function useExpenseEditor({ onChanged, onSaved }) {
   const [editing, setEditing] = useState(null)
   const [deletingFixed, setDeletingFixed] = useState(null)
+
+  // 戻るでは、開いているダイアログだけを閉じる（下の検索などは残す）
+  useDialogStep(!!editing || !!deletingFixed, () => {
+    setEditing(null)
+    setDeletingFixed(null)
+  })
 
   const remove = useCallback((target) => {
     // 固定費は過去の月にも効いているので、解約か削除かを選んでもらう

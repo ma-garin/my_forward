@@ -9,8 +9,6 @@ const LATEST_API = `https://api.github.com/repos/${REPO}/releases/latest`
 /** 常に最新版を指す */
 export const APK_URL = `https://github.com/${REPO}/releases/latest/download/app-debug.apk`
 
-export const RELEASES_URL = `https://github.com/${REPO}/releases/latest`
-
 /**
  * このビルドの番号。CI が VITE_BUILD_NUMBER に GitHub の run_number を入れる。
  * 手元でビルドしたものには入らないので null になる。

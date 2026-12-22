@@ -1,4 +1,4 @@
-import { CARD_LIST, loadFixed, loadVar } from './ccStorage'
+import { CARD_LIST, loadFixed, loadVar, varMonths } from './ccStorage'
 import { addMonth, ymOfDate } from './date'
 import { signedAmount } from './finance'
 import { activeFixed } from './fixedCost'
@@ -35,18 +35,25 @@ const sortKey = (x) => x.date || `${x._ym}-01`
  *
  * @param {object} [opts]
  * @param {string} [opts.fromYm] さかのぼる起点の請求月（含む）
- * @param {string} [opts.toYm]   終点の請求月（含む）。既定は今月
+ * @param {string} [opts.toYm]   終点の請求月（含む）。既定は今月で、変動費だけは来月以降の
+ *   日付で入れたぶんも拾う（固定費は予定にすぎないので、先の月まで並べない）
  * @param {number} [opts.months] 遡る月数（fromYm 未指定のとき使う）
  * @returns {object[]} 新しい順。_cardId / _ym / _type（'fixed' | 'var'）を付ける。
  *   固定費の金額はその月の金額（値上げ前の月は前の金額）
  */
-export function collectExpenses({ toYm = ymOfDate(), months = 24, fromYm = addMonth(toYm, -(months - 1)) } = {}) {
+export function collectExpenses({ toYm: givenTo, months = 24, fromYm: givenFrom } = {}) {
+  const toYm = givenTo ?? ymOfDate()
+  const fromYm = givenFrom ?? addMonth(toYm, -(months - 1))
   const rows = []
   for (const { id: _cardId } of CARD_LIST) {
     // 固定費はカードごとに 1 リスト。月ごとに読み直さない
     const fixed = loadFixed(_cardId)
-    for (let _ym = fromYm; _ym <= toYm; _ym = addMonth(_ym, 1)) {
+    const addVar = (_ym) => {
       for (const item of loadVar(_cardId, _ym)) rows.push({ ...item, _cardId, _ym, _type: 'var' })
+    }
+    if (!givenTo) varMonths(_cardId).filter((ym) => ym > toYm).forEach(addVar)
+    for (let _ym = fromYm; _ym <= toYm; _ym = addMonth(_ym, 1)) {
+      addVar(_ym)
       for (const item of activeFixed(fixed, _ym)) rows.push({ ...item, _cardId, _ym, _type: 'fixed' })
     }
   }

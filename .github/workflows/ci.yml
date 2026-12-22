@@ -38,6 +38,10 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npx vite build
+      # アプリ版は base と plugins が違う。片方だけ壊れることがあるので両方通す
+      - run: npx vite build --outDir dist-android
+        env:
+          BUILD_TARGET: capacitor
 
   # PR で変わったファイルに Android のものがあるかを調べる。
   # on: の paths で絞ると上の check まで走らなくなるので、job で分ける
@@ -63,8 +67,9 @@ jobs:
           fi
           FILES=$(git diff --name-only HEAD^1 HEAD)
           echo "$FILES"
-          # package.json は Capacitor の版とアプリのバージョンの出どころ
-          if grep -qE '^(android/|capacitor\.config\.|package(-lock)?\.json$|\.github/workflows/(ci|android)\.yml$)' <<< "$FILES"; then
+          # package.json は Capacitor の版とアプリのバージョンの出どころ。
+          # vite.config.js・scripts/・index.html・public/ は build:android の材料
+          if grep -qE '^(android/|capacitor\.config\.|package(-lock)?\.json$|vite\.config\.js$|scripts/|index\.html$|public/|\.github/workflows/(ci|android)\.yml$)' <<< "$FILES"; then
             echo "android=true" >> "$GITHUB_OUTPUT"
           else
             echo "android=false" >> "$GITHUB_OUTPUT"

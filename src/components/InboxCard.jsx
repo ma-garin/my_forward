@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Card, Box, Typography, Stack, Button, ButtonBase, Chip } from '@mui/material'
 import CardHeaderBar from './CardHeaderBar'
 import ExpenseDialog from './ExpenseDialog'
+import { ymLabel } from '../utils/date'
 import { CARDS, CARD_LIST } from '../utils/ccStorage'
 import { duplicateMessage } from '../utils/duplicates'
 import { fmt } from '../utils/finance'
@@ -14,7 +15,6 @@ const FOLDED_ROWS = 5
 
 const labelOf = (d) => d.payee || '利用先なし'
 const cardName = (cardId) => CARDS[cardId]?.shortName ?? '不明な支払い元'
-const ymLabel = (ym) => `${Number(ym.slice(0, 4))}年${Number(ym.slice(5))}月分`
 
 const hintOf = ({ recalled, category, transfer }) => {
   if (transfer) return 'チャージ（支出に数えません）'
@@ -90,7 +90,7 @@ export default function InboxCard({ drafts, onAccept, onDismiss, categories }) {
   const accept = (payload) => {
     const saved = quietly(() => onAccept(editing.draft.id, payload))
     if (!saved) return saved
-    const message = `登録しました（${ymLabel(saved.ym)}・${cardName(saved.cardId)}）`
+    const message = `登録しました（${ymLabel(saved.ym)}分・${cardName(saved.cardId)}）`
     if (saved.duplicate) {
       toast(`${message}。${duplicateMessage(saved.duplicate)}`, { severity: 'warning', duration: 8000 })
     } else {

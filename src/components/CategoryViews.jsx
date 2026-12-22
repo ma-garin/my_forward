@@ -4,10 +4,14 @@ import {
   Dialog, DialogTitle, DialogContent, DialogActions, Button,
 } from '@mui/material'
 import CardHeaderBar from './CardHeaderBar'
+import { ymLabel } from '../utils/date'
 import { signedAmount } from '../utils/finance'
-import { shares, sumBy, yen } from '../utils/expenseTotals'
+import { shares, spendTypeShares, sumBy, yen } from '../utils/expenseTotals'
 import { toast } from '../utils/toast'
-import { CHART_COLORS, SPEND_TYPES, SPEND_TYPE_COLORS, CARDS, loadCategoryBudgets, saveCategoryBudgets } from '../utils/ccStorage'
+import {
+  CARD_LIST, CARDS, CHART_COLORS, SPEND_TYPE_COLORS,
+  fixedForYm, loadCategoryBudgets, loadVar, saveCategoryBudgets,
+} from '../utils/ccStorage'
 import { parseAmount } from '../utils/amount'
 import AmountField from './AmountField'
 import { ExpenseRow } from './CCExpenseViews'
@@ -112,7 +116,6 @@ function CategoryChartBase({ fixedList, varList }) {
   )
 }
 
-const ymLabel = (ym) => `${Number(ym.slice(0, 4))}年${Number(ym.slice(5))}月`
 const shortDate = (d) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8))}` : '')
 
 const budgetColor = (pct) => {
@@ -120,10 +123,18 @@ const budgetColor = (pct) => {
   return pct >= 70 ? 'warning.main' : 'success.main'
 }
 
-/** カテゴリ 1 つの行。押すと内訳、右端で月間予算 */
-function CategoryLine({ row, color, diff, budget, onOpen, onEditBudget }) {
+/** カテゴリごとの、全部の支払い元を合わせた額 */
+const householdTotals = (ym) => new Map(
+  sumBy(CARD_LIST.flatMap((c) => [...fixedForYm(c.id, ym), ...loadVar(c.id, ym)]), byCategory)
+    .map((r) => [r.label, r.amount]))
+
+/**
+ * カテゴリ 1 つの行。押すと内訳、右端で月間予算。
+ * household は全部の支払い元の合計。行の額がカード 1 枚分のときだけ渡す
+ */
+function CategoryLine({ row, color, diff, budget, household, onOpen, onEditBudget }) {
   const { label, amount, pct } = row
-  const used = budget ? Math.max(0, Math.round((amount / budget) * 100)) : 0
+  const used = budget ? Math.max(0, Math.round(((household ?? amount) / budget) * 100)) : 0
   return (
     <Box>
       <Stack direction="row" alignItems="center" gap={0.5}>
@@ -158,7 +169,7 @@ function CategoryLine({ row, color, diff, budget, onOpen, onEditBudget }) {
       {budget && (
         <Stack direction="row" alignItems="center" gap={1} sx={{ pb: 0.75 }}>
           <Bar pct={used} color={budgetColor(used)} height={5} />
-          <Typography variant="caption" sx={{ ...PCT_SX, flexShrink: 0 }}>予算の{used}%</Typography>
+          <Typography variant="caption" sx={{ ...PCT_SX, flexShrink: 0 }}>{household === undefined ? '' : '全カードで'}予算の{used}%</Typography>
         </Stack>
       )}
     </Box>
@@ -174,6 +185,10 @@ function CategoryBreakdownBase({ fixedList, varList, cardId, ym, onUpdate, prevF
     rows: shares(sumBy([...fixedList, ...varList], byCategory)),
     prevMap: new Map(sumBy([...prevFixedList, ...prevVarList], byCategory).map((r) => [r.label, r.amount])),
   }), [fixedList, varList, prevFixedList, prevVarList])
+
+  // 予算は家計全体で 1 つ。カード 1 枚の画面でもその 1 枚分とは比べず、
+  // 家計タブと同じ割合を出す
+  const household = cardId === 'all' || Object.keys(budgets).length === 0 ? null : householdTotals(ym)
 
   // 内訳の行。家計タブは全カードの合算なので、行ごとに _cardId を持っている
   const catItems = useMemo(() => {
@@ -220,6 +235,7 @@ function CategoryBreakdownBase({ fixedList, varList, cardId, ym, onUpdate, prevF
                 color={colorAt(i)}
                 diff={hasPrev ? row.amount - (prevMap.get(row.label) ?? 0) : 0}
                 budget={budgets[row.label]}
+                household={household ? household.get(row.label) ?? 0 : undefined}
                 onOpen={interactive ? setSelectedCat : undefined}
                 onEditBudget={(cat) => setBudgetDlg({ cat, value: budgets[cat] ? String(budgets[cat]) : '' })}
               />
@@ -284,11 +300,7 @@ function CategoryBreakdownBase({ fixedList, varList, cardId, ym, onUpdate, prevF
 
 // 消費分類は変動費のみが対象（固定費は分類を持たない）。
 function SpendTypeChartBase({ varList }) {
-  const rows = useMemo(() => {
-    const sums = new Map(sumBy(varList, (x) => x.spendType ?? '消費').map((r) => [r.label, r.amount]))
-    return shares(SPEND_TYPES.map((label) => ({ label, amount: sums.get(label) ?? 0 })))
-      .map((r) => (r.amount === 0 ? { ...r, pct: 0 } : r))
-  }, [varList])
+  const rows = useMemo(() => spendTypeShares(varList), [varList])
 
   if (rows.every((r) => r.amount <= 0)) return null
 

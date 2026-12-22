@@ -41,7 +41,7 @@ export default function DiagnosisCard({ ym, rev }) {
         <CardContent sx={{ px: 2, py: 1.5, '&:last-child': { pb: 1.5 } }}>
           {result?.score === null && (
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-              収入か支出を記録すると診断できます
+              収入か変動費を記録すると点数が出ます
             </Typography>
           )}
           <Stack gap={1}>

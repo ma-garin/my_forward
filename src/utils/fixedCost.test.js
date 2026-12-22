@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
-  activeFixed, amountChanges, changeAmountFrom, endFixedAt, fixedAmountFor, isActiveForYm, mergeFixedEdit, tidyFixed,
+  activeFixed, amountChanges, applyFixedEdit, changeAmountFrom, endFixedAt, fixedAmountFor, fixedEditChanges,
+  isActiveForYm, isUnscheduled, mergeFixedEdit, tidyFixed,
 } from './fixedCost'
 
 const gym = (over = {}) => ({ id: 'a', name: 'ジム', amount: 5000, category: 'その他', ...over })
@@ -127,6 +128,95 @@ describe('画面で直した内容を重ねる', () => {
   })
 })
 
+describe('過去の月まで変えてしまう変更', () => {
+  const NOV = '2026-11'
+  const monthly = gym({ startYm: '2026-03' })
+  const quarterly = gym({ recurrence: 'interval', intervalMonths: 3, baseYm: '2026-01' })
+
+  it.each([
+    ['何も変えない', monthly, {}, []],
+    ['名前だけ', monthly, { name: '新ジム' }, []],
+    ['金額', monthly, { amount: 8000 }, ['amount']],
+    ['毎月から 3 ヶ月ごと', monthly, { recurrence: 'interval', intervalMonths: 3, baseYm: NOV }, ['schedule']],
+    ['3 ヶ月ごとから毎月', quarterly, { recurrence: 'monthly' }, ['schedule']],
+    ['間隔', quarterly, { intervalMonths: 6 }, ['schedule']],
+    ['払う月の並びをずらす', quarterly, { baseYm: '2026-02' }, ['schedule']],
+    ['並びは同じまま基準月だけ書き換える', quarterly, { baseYm: '2026-04' }, []],
+    ['これからの 1 回だけにする', monthly, { recurrence: 'once', targetYm: '2026-12' }, ['schedule']],
+    ['この月より後から始まることにして金額も直す', monthly, { startYm: NOV, amount: 8000 }, []],
+    // 過去の間違いを直している。今月から先だけに効かせると直らない
+    ['前の月の 1 回だったことにする', monthly, { recurrence: 'once', targetYm: '2026-05' }, []],
+    ['前の月で終わっていたことにする', monthly, { endYm: '2026-08', amount: 8000 }, []],
+  ])('%s', (_, stored, edited, changes) => {
+    expect(fixedEditChanges(stored, { ...stored, ...edited }, NOV)).toEqual(changes)
+  })
+
+  it('支払い元を変えるときは、金額が同じでも聞く', () => {
+    expect(fixedEditChanges(monthly, monthly, NOV, true)).toEqual(['card'])
+    expect(fixedEditChanges(monthly, { ...monthly, amount: 8000 }, NOV, true)).toEqual(['card', 'amount'])
+  })
+
+  it('一度も払っていないもの・月が決まっていないものは、過去が無いので聞かない', () => {
+    const later = gym({ startYm: NOV })
+    expect(fixedEditChanges(later, { ...later, amount: 8000 }, NOV, true)).toEqual([])
+    const lost = gym({ recurrence: 'once', targetYm: '' })
+    expect(fixedEditChanges(lost, { ...lost, targetYm: NOV }, NOV, true)).toEqual([])
+  })
+})
+
+describe('途中の月で 2 件に分ける', () => {
+  it('支払い元を変えると、前の月で終わる 1 件と、その月から始まる 1 件になる', () => {
+    const { past, current } = applyFixedEdit(gym({ startYm: '2026-03' }), gym({ startYm: '2026-03', amount: 8000 }), '2026-11', { movesCard: true })
+    expect(paidIn(past, ['2026-02', '2026-03', '2026-10', '2026-11'])).toEqual([0, 5000, 5000, 0])
+    expect(paidIn(current, ['2026-10', '2026-11', '2027-01'])).toEqual([0, 8000, 8000])
+    // 新しいほうは、その月より前の金額を持たない
+    expect(current.amountHistory).toBeUndefined()
+  })
+
+  it('毎月から年払いに変えても、払い終えた月は残る', () => {
+    const edited = gym({ recurrence: 'interval', intervalMonths: 12, baseYm: '2026-12', amount: 50000 })
+    const { past, current } = applyFixedEdit(gym(), edited, '2026-12')
+    expect(paidIn(past, ['2026-06', '2026-11', '2026-12'])).toEqual([5000, 5000, 0])
+    expect(paidIn(current, ['2026-11', '2026-12', '2027-01', '2027-12'])).toEqual([0, 50000, 0, 50000])
+  })
+
+  it('N ヶ月ごとの払う月は、分けた後もずれない', () => {
+    const stored = gym({ recurrence: 'interval', intervalMonths: 3, baseYm: '2026-01' })
+    const { past, current } = applyFixedEdit(stored, stored, '2026-11', { movesCard: true })
+    expect(['2026-07', '2026-10', '2027-01'].map((ym) => isActiveForYm(past, ym))).toEqual([true, true, false])
+    expect(['2026-10', '2026-11', '2027-01', '2027-04'].map((ym) => isActiveForYm(current, ym)))
+      .toEqual([false, false, true, true])
+  })
+
+  it('画面で後ろにずらした開始月は、そのまま使う', () => {
+    const { current } = applyFixedEdit(gym({ startYm: '2026-03' }), gym({ startYm: '2027-01' }), '2026-11', { movesCard: true })
+    expect(current.startYm).toBe('2027-01')
+  })
+
+  it('済んだ 1 回きりの支払いを毎月に変えても、済んだ 1 回は残る', () => {
+    const stored = gym({ recurrence: 'once', targetYm: '2026-03' })
+    const { past, current } = applyFixedEdit(stored, gym({ recurrence: 'monthly' }), '2026-11')
+    expect(past).toEqual(stored)
+    expect(paidIn(current, ['2026-03', '2026-10', '2026-11'])).toEqual([0, 0, 5000])
+  })
+
+  it.each([
+    ['過去も直すを選んだとき', gym(), { scope: 'all', movesCard: true }],
+    ['まだ払っていないとき', gym({ startYm: '2026-11' }), { movesCard: true }],
+    ['支払い元も繰り返しも変えないとき', gym(), {}],
+  ])('%sは分けない', (_, stored, opts) => {
+    expect(applyFixedEdit(stored, { ...stored, amount: 8000 }, '2026-11', opts).past).toBeNull()
+  })
+})
+
+it('対象月・基準月・間隔が空のものは、どの月にも出てこない', () => {
+  expect(isUnscheduled(gym({ recurrence: 'once', targetYm: '' }))).toBe(true)
+  expect(isUnscheduled(gym({ recurrence: 'interval', intervalMonths: 3, baseYm: '' }))).toBe(true)
+  expect(isUnscheduled(gym({ recurrence: 'interval', baseYm: '2026-01' }))).toBe(true)
+  expect(isUnscheduled(gym())).toBe(false)
+  expect(isUnscheduled(gym({ recurrence: 'once', targetYm: '2026-01' }))).toBe(false)
+})
+
 describe('期間のつじつま', () => {
   it('開始月より前に終わる固定費は開始月までにする（どの月にも出ないと直せなくなる）', () => {
     const x = tidyFixed(gym({ startYm: '2026-10', endYm: '2026-08' }))
@@ -165,4 +255,11 @@ describe('やめる', () => {
     expect(amountChanges(x)).toEqual([])
     expect(fixedAmountFor(x, '2026-10')).toBe(5000)
   })
+})
+
+it('開始月にだけ効いていた前の金額を捨てない', () => {
+  // 1 月だけ 500 円、2 月から 800 円
+  const x = { id: 'a', amount: 800, startYm: '2026-01', amountHistory: [{ until: '2026-01', amount: 500 }] }
+  expect(fixedAmountFor(tidyFixed(x), '2026-01')).toBe(500)
+  expect(fixedAmountFor(tidyFixed(x), '2026-02')).toBe(800)
 })

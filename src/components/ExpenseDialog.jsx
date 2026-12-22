@@ -1,17 +1,18 @@
 import { useId, useRef, useState } from 'react'
 import {
   Box, Button, Dialog, DialogActions, DialogContent, DialogTitle,
-  FormControlLabel, FormLabel, MenuItem, Radio, RadioGroup, Stack, TextField, Typography,
+  MenuItem, Stack, TextField, Typography,
 } from '@mui/material'
-import { CARDS, SPEND_TYPES, SPEND_TYPE_COLORS, billingYmForCard } from '../utils/ccStorage'
-import { ymOfDate } from '../utils/date'
-import { currentBillingYm, defaultExpenseCategory, fmt } from '../utils/finance'
+import { SPEND_TYPES, SPEND_TYPE_COLORS, billingYmForCard, billingYmNow } from '../utils/ccStorage'
+import { defaultExpenseCategory, fmt } from '../utils/finance'
+import { fixedEditChanges } from '../utils/fixedCost'
 import { parseAmount } from '../utils/amount'
 import { suggestFromPayee } from '../utils/payeeMemory'
 import { trySave } from '../utils/trySave'
 import AmountField from './AmountField'
 import CardChips, { ToggleChip } from './CardChips'
 import RemainingHint from './RemainingHint'
+import ScopeChoice from './ScopeChoice'
 
 const SHRINK = { shrink: true }
 const DAYS = Array.from({ length: 31 }, (_, i) => String(i + 1))
@@ -19,11 +20,7 @@ const BUTTON_SX = { minHeight: 40 }
 
 const isYm = (s) => /^\d{4}-(0[1-9]|1[0-2])$/.test(s)
 
-/** 「3月」。今年でなければ年も付ける */
-const monthLabel = (ym) => {
-  const [y, m] = ym.split('-').map(Number)
-  return y === Number(ymOfDate().slice(0, 4)) ? `${m}月` : `${y}年${m}月`
-}
+const CHANGE_LABELS = { card: '支払い元', schedule: '繰り返し方', amount: '金額' }
 
 // 固定費の繰り返しの入力に足りないもの。基準月や対象月が空のまま保存すると、
 // どの月にも出てこない（＝画面から直すことも消すこともできない）項目になる
@@ -56,9 +53,6 @@ function recurrenceFields({ recurrence, startYm, intervalMonths, baseYm, targetY
   return { ...none, recurrence: 'monthly', startYm: startYm || undefined, endYm: endYm || undefined }
 }
 
-// 金額を変えて初めて出る欄なので、画面の外に出たままだと気づかない
-const revealOnMount = (el) => { el?.scrollIntoView({ block: 'nearest' }) }
-
 function Labeled({ label, children }) {
   return (
     <Stack direction="row" alignItems="center" gap={1} role="group" aria-label={label}>
@@ -74,7 +68,7 @@ function Labeled({ label, children }) {
  *
  * @param {object} props
  * @param {(payload: object) => (boolean|void)} props.onSave 例外を投げるか false を返したら閉じない。
- *   payload は `cardId` と項目の中身。保存済みの固定費を直したときは、金額をどの月から
+ *   payload は `cardId` と項目の中身。保存済みの固定費を直したときは、どの月から
  *   変えるか `scope: 'from' | 'all'` も入る
  * @param {(payload: object) => (boolean|void)} [props.onDuplicate] 今の内容を新しい 1 件として保存する
  * @param {() => void} [props.onDelete]
@@ -91,7 +85,7 @@ function ExpenseForm({ onClose, onSave, onDuplicate, onDelete, initial, title, c
   // もう記録に入っているものを直しているか。通知の下書き（source を持つ）は、id が
   // あってもまだ支出に入っていない
   const saved = !!initial?.id && !initial.source
-  const viewYm = givenYm ?? currentBillingYm(CARDS[cardId]?.cutoffDay ?? 0)
+  const viewYm = givenYm ?? billingYmNow(cardId)
 
   // 通知から来た下書きは支払先しか持たない。前に同じ相手で登録した内容を
   // 思い出して埋めておく（編集のときは保存済みの内容が正なので見にいかない）。
@@ -121,7 +115,7 @@ function ExpenseForm({ onClose, onSave, onDuplicate, onDelete, initial, title, c
   const [refund,    setRefund]    = useState(initial?.sign === 1)
   // 振替。チャージなど、家計の外にお金が出ていない行。合計から外す
   const [transfer,  setTransfer]  = useState(initial?.transfer === true)
-  // 固定費の金額をどの月から変えるか
+  // 固定費の変更をどの月から効かせるか
   const [scope,     setScope]     = useState('from')
 
   const [tried,  setTried]  = useState(false)
@@ -145,11 +139,6 @@ function ExpenseForm({ onClose, onSave, onDuplicate, onDelete, initial, title, c
   const shown = tried ? errors : {}
   const field = (key, hint) => ({ error: !!shown[key], helperText: shown[key] ?? hint })
 
-  // 前の月が無い（特定月のみ・この月より後に始まった）なら、選ぶ意味が無い
-  const firstYm = rec.recurrence === 'interval' ? rec.baseYm : rec.startYm
-  const asksScope = isFixed && saved && value > 0 && value !== initial.amount
-    && rec.recurrence !== 'once' && !(firstYm && firstYm >= viewYm)
-
   // 一覧から消した分類の記録でも、いま入っている分類をそのまま見せる。
   // 別の分類を表示すると、見えているものと保存されるものが食い違う
   const categoryOptions = categories.includes(category) ? categories : [category, ...categories]
@@ -162,6 +151,16 @@ function ExpenseForm({ onClose, onSave, onDuplicate, onDelete, initial, title, c
       ? { spendType: undefined, day: parseInt(day, 10) || undefined, ...recurrenceFields(rec) }
       : { spendType, date, sign: refund ? 1 : undefined, transfer: transfer || undefined }),
   })
+
+  // 過去の月にも響く変更（支払い元・繰り返し方・金額）があれば、いつからかを聞く。
+  // 足りない欄があるうちは、何に変えるのかがまだ決まっていない
+  const changes = isFixed && saved && Object.keys(errors).length === 0
+    ? fixedEditChanges(initial, buildPayload(), viewYm, card !== cardId)
+    : []
+  const asksScope = changes.length > 0
+  const question = changes.length === 1 && changes[0] === 'amount'
+    ? `¥${fmt(initial.amount)} → ¥${fmt(value)} をいつから変えますか`
+    : `${Object.keys(CHANGE_LABELS).filter((k) => changes.includes(k)).map((k) => CHANGE_LABELS[k]).join('と')}をいつから変えますか`
 
   const submit = (send) => {
     if (doneRef.current) return
@@ -267,17 +266,7 @@ function ExpenseForm({ onClose, onSave, onDuplicate, onDelete, initial, title, c
             )}
           </Box>
           {asksScope && (
-            <Box ref={revealOnMount} sx={{ bgcolor: 'var(--surface-subtle)', borderRadius: 1, px: 1.5, py: 1 }}>
-              <FormLabel id={`${id}-scope`} sx={{ fontSize: 12 }}>
-                ¥{fmt(initial.amount)} → ¥{fmt(value)} をいつから変えますか
-              </FormLabel>
-              <RadioGroup aria-labelledby={`${id}-scope`} value={scope} onChange={(e) => setScope(e.target.value)}>
-                {[['from', `${monthLabel(viewYm)}から変更（過去はそのまま）`], ['all', '過去の月もすべて直す']].map(([v, text]) => (
-                  <FormControlLabel key={v} value={v} control={<Radio size="small" />} label={text}
-                    slotProps={{ typography: { fontSize: 12 } }} sx={{ minHeight: 40, mr: 0 }} />
-                ))}
-              </RadioGroup>
-            </Box>
+            <ScopeChoice question={question} ym={viewYm} value={scope} onChange={setScope} />
           )}
           {/* 消費分類は変動費のみ。固定費は分類の対象外とする。 */}
           {!isFixed && (

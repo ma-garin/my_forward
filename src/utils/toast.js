@@ -13,7 +13,8 @@ let seq = 0
  * @param {string} message
  * @param {object} [opts]
  * @param {'success'|'info'|'warning'|'error'} [opts.severity]
- * @param {{ label: string, onClick: () => void }} [opts.action] 「元に戻す」など
+ * @param {{ label: string, onClick: () => void, undo?: boolean }} [opts.action] 「見る」など。
+ *   消したものを戻すときは toastUndo を使う
  * @param {number} [opts.duration] ミリ秒。既定は 3 秒（action があれば 6 秒）
  */
 export function toast(message, { severity = 'success', action, duration } = {}) {
@@ -22,9 +23,12 @@ export function toast(message, { severity = 'success', action, duration } = {}) 
   return t.id
 }
 
-/** 消したあとの知らせ。確認ダイアログの代わりに、すぐ戻せるようにする */
+/**
+ * 消したあとの知らせ。確認ダイアログの代わりに、すぐ戻せるようにする。
+ * undo の印があるものどうしは、続けて出たときに ToastHost が 1 つに束ねる。
+ */
 export const toastUndo = (message, undo) =>
-  toast(message, { severity: 'info', action: { label: '元に戻す', onClick: undo } })
+  toast(message, { severity: 'info', action: { label: '元に戻す', onClick: undo, undo: true } })
 
 export function onToast(fn) {
   listeners.add(fn)

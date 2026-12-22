@@ -225,6 +225,15 @@ export const RESIDENT_TAX_PCT = 10
 export const RESIDENT_TAX_PER_CAPITA = 4000
 export const FOREST_TAX = 1000
 
+/**
+ * 住民税がかからない合計所得金額の上限（扶養なし。均等割も所得割も 0 円）。
+ * https://www.city.edogawa.tokyo.jp/e013/kurashi/zeikin/juminzei/r9kaisei.html
+ * （確認日 2026-12-22。令和8〜10年度とも所得 45 万円で変わらない）
+ * 均等割の線は市区町村の級地で少し下がる（2 級地 41.5 万・3 級地 38 万円。
+ * 記憶による値で未確認）。住んでいる級地は分からないので 1 級地の 45 万円で見る。
+ */
+export const RESIDENT_TAX_EXEMPT_INCOME = 450000
+
 /** 住民税の基礎控除（合計所得金額で決まる）。所得税の引き上げ後も据え置き */
 const RESIDENT_BASIC = [
   { upTo: 24000000, flat: 430000 },

@@ -1,5 +1,5 @@
 import { Box, Card, CardContent, Typography, Stack } from '@mui/material'
-import { CARD_LIST } from '../utils/ccStorage'
+import { CARD_LIST, loadVar } from '../utils/ccStorage'
 import { addMonth } from '../utils/date'
 import { fmt, getCCTotal } from '../utils/finance'
 import { useAfterPaint } from '../utils/useAfterPaint'
@@ -8,6 +8,11 @@ import CardHeaderBar from './CardHeaderBar'
 // 返金・振替・昔の金額の扱いは getCCTotal に任せる。ここで足し直していたときは
 // 返金を引いておらず、同じ月なのに支出合計のカード・現金と合わなかった
 const totalOf = (ym) => CARD_LIST.reduce((s, c) => s + getCCTotal(c.id, ym).total, 0)
+
+// 固定費は使い始める前の月にも出るので、変動費が 1 件も無い月は「記録なし」
+// として 0 にする。去年の記録が無いのに「前年比 +5000%」と出ていた
+const recordedTotal = (ym) =>
+  (CARD_LIST.some((c) => loadVar(c.id, ym).length > 0) ? totalOf(ym) : 0)
 
 const shortYen = (n) => (n >= 10000 ? `${(n / 10000).toFixed(1)}万` : fmt(n))
 
@@ -18,13 +23,15 @@ export default function MonthlyTrendCard({ currentBillingYm, rev }) {
     const ym = addMonth(currentBillingYm, i - 5)
     // 前年の同じ月。季節の出費（帰省・保険の年払い）は前月と比べても
     // 意味がないので、去年の同じ月と並べる
-    return { ym, month: Number(ym.slice(5)), total: totalOf(ym), lastYear: totalOf(addMonth(ym, -12)) }
+    return { ym, month: Number(ym.slice(5)), total: recordedTotal(ym), lastYear: recordedTotal(addMonth(ym, -12)) }
   }), [currentBillingYm, rev])
 
   if (!data || !data.some((d) => d.total > 0)) return null
   const max = Math.max(...data.flatMap((d) => [d.total, d.lastYear]), 1)
   const cur = data[data.length - 1]
   const diff = cur.total - cur.lastYear
+  // 今月の記録がまだ無ければ、比べても「−100%」にしかならない
+  const comparable = cur.lastYear > 0 && cur.total !== 0
   const sign = diff >= 0 ? '+' : '−'
 
   return (
@@ -34,7 +41,7 @@ export default function MonthlyTrendCard({ currentBillingYm, rev }) {
         <Stack direction="row" alignItems="stretch" spacing={0.5} sx={{ height: 128 }}>
           {data.map(({ ym, month, total, lastYear }) => {
             const isCurrent = ym === cur.ym
-            const labelSx = { fontSize: 10, whiteSpace: 'nowrap',
+            const labelSx = { fontSize: 11, whiteSpace: 'nowrap',
               color: isCurrent ? 'text.primary' : 'text.secondary', fontWeight: isCurrent ? 700 : 400 }
             return (
               <Stack key={ym} alignItems="center" justifyContent="flex-end" sx={{ flex: 1, minWidth: 0, height: '100%' }}>
@@ -66,7 +73,7 @@ export default function MonthlyTrendCard({ currentBillingYm, rev }) {
         <Typography sx={{ mt: 1, fontSize: 11, color: 'text.secondary' }}>
           カード・現金で払った額。点線は前年の同じ月{cur.lastYear > 0 ? '' : '（去年の記録がある月に出ます）'}
         </Typography>
-        {cur.lastYear > 0 && (
+        {comparable && (
           <Stack direction="row" justifyContent="space-between" alignItems="baseline" flexWrap="wrap" columnGap={1}>
             <Typography variant="caption" color="text.secondary">
               前年の{cur.month}月 ¥{fmt(cur.lastYear)}

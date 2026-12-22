@@ -38,9 +38,11 @@ function takeAddQuery() {
  * 画面が作り直されるたびに追加画面がまた開く。止まっていたときの起動も、
  * ネイティブ側（MainActivity）が同じ通知として 1 回だけ流す。
  *
- * @param onBeforeOpen クレカタブへ切り替えるなど、開く前にやること
+ * @param {(open: () => void) => void} bringForward 開いている設定を閉じてクレカタブへ
+ *   切り替えるなど、開く前の支度をして、済んだら open を呼ぶ。履歴を戻るのは遅れて
+ *   効くので、支度が済むのを待てる形にしてある
  */
-export function useLaunchIntent(onBeforeOpen) {
+export function useLaunchIntent(bringForward) {
   useEffect(() => {
     let cancelled = false
     const handles = []
@@ -48,8 +50,7 @@ export function useLaunchIntent(onBeforeOpen) {
     // 外した直後に届いた分も捨てない。ネイティブ側は一度渡したら手放すので、
     // ここで捨てると共有した内容がどこにも残らない
     const open = (prefill) => {
-      onBeforeOpen?.()
-      requestQuickAdd(prefill)
+      bringForward(() => requestQuickAdd(prefill))
     }
 
     const openFromText = (text) => {
@@ -74,5 +75,5 @@ export function useLaunchIntent(onBeforeOpen) {
       cancelled = true
       handles.forEach((h) => h.remove())
     }
-  }, [onBeforeOpen])
+  }, [bringForward])
 }

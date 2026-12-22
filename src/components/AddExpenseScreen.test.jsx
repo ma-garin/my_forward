@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { Dialog } from '@mui/material'
 import AddExpenseScreen from './AddExpenseScreen'
+import CategoryDialog from './CategoryDialog'
 import { saveLimit, saveLivingUnit, saveVar } from '../utils/ccStorage'
 import { toDateStr, todayStr, ymOfDate } from '../utils/date'
+import { requestQuickAdd } from '../utils/quickAdd'
 import { SaveFailedError } from '../utils/storage'
 
 const CATEGORIES = ['食費', '日用品', '医療', '衣類']
@@ -195,14 +198,90 @@ describe('この後の残り', () => {
     saveLimit('cash', 30000)
     saveVar('cash', ymOfDate(), [{ id: 'a', amount: 12300, category: '食費', date: todayStr() }])
     setup()
-    expect(screen.getByText(/今週の生活費/)).toHaveTextContent(/^今週の生活費 残り ¥7,700$/)
+    const rest = screen.getByText('今の残り').parentElement
+    expect(rest).toHaveTextContent('今の残り今週の生活費 ¥7,700現金 今月 ¥17,700')
     const read = vi.spyOn(Storage.prototype, 'getItem')
     press('1', '9', '8', '0')
-    expect(screen.getByText(/今週の生活費/)).toHaveTextContent('今週の生活費 残り ¥7,700 → ¥5,720')
-    expect(screen.getByText(/今月の上限/)).toHaveTextContent('現金 今月の上限 残り ¥17,700 → ¥15,720')
+    expect(rest).toHaveTextContent('この後の残り今週の生活費 ¥5,720現金 今月 ¥15,720')
     expect(read.mock.calls.filter(([k]) => /^cc_(var|living|limit|fixed)/.test(k))).toEqual([])
     read.mockRestore()
     press('C', '9', '000'.slice(1), '0')
-    expect(screen.getByText(/今週の生活費/)).toHaveTextContent('→ −¥1,300')
+    expect(rest).toHaveTextContent('今週の生活費 −¥1,300')
+  })
+})
+
+describe('ほかの画面との重なり', () => {
+  const back = () => act(async () => { window.history.back(); await new Promise((r) => setTimeout(r, 50)) })
+
+  it('開いているダイアログの手前に出て、フォーカスを奪われない', () => {
+    const Host = ({ open }) => (
+      <>
+        <AddExpenseScreen open={open} defaultDate={todayStr()} currentCardId="cash" categories={CATEGORIES} onSave={vi.fn()} onClose={vi.fn()} />
+        <Dialog open><button type="button">下の画面</button></Dialog>
+      </>
+    )
+    const { rerender } = render(<Host open={false} />)
+    const under = screen.getByText('下の画面')
+    rerender(<Host open />)
+    const add = screen.getByRole('dialog', { name: '支出を追加' })
+    expect(under.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    act(() => screen.getByLabelText('支払先').focus())
+    expect(screen.getByLabelText('支払先')).toHaveFocus()
+    // 下に残った画面は触れない
+    expect(screen.queryByRole('button', { name: '下の画面' })).toBeNull()
+  })
+
+  it.each(['戻る', '閉じる', '共有'])('カテゴリの管理が「%s」で閉じても、打った内容は残る', async (how) => {
+    const onClose = vi.fn()
+    function Host() {
+      const [cat, setCat] = useState(false)
+      return (
+        <>
+          <CategoryDialog open={cat} onClose={() => setCat(false)} categories={CATEGORIES} onChange={() => true} />
+          <AddExpenseScreen open defaultDate={todayStr()} currentCardId="cash" categories={CATEGORIES}
+            onEditCategories={() => setCat(true)} onSave={vi.fn()} onClose={onClose} />
+        </>
+      )
+    }
+    render(<Host />)
+    press('5', '00', 'カテゴリ設定')
+    expect(screen.getByText('カテゴリ管理')).toBeInTheDocument()
+    if (how === '戻る') await back()
+    else if (how === '閉じる') fireEvent.click(within(screen.getByRole('dialog', { name: 'カテゴリ管理' })).getByRole('button', { name: '閉じる' }))
+    else act(() => requestQuickAdd())
+    await waitFor(() => expect(screen.queryByText('カテゴリ管理')).toBeNull())
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByTestId('amount-display')).toHaveTextContent('¥500')
+    await waitFor(() => expect(window.history.state).toEqual({ addExpenseOpen: true }))
+    await back()
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('振替', () => {
+  const on = () => btn('振替').getAttribute('aria-pressed')
+
+  it('チャージ先に見えたら自動で付き、合計に入れない印で保存する', () => {
+    const { onSave } = setup()
+    press('5', '000'.slice(1))
+    expect(on()).toBe('false')
+    fill('支払先', 'モバイルSuica')
+    expect(on()).toBe('true')
+    expect(screen.getByText('チャージ・移動（数えない）')).toBeInTheDocument()
+    fireEvent.click(headerSave())
+    expect(onSave.mock.calls[0][0].item).toMatchObject({ payee: 'モバイルSuica', transfer: true })
+  })
+
+  it('自分で外したら付け直さない。次の 1 件ではまた自動に戻る', () => {
+    const { onSave } = setup()
+    press('連続入力', '5')
+    fill('項目名', 'Suica チャージ')
+    press('振替')
+    fill('項目名', 'Suica チャージ 2')
+    expect(on()).toBe('false')
+    fireEvent.click(headerSave())
+    expect(onSave.mock.calls[0][0].item.transfer).toBeUndefined()
+    fill('支払先', 'PASMO')
+    expect(on()).toBe('true')
   })
 })

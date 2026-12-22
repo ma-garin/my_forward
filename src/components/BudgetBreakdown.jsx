@@ -5,7 +5,7 @@ import AmountField from './AmountField'
 import { fmt } from '../utils/finance'
 import { parseAmount } from '../utils/amount'
 import { yen } from '../utils/expenseTotals'
-import { livingWeeksFor } from '../utils/monthly'
+import { livingBudgetFor, livingWeeksFor } from '../utils/monthly'
 import {
   BORDER_LIGHT, loadLivingOverride, loadLivingUnit, primaryCard, saveLivingOverride,
 } from '../utils/ccStorage'
@@ -17,7 +17,7 @@ const FIELD_SX = { '& .MuiInputBase-root': { height: 40 } }
 function Row({ sign, label, badge, plan, actual, subtotal }) {
   const valueSx = { ...VALUE_SX, fontWeight: subtotal ? 700 : 500 }
   return (
-    <Stack direction="row" alignItems="center"
+    <Stack direction="row" alignItems="center" columnGap={1}
       sx={{
         py: 0.65, px: subtotal ? 1 : 0, my: subtotal ? 0.25 : 0,
         bgcolor: subtotal ? 'var(--surface-line)' : 'transparent',
@@ -103,7 +103,7 @@ export default function BudgetBreakdown({ cardId, ym, limit, fixedTotal, varTota
   const weeks = livingWeeksFor(ym)
   const unit = loadLivingUnit()
   const livingAuto = weeks * unit
-  const livingPlan = override ?? livingAuto
+  const livingPlan = livingBudgetFor(ym)
 
   const afterFixed = limit - fixedTotal
   const otherVar = varTotal - livingTotal
@@ -134,7 +134,7 @@ export default function BudgetBreakdown({ cardId, ym, limit, fixedTotal, varTota
       )}
 
       {isPrimary && (
-        <Stack direction="row" sx={{ pb: 0.4, borderBottom: '2px solid var(--divider)', mb: 0.25 }}>
+        <Stack direction="row" columnGap={1} sx={{ pb: 0.4, borderBottom: '2px solid var(--divider)', mb: 0.25 }}>
           <Box sx={{ flex: 1.6 }} />
           <Typography sx={HEAD_SX}>予定</Typography>
           <Typography sx={HEAD_SX}>実績</Typography>

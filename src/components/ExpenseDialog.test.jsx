@@ -114,6 +114,35 @@ describe('固定費の金額を変えたとき', () => {
   })
 })
 
+describe('固定費の支払い元・繰り返し方を変えたとき', () => {
+  it('支払い元を変えたら、いつからかを聞く', () => {
+    const { onSave } = setup({ isFixed: true, cardId: 'jcb', initial: FIXED })
+    press('VISA')
+    expect(screen.getByText('支払い元をいつから変えますか')).toBeInTheDocument()
+    setAmount('8', '00', '0')
+    expect(screen.getByText('支払い元と金額をいつから変えますか')).toBeInTheDocument()
+    save()
+    expect(onSave.mock.calls[0][0]).toMatchObject({ cardId: 'smbc', amount: 8000, scope: 'from' })
+  })
+
+  it('繰り返し方を変えたら、基準月を選んだところで聞く', () => {
+    const { onSave } = setup({ isFixed: true, initial: FIXED })
+    choose('繰り返し', 'N ヶ月ごと')
+    expect(screen.queryByRole('radio')).toBeNull()
+    fill('基準月', YM)
+    expect(screen.getByText('繰り返し方をいつから変えますか')).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('過去の月もすべて直す'))
+    save()
+    expect(onSave.mock.calls[0][0]).toMatchObject({ recurrence: 'interval', scope: 'all' })
+  })
+
+  it('見ている月から始まる固定費なら、支払い元を変えても聞かない', () => {
+    setup({ isFixed: true, cardId: 'jcb', initial: { ...FIXED, startYm: YM } })
+    press('VISA')
+    expect(screen.queryByRole('radio')).toBeNull()
+  })
+})
+
 describe('保存', () => {
   it('計算の途中で電卓を確定しても、計算し終えた額で保存する', () => {
     const { onSave } = setup({ initial: VAR })

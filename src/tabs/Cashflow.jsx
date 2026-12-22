@@ -8,9 +8,10 @@ import SearchScreen from '../components/SearchScreen'
 import { useExpenseEditor } from '../components/useExpenseEditor'
 import { isCardVisible } from '../utils/cardVisibility'
 import { CARDS, CARD_LIST, CHART_COLORS, byDate, fixedForYm, loadVar } from '../utils/ccStorage'
-import { addMonth, ymOfDate, ymStr } from '../utils/date'
+import { addMonth, ymLabel, ymOfDate, ymStr } from '../utils/date'
 import { shares, sumBy, yen } from '../utils/expenseTotals'
 import { signedAmount } from '../utils/finance'
+import { useReload } from '../utils/reload'
 import { toast } from '../utils/toast'
 import { useStickyState } from '../utils/useStickyState'
 
@@ -118,32 +119,30 @@ const cardName = (x) => CARDS[x._cardId]?.name ?? x._cardId
  */
 export default function Cashflow() {
   const [ym, setYm] = useStickyState('cf.ym', () => ymOfDate())
-  const [rows, setRows] = useState(() => loadRows(ym))
+  // 行は state に写さない。写すと、月を移ってから「元に戻す」を押したときに、
+  // 見出しは今の月のまま、消した月の中身が並ぶ
+  const [rev, refresh] = useReload()
+  const { rows, groups } = useMemo(() => {
+    const loaded = loadRows(ym)
+    return { rows: loaded, groups: groupRows(loaded), rev }
+  }, [ym, rev])
   const [searchOpen, setSearchOpen] = useState(false)
   const [year, month] = ym.split('-').map(Number)
 
-  const goTo = useCallback((next) => {
-    setYm(next)
-    setRows(loadRows(next))
-  }, [setYm])
-  const reload = useCallback(() => setRows(loadRows(ym)), [ym])
-
   const { edit, remove, editor } = useExpenseEditor({
-    onChanged: reload,
+    onChanged: refresh,
     onSaved: ({ item, ym: billingYm, type, message }) => {
-      reload()
+      refresh()
       const movedTo = type === 'var' ? shownYm(item, billingYm) : ym
       if (movedTo === ym) { toast(message); return }
-      toast(`${Number(movedTo.slice(0, 4))}年${Number(movedTo.slice(5))}月の一覧に入れました`,
-        { action: { label: '見る', onClick: () => goTo(movedTo) } })
+      toast(`${ymLabel(movedTo)}の一覧に入れました`,
+        { action: { label: '見る', onClick: () => setYm(movedTo) } })
     },
   })
   const removeRow = useCallback((_id, target) => remove(target), [remove])
 
-  // 検索の中で直したぶんも、閉じたときに一覧へ反映する
-  const closeSearch = useCallback(() => { setSearchOpen(false); reload() }, [reload])
+  const closeSearch = useCallback(() => setSearchOpen(false), [])
 
-  const groups = useMemo(() => groupRows(rows), [rows])
   const total  = sum(rows)
   const split  = shares([
     { label: '固定費', amount: sum(rows.filter((x) => x._type === 'fixed')) },
@@ -157,8 +156,8 @@ export default function Cashflow() {
           <MonthNav
             year={year} month={month} currentYm={ymOfDate()}
             caption={`${month}/1〜${month}/${lastDayOf(ym)} に使ったもの`}
-            onStep={(n) => goTo(addMonth(ym, n))}
-            onJump={(y, m) => goTo(ymStr(y, m))}
+            onStep={(n) => setYm(addMonth(ym, n))}
+            onJump={(y, m) => setYm(ymStr(y, m))}
           />
         </Box>
         {/* 検索は月に紐づかない（全期間を横断する）ので月ナビの外に置く */}
@@ -182,7 +181,7 @@ export default function Cashflow() {
           <Typography variant="body2" color="text.secondary">
             {month}月に使った記録はまだありません。支出はクレカタブの「＋」から追加できます
           </Typography>
-          <Button onClick={() => goTo(addMonth(ym, -1))} sx={{ minHeight: 40 }}>前の月を見る</Button>
+          <Button onClick={() => setYm(addMonth(ym, -1))} sx={{ minHeight: 40 }}>前の月を見る</Button>
         </Stack>
       )}
 
@@ -214,7 +213,7 @@ export default function Cashflow() {
       )}
 
       {editor}
-      {searchOpen && <SearchScreen onClose={closeSearch} />}
+      {searchOpen && <SearchScreen onClose={closeSearch} onChanged={refresh} />}
     </Box>
   )
 }

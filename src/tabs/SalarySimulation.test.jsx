@@ -129,6 +129,48 @@ describe('給与タブ: 変えたらその場で保存する', () => {
     expect(screen.getByRole('button', { name: '出張手当を削除' })).toBeInTheDocument()
   })
 
+  it('消して元に戻しても、もともと無かった先の月には付かない', () => {
+    const allowance = [{ id: 'a', label: '出張手当', amount: 5000 }]
+    const put = (ym, tokumei, payItems) =>
+      saveSalaryMonth(ym, { ...loadSalaryMonth(ym), fixed: { ...FIXED, tokumei }, payItems })
+    put('2026-10', 10000, allowance)
+    put('2026-11', 0, [])
+    render(<SalarySimulation />)
+    startEditing()
+    for (const name of ['特命手当を削除', '出張手当を削除']) {
+      fireEvent.click(screen.getByRole('button', { name }))
+      act(() => toasts.at(-1).action.onClick())
+    }
+    expect(loadSalaryMonth('2026-10')).toMatchObject({ fixed: { tokumei: 10000 }, payItems: allowance })
+    expect(loadSalaryMonth('2026-11')).toMatchObject({ fixed: { tokumei: 0 }, payItems: [] })
+  })
+
+  it('支給の項目に税がかかるかどうかが見えて、切り替えられる', () => {
+    saveSalaryMonth('2026-10', {
+      ...loadSalaryMonth('2026-10'), payItems: [{ id: 'a', label: '資格手当', amount: 30000 }],
+    })
+    render(<SalarySimulation />)
+    expect(screen.getByText('所得税・雇用保険の対象外として計算')).toBeInTheDocument()
+    const takeHome = () => salaryBreakdown(loadSalaryMonth('2026-10'), '2026-10').takeHome
+    const before = takeHome()
+
+    startEditing()
+    const check = screen.getByRole('checkbox', { name: '資格手当に所得税・雇用保険がかかる' })
+    expect(check).not.toBeChecked()
+    fireEvent.click(check)
+    expect(loadSalaryMonth('2026-10').payItems[0].taxable).toBe(true)
+    expect(takeHome()).toBeLessThan(before)
+    fireEvent.click(screen.getByRole('button', { name: '編集を終わる' }))
+    expect(screen.queryByText('所得税・雇用保険の対象外として計算')).toBeNull()
+  })
+
+  it('残業は時間と分のまま保存し、式と金額が合う', () => {
+    saveSalaryMonth('2026-10', { ...loadSalaryMonth('2026-10'), overtime: 20 + 19 / 60, customUnit: '2000' })
+    render(<SalarySimulation />)
+    fireEvent.click(screen.getByRole('button', { name: '残業の分を1分増やす' }))
+    expect(screen.getByText('¥2,000 × 20時間20分 = ¥40,666')).toBeInTheDocument()
+  })
+
   it('項目名は入力欄を離れたときに保存し、空のままなら元の名前を残す', () => {
     saveSalaryMonth('2026-10', {
       ...loadSalaryMonth('2026-10'), dedItems: [{ id: 'a', label: '財形', amount: 5000 }],

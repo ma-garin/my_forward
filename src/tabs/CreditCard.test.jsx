@@ -107,7 +107,7 @@ describe('削除', () => {
     saveVar('jcb', '2026-12', [spend()])
     draw()
     openVar()
-    fireEvent.click(screen.getByRole('button', { name: '削除' }))
+    fireEvent.click(screen.getByRole('button', { name: /を削除$/ }))
 
     expect(screen.queryByText('食費 · ローソン')).not.toBeInTheDocument()
     expect(loadVar('jcb', '2026-12')).toEqual([])
@@ -120,7 +120,7 @@ describe('削除', () => {
     saveFixed('jcb', [{ id: 'f1', name: '動画', amount: 1000, category: '遊興費' }])
     draw()
     fireEvent.click(button(/^固定費 1件/))
-    fireEvent.click(screen.getByRole('button', { name: '削除' }))
+    fireEvent.click(screen.getByRole('button', { name: /を削除$/ }))
     fireEvent.click(await screen.findByRole('button', { name: '2026年12月からやめる' }))
 
     expect(button(/^固定費 0件/)).toBeInTheDocument()
@@ -155,7 +155,7 @@ describe('保存できなかったとき', () => {
     draw()
     openVar()
     failWrites('cc_var_')
-    fireEvent.click(screen.getByRole('button', { name: '削除' }))
+    fireEvent.click(screen.getByRole('button', { name: /を削除$/ }))
 
     expect(await screen.findByText(/保存できませんでした/)).toBeInTheDocument()
     expect(screen.queryByText(/削除しました/)).not.toBeInTheDocument()
@@ -228,7 +228,7 @@ describe('年間サマリー', () => {
     const total = (n) => screen.findByRole('button', { name: `年間サマリー 2026年 合計 ¥${fmt(n)}` })
     await total(getCCTotal('jcb', '2026-11').total + getCCTotal('jcb', '2026-12').total)
     openVar()
-    fireEvent.click(screen.getByRole('button', { name: '削除' }))
+    fireEvent.click(screen.getByRole('button', { name: /を削除$/ }))
     expect(await total(2000)).toBeInTheDocument()
   })
 
@@ -312,4 +312,24 @@ it('サブスクの提案を非表示にしても、元に戻せる', async () =
   expect(screen.queryByText('毎月の支払いが見つかりました')).not.toBeInTheDocument()
   fireEvent.click(await screen.findByRole('button', { name: '元に戻す' }))
   expect(await screen.findByText('毎月の支払いが見つかりました')).toBeInTheDocument()
+})
+
+it('固定費の追加は、見ている月から始まる（済んだ月の合計を変えない）', async () => {
+  draw()
+  fireEvent.click(button('固定費を追加'))
+  expect(await screen.findByLabelText('開始年月')).toHaveValue('2026-12')
+})
+
+it('月が未設定の固定費は、直せる・消せるように一覧の下に出す', async () => {
+  saveFixed('jcb', [{ id: 'f1', name: '車検', amount: 80000, category: 'その他', recurrence: 'once' }])
+  draw()
+  fireEvent.click(button(/^固定費 0件・月が未設定 1件/))
+  expect(screen.getByText(/^月が未設定/)).toBeInTheDocument()
+  expect(getCCTotal('jcb', '2026-12').fixed).toBe(0)
+  fireEvent.click(screen.getByText(/車検/))
+  fireEvent.change(await screen.findByLabelText('対象月'), { target: { value: '2026-12' } })
+  save()
+  expect(getCCTotal('jcb', '2026-12').fixed).toBe(80000)
+  await waitFor(() => expect(screen.queryByText(/^月が未設定/)).toBeNull())
+  expect(loadFixed('jcb').map((x) => x.id)).toEqual(['f1'])
 })

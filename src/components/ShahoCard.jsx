@@ -52,6 +52,14 @@ function partialReason({ current, healthDiff }) {
     : '健康保険の控除額を入れると、健康保険の増減も出せます。'
 }
 
+const FILLED_LABEL = { health: '健康保険', pension: '厚生年金' }
+
+/** 明細があるのに読めなかった控除は、実績ではないと分かるようにする */
+function filledNote({ filled }) {
+  if (filled.length === 0) return null
+  return `${filled.map((key) => FILLED_LABEL[key]).join('・')}の控除額が明細から読めないため、給与タブの額で計算しています。`
+}
+
 function Months({ months }) {
   return (
     <Stack direction="row" gap={1} sx={{ mt: 1.5 }}>
@@ -96,7 +104,7 @@ function Result({ data }) {
         </Typography>
       )}
       <Typography sx={{ ...CAPTION_SX, mt: 1 }}>
-        {reason}概算です。昇給などによる途中の見直し（随時改定）・賞与・育休は含みません。
+        {filledNote(data)}{reason}概算です。昇給などによる途中の見直し（随時改定）・賞与・育休は含みません。
       </Typography>
     </>
   )

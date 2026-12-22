@@ -66,7 +66,7 @@ const slotLabel = ({ transfer, sign, spendType, _type }) => {
 }
 
 const AMOUNT_SX          = { fontSize: 13, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }
-const TRANSFER_AMOUNT_SX = { ...AMOUNT_SX, color: 'text.disabled', fontWeight: 500 }
+const TRANSFER_AMOUNT_SX = { ...AMOUNT_SX, color: 'text.secondary', fontWeight: 500 }
 const REFUND_AMOUNT_SX   = { ...AMOUNT_SX, color: 'success.main' }
 const SUBTOTAL_SX = { fontSize: 11, color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }
 const CHEVRON_SX  = { fontSize: 20, color: 'text.disabled', flexShrink: 0, ml: 0.25 }
@@ -101,7 +101,7 @@ export const ExpenseRow = memo(function ExpenseRow({
   const { category, sign, name, payee, amount } = item
   const slot = slotLabel(item)
   return (
-    <SwipeRow onDelete={() => onDelete(item.id, item)} onClick={() => onEdit(item)}>
+    <SwipeRow label={name || category} onDelete={() => onDelete(item.id, item)} onClick={() => onEdit(item)}>
       <Box
         onContextMenu={onContextMenu ? (e) => onContextMenu(e, item) : undefined}
         sx={billed ? ROW_SX_BILLED : ROW_SX}
@@ -226,7 +226,7 @@ export function VarExpenseTable({ varList, sort = 'date_asc', emptyText, onEdit,
   }, [])
 
   if (varList.length === 0) return (
-    <Typography variant="caption" color="text.secondary" sx={{ py: 1, display: 'block' }}>
+    <Typography variant="caption" color="text.secondary" sx={{ px: 2, py: 1, display: 'block' }}>
       {emptyText ?? 'この月の変動費を追加してください'}
     </Typography>
   )
@@ -285,9 +285,8 @@ export function DailyBarChart({ varList }) {
   const days = Object.entries(byDate).filter(([, v]) => v > 0).sort(([a], [b]) => (a < b ? -1 : 1))
   if (days.length === 0) return null
 
-  const maxAmt   = Math.max(...days.map(([, v]) => v))
-  const [maxDay] = days.find(([, v]) => v === maxAmt)
-  const today    = todayStr()
+  const [maxDay, maxAmt] = days.reduce((max, day) => (day[1] > max[1] ? day : max))
+  const today = todayStr()
 
   return (
     <Box sx={{ px: 1.5, pt: 1.5, pb: 1, borderBottom: '1px solid var(--surface-muted)' }}>
@@ -306,12 +305,12 @@ export function DailyBarChart({ varList }) {
           return (
             <Box key={d} data-date={d} data-today={isToday || undefined}
               sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, width: BAR_W }}>
-              <Typography variant="caption" sx={{ fontSize: 10, color: isMax ? 'error.main' : 'text.secondary', fontWeight: isMax ? 700 : 400, mb: 0.25, lineHeight: 1.2, whiteSpace: 'nowrap' }}>
+              <Typography variant="caption" sx={{ fontSize: 11, color: isMax ? 'error.main' : 'text.secondary', fontWeight: isMax ? 700 : 400, mb: 0.25, lineHeight: 1.2, whiteSpace: 'nowrap' }}>
                 {barLabel(amt)}
               </Typography>
               <Box sx={{ width: BAR_W - 8, height: Math.max(4, Math.round((amt / maxAmt) * CHART_H)), bgcolor: barColor(isToday, isMax), borderRadius: '3px 3px 0 0', opacity: 0.85 }} />
               <Box sx={{ width: '100%', borderTop: '1px solid var(--divider)', pt: 0.25 }}>
-                <Typography variant="caption" sx={{ fontSize: 10, color: isToday ? 'var(--on-tint-blue)' : 'text.secondary', fontWeight: isToday ? 700 : 400, display: 'block', textAlign: 'center' }}>
+                <Typography variant="caption" sx={{ fontSize: 11, color: isToday ? 'var(--on-tint-blue)' : 'text.secondary', fontWeight: isToday ? 700 : 400, display: 'block', textAlign: 'center' }}>
                   {parseInt(d.slice(8), 10)}
                 </Typography>
               </Box>

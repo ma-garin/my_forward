@@ -37,16 +37,18 @@ const pressable = (onClick) => (onClick ? {
  * props:
  *  - onDelete: 削除実行
  *  - onClick:  行タップ・Enter / Space（スワイプ中・アクション露出中は発火しない）
+ *  - label:    行の名前。読み上げで、どの行の「削除」か分かるようにする
  *  - bg:       前面の背景色（背後の赤を透かさないため不透明にすること）
  *  - children: 行の中身
  */
-export default function SwipeRow({ onDelete, onClick, bg = 'var(--bg-paper)', children }) {
+export default function SwipeRow({ onDelete, onClick, label, bg = 'var(--bg-paper)', children }) {
   const reduce = useReducedMotion()
   const x = useMotionValue(0)
   // 赤は引いている間だけ敷く。常に敷くと、画面の倍率によって行の境目に赤い線が出る
   const backColor = useTransform(x, (v) => (v < 0 ? DELETE_RED : bg))
   const draggedRef = useRef(false)
   const openRef = useRef(false)
+  const deleteLabel = label ? `${label}を削除` : undefined
 
   if (reduce) {
     return (
@@ -55,7 +57,7 @@ export default function SwipeRow({ onDelete, onClick, bg = 'var(--bg-paper)', ch
           onClick={onClick} {...pressable(onClick)}>
           {children}
         </Box>
-        <Box component="button" type="button" onClick={onDelete}
+        <Box component="button" type="button" aria-label={deleteLabel} onClick={onDelete}
           sx={{ width: 64, border: 'none', bgcolor: DELETE_RED, color: '#fff', fontSize: 13, fontFamily: 'inherit', cursor: 'pointer' }}>
           削除
         </Box>
@@ -89,22 +91,17 @@ export default function SwipeRow({ onDelete, onClick, bg = 'var(--bg-paper)', ch
 
   return (
     <Box sx={{ position: 'relative', overflow: 'hidden' }}>
-      {/* 背後の削除アクション。行に隠れて見えないので、キーボードでは止まらせない
-          （キーボードからは行を開いて「削除」を押す） */}
-      <MotionDiv style={{ ...BACK_STYLE, backgroundColor: backColor }}>
-        <Box component="button" type="button" tabIndex={-1} onClick={commit} sx={ACTION_SX}>
-          削除
-        </Box>
-      </MotionDiv>
       {/* 前面のドラッグ可能な行 */}
-      <Box sx={{ '& > div:focus-visible': FOCUS_SX['&:focus-visible'] }}>
+      <Box sx={{ position: 'relative', zIndex: 1, '& > div:focus-visible': FOCUS_SX['&:focus-visible'] }}>
         <MotionDiv
           style={{ x, background: bg, position: 'relative', cursor: onClick ? 'pointer' : 'default' }}
           drag="x"
           dragDirectionLock
           dragConstraints={{ left: -ACTION_W, right: 0 }}
           dragElastic={{ left: 0.35, right: 0 }}
-          onDragStart={() => { draggedRef.current = false }}
+          // 指の操作ではスワイプのあとに click が来ない。触れ直したときに戻さないと、
+          // 次の 1 回のタップが無視される
+          onPointerDown={() => { draggedRef.current = false }}
           onDrag={(_e, info) => { if (Math.abs(info.offset.x) > DRAG_SLOP) draggedRef.current = true }}
           onDragEnd={onDragEnd}
           onClick={handleClick}
@@ -113,6 +110,13 @@ export default function SwipeRow({ onDelete, onClick, bg = 'var(--bg-paper)', ch
           {children}
         </MotionDiv>
       </Box>
+      {/* 背後の削除アクション。行に隠れて見えないので、キーボードでは止まらせない
+          （キーボードからは行を開いて「削除」を押す） */}
+      <MotionDiv style={{ ...BACK_STYLE, backgroundColor: backColor }}>
+        <Box component="button" type="button" tabIndex={-1} aria-label={deleteLabel} onClick={commit} sx={ACTION_SX}>
+          削除
+        </Box>
+      </MotionDiv>
     </Box>
   )
 }

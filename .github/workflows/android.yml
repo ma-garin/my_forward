@@ -14,10 +14,12 @@ on:
     branches:
       - 'claude/apk-*'
 
-# 同じブランチで二重に走らせない。手動で続けて押したときのため。
+# 公開先（最新のリリース）は 1 つなので、どのブランチから回しても 1 本ずつ進める。
+# 並べて走らせると、番号の古い方が後から公開されて「最新」になりうる。
 # 走っているものは止めない（リリースの公開を途中で切らない）。
+# 待てるのは 1 本だけで、さらに回すと待っていた古い方が取り消される。
 concurrency:
-  group: android-${{ github.ref }}
+  group: android
   cancel-in-progress: false
 
 jobs:
@@ -152,8 +154,11 @@ jobs:
         if: env.ANDROID_KEYSTORE_PATH != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # --target が無いと、タグはその時点の main の先頭に付く。ビルド中に main が
+        # 進むと変更履歴の区切りがずれるので、ビルドしたコミットに付ける
         run: |
           gh release create "android-${{ github.run_number }}" \
             dist-apk/app-debug.apk \
+            --target "$GITHUB_SHA" \
             --title "Android APK #${{ github.run_number }}" \
             --notes "main の最新ビルド。スマホのブラウザから app-debug.apk をタップしてインストールできます（ファイル名は更新の都合で以前のまま。中身は配布用のビルドです）。"

@@ -3,7 +3,7 @@ import AmountField from './AmountField'
 import { primaryCard } from '../utils/ccStorage'
 import { cycleDatesForYm, cycleLabel, cutoffLabel, paymentLabel } from '../utils/billingCycle'
 import { yen } from '../utils/expenseTotals'
-import { fmt } from '../utils/finance'
+import { currentBillingYm, fmt } from '../utils/finance'
 import { dailyAllowance, forecastCycle } from '../utils/forecast'
 import { livingBudgetFor, livingSpentFor } from '../utils/monthly'
 
@@ -13,6 +13,14 @@ const WARN = '#ef9a9a'
 const OK = '#a5d6a7'
 const SUB_SX = { fontSize: 11, lineHeight: 1.5, opacity: 0.8 }
 const PANEL_SX = { mt: 1, py: 0.75, px: 1, borderRadius: 1, bgcolor: 'rgba(255,255,255,.1)' }
+
+// 欄の地はカードの色を少し明るくしたもの。薄い白では「¥」も「設定なし」も読めない
+const LIMIT_SX = {
+  mt: 0.5,
+  '& .MuiInputBase-root': { height: 40, bgcolor: 'rgba(255,255,255,.1)' },
+  '& .MuiInputAdornment-root .MuiTypography-root': { color: '#fff' },
+  '& .MuiInputBase-input::placeholder': { opacity: 1 },
+}
 
 const barColor = (pct) => (pct >= 90 ? WARN : pct >= 70 ? '#ffe082' : 'rgba(255,255,255,.6)')
 
@@ -42,10 +50,16 @@ function Panel({ label, value, warn, basis }) {
   )
 }
 
+/** 生活費は家計の締め日まで。見ているカードの締め日と違うときは、そうと分かるように書く */
+function untilLabel(basis, card) {
+  if (basis === 'limit') return card.noBilling ? '月末' : '締め日'
+  return card.id === primaryCard()?.id ? '締め日' : '家計の締め日'
+}
+
 /** 何を何日で割ったか。生活費は家計全体の予算なので、そう書く */
 function allowanceBasis({ basis, remaining, remainingDays, over }, card) {
   const what = basis === 'limit' ? '上限までの残り' : '生活費予算の残り（全部の支払い元）'
-  const until = basis === 'limit' && card.noBilling ? '月末' : '締め日'
+  const until = untilLabel(basis, card)
   const days = remainingDays > 0 ? `${until}まであと${remainingDays}日` : `今日が${until}`
   return over
     ? `${basis === 'limit' ? '上限' : '生活費予算'}を ¥${fmt(-remaining)} 超えています（${days}）`
@@ -73,9 +87,12 @@ export default function CardSummaryCard({ card, ym, cycle, onLimitChange }) {
   const pct = limit > 0 ? Math.min(Math.max(total / limit * 100, 0), 100) : 0
   const { cutoffDate, payDate } = cycleDatesForYm(card, ym)
   const fc = forecastCycle({ card, ym, varTotal, fixedTotal, pastVarTotals, limit })
+  const household = primaryCard()
+  // 生活費は家計の区切りで数える。見ているカードの請求月とは 1 つずれることがある
+  const livingYm = currentBillingYm(household?.cutoffDay ?? 0)
   const allowance = dailyAllowance({
     card, ym, varTotal, fixedTotal, limit,
-    living: { card: primaryCard(), budget: livingBudgetFor(ym), spent: livingSpentFor(ym) },
+    living: { card: household, budget: livingBudgetFor(livingYm), spent: livingSpentFor(livingYm) },
   })
 
   return (
@@ -83,14 +100,15 @@ export default function CardSummaryCard({ card, ym, cycle, onLimitChange }) {
       <CardContent sx={{ px: 2.5, py: 2, '&:last-child': { pb: 2 } }}>
         <Typography noWrap sx={SUB_SX}>{card.name}</Typography>
 
-        <Stack direction="row" justifyContent="space-between" alignItems="flex-end" gap={1}>
+        {/* 桁の多い額や大きい文字では 1 行に入らない。重ねずに、上限と残りを次の行へ送る */}
+        <Stack direction="row" flexWrap="wrap" useFlexGap justifyContent="space-between" alignItems="flex-end" columnGap={2}>
           <Figure label="使用額" value={yen(total)} big color={limit > 0 && left < 0 ? WARN : undefined} />
           {limit > 0 && (
-            <>
-              <Figure label="上限" value={`¥${fmt(limit)}`} align="center" />
+            <Stack direction="row" columnGap={2} sx={{ ml: 'auto' }}>
+              <Figure label="上限" value={`¥${fmt(limit)}`} align="flex-end" />
               <Figure label={left < 0 ? '超過' : '残り'} value={`¥${fmt(Math.abs(left))}`}
                 color={left < 0 ? WARN : OK} align="flex-end" />
-            </>
+            </Stack>
           )}
         </Stack>
 
@@ -138,7 +156,7 @@ export default function CardSummaryCard({ card, ym, cycle, onLimitChange }) {
         <Box sx={{ mt: 1.5 }}>
           <Typography sx={SUB_SX}>月間上限</Typography>
           <AmountField dark allowZero value={cycle.limit} onChange={onLimitChange} placeholder="設定なし"
-            inputSx={{ mt: 0.5, '& .MuiInputBase-root': { height: 40, bgcolor: 'rgba(255,255,255,.1)' } }} />
+            inputSx={LIMIT_SX} />
         </Box>
       </CardContent>
     </Card>

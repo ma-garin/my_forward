@@ -16,7 +16,7 @@ import {
 } from '../components/SalaryFields'
 import { isCardVisible } from '../utils/cardVisibility'
 import { primaryCutoffDay } from '../utils/ccStorage'
-import { addMonth, ymStr } from '../utils/date'
+import { addMonth, ymStr, ymLabel } from '../utils/date'
 import {
   currentBillingYm, fmt, getBonusCycleInfo, getSalaryBonusTakeHome, isBonusMonth,
   loadBonusCycleSettings, loadPayMonthOffset, loadSalaryMonth, payYmFor,
@@ -27,7 +27,6 @@ import { useSalaryMonth } from '../utils/useSalaryMonth'
 import { useStickyState } from '../utils/useStickyState'
 
 const monthOf = (ym) => Number(ym.slice(5, 7))
-const ymLabel = (ym) => `${Number(ym.slice(0, 4))}年${monthOf(ym)}月`
 
 /** 残業時間（小数の時間）を時と分に分ける */
 function splitHours(overtime) {
@@ -106,11 +105,12 @@ function CustomRows({ listKey, editMode, salary, onAdd }) {
   return (
     <>
       {salary.data[listKey].map((item) => (editMode ? (
-        <SalaryItemRow key={item.id} item={item}
+        <SalaryItemRow key={item.id} item={item} withTax={listKey === 'payItems'}
           onEdit={(fields) => salary.editItem(listKey, item.id, fields)}
           onDelete={() => salary.removeItem(listKey, item.id)} />
       ) : (
-        <AmountRow key={item.id} label={item.label} value={item.amount} />
+        <AmountRow key={item.id} label={item.label} value={item.amount}
+          note={listKey === 'payItems' && !item.taxable ? '所得税・雇用保険の対象外として計算' : undefined} />
       )))}
       {editMode && (
         <Button startIcon={<AddIcon />} onClick={onAdd} sx={{ minHeight: 40, fontSize: 12 }}>
@@ -249,7 +249,8 @@ function DrumWithSteps({ name, unit, items, value, onChange }) {
 
 function OvertimeInput({ overtime, onChange }) {
   const { hours, minutes } = splitHours(overtime)
-  const commit = (h, m) => onChange(Math.round((h + m / 60) * 100) / 100)
+  // 丸めずに渡す（丸めると「分」がずれ、残業代が表示の式と合わなくなる）
+  const commit = (h, m) => onChange(h + m / 60)
   return (
     <Stack direction="row" gap={1} justifyContent="center" sx={{ my: 1 }}>
       <DrumWithSteps name="残業の時間" unit="時間" items={HOUR_ITEMS} value={hours} onChange={(h) => commit(h, minutes)} />
@@ -466,6 +467,7 @@ export default function SalarySimulation() {
 
       <AddSalaryItemDialog
         open={adding !== null}
+        withTax={adding === 'payItems'}
         title={adding === 'dedItems' ? '控除の項目を追加' : '支給の項目を追加'}
         onClose={() => setAdding(null)}
         onAdd={(item) => salary.addItem(adding, item)}

@@ -9,6 +9,7 @@ import { useExpenseEditor } from './useExpenseEditor'
 import { collectExpenses, filterExpenses, monthlyTotals } from '../utils/searchExpenses'
 import { CARDS, CARD_LIST } from '../utils/ccStorage'
 import { yen } from '../utils/expenseTotals'
+import { useReload } from '../utils/reload'
 import { toast } from '../utils/toast'
 import { pushScreen } from '../utils/useAndroidBack'
 
@@ -74,7 +75,7 @@ function MonthBars({ rows }) {
       </Stack>
       <Stack direction="row" justifyContent="space-between" sx={{ mt: 0.3, gap: few ? 0.5 : 0 }}>
         {(few ? rows : [rows[0], rows[rows.length - 1]]).map((m) => (
-          <Typography key={m.ym} sx={{ fontSize: 10, opacity: .8, ...(few ? { flex: 1, minWidth: 0, textAlign: 'center' } : {}) }}>
+          <Typography key={m.ym} sx={{ fontSize: 11, opacity: .8, ...(few ? { flex: 1, minWidth: 0, textAlign: 'center' } : {}) }}>
             {few ? Number(m.ym.slice(5)) : monthLabel(m.ym)}
           </Typography>
         ))}
@@ -84,21 +85,23 @@ function MonthBars({ rows }) {
 }
 
 /**
- * @param {() => void} onClose 参照を固定して渡す（変わるたびに戻るの購読をやり直す）
+ * @param {() => void} onClose
+ * @param {() => void} [onChanged] 直した・消した・戻したときに呼ぶ。下の一覧も読み直す。
+ *   検索を閉じてから「元に戻す」が押されることもあるので、閉じるときにまとめては伝えない
  */
-export default function SearchScreen({ onClose }) {
+export default function SearchScreen({ onClose, onChanged }) {
   const [query, setQuery] = useState('')
   const [months, setMonths] = useState(12)
   const [cardId, setCardId] = useState(null)
   const [limit, setLimit] = useState(PAGE)
-  // 記録を読むのは、開いたとき・期間を変えたとき・直したときだけ
-  const [rows, setRows] = useState(() => collectExpenses({ months }))
+  // 記録を読むのは、開いたとき・期間を変えたとき・記録が変わったときだけ
+  const [rev, refresh] = useReload()
+  const { rows } = useMemo(() => ({ rows: collectExpenses({ months }), rev }), [months, rev])
 
-  const reload = useCallback(() => setRows(collectExpenses({ months })), [months])
+  const reload = useCallback(() => { refresh(); onChanged?.() }, [refresh, onChanged])
   const changeRange = (next) => {
     setMonths(next)
     setLimit(PAGE)
-    setRows(collectExpenses({ months: next }))
   }
 
   const { edit, remove, editor } = useExpenseEditor({
@@ -121,8 +124,10 @@ export default function SearchScreen({ onClose }) {
   // 端末の戻るボタンで検索だけを閉じる（積まないとアプリごと閉じる）
   useEffect(() => {
     if (!window.history.state?.searchOpen) pushScreen({ searchOpen: true })
-    window.addEventListener('popstate', onClose)
-    return () => window.removeEventListener('popstate', onClose)
+    // 上に重ねた画面（編集・支出の追加）が閉じただけなら、まだ自分の段にいる
+    const onPop = () => { if (!window.history.state?.searchOpen) onClose() }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
   }, [onClose])
 
   const close = () => {
@@ -134,7 +139,7 @@ export default function SearchScreen({ onClose }) {
 
   return (
     <Box
-      role="dialog" aria-label="支出を検索"
+      role="dialog" aria-modal aria-label="支出を検索"
       onKeyDown={(e) => { if (e.key === 'Escape' && !e.nativeEvent.isComposing) close() }}
       sx={{
         position: 'fixed', inset: 0, zIndex: 1300, bgcolor: 'background.default',
@@ -156,7 +161,7 @@ export default function SearchScreen({ onClose }) {
             sx={{ flex: 1, color: 'inherit', fontSize: 16 }}
           />
           {query && (
-            <IconButton color="inherit" aria-label="入力を消す" onClick={() => setQuery('')}>
+            <IconButton color="inherit" aria-label="入力を消す" onClick={() => setQuery('')} sx={{ width: 40, height: 40 }}>
               <CloseIcon fontSize="small" />
             </IconButton>
           )}

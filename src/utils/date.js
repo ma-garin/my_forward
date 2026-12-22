@@ -22,6 +22,9 @@ export function monthsBetween(from, to) {
   return (ty - fy) * 12 + (tm - fm)
 }
 
+/** 画面に出す年月（2026年12月） */
+export const ymLabel = (ym) => `${Number(ym.slice(0, 4))}年${Number(ym.slice(5))}月`
+
 /** 端末の時刻での YYYY-MM-DD */
 export const toDateStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 

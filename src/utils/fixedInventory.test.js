@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { fixedInventory, annualAmount, intervalLabel } from './fixedInventory'
-import { upsertFixedItem } from './ccStorage'
+import { loadFixed, upsertFixedItem } from './ccStorage'
 
 beforeEach(() => localStorage.clear())
 
@@ -77,6 +77,43 @@ describe('終わった固定費・金額の変わった固定費', () => {
     putFixed('jcb', [item])
     expect(fixedInventory('2026-08').rows[0].amount).toBe(1000)
     expect(fixedInventory('2026-10').rows[0].amount).toBe(1500)
+  })
+})
+
+describe('支払い元や繰り返し方を途中の月から変えた固定費', () => {
+  const sub = { id: 'n', name: 'Netflix', amount: 1000, category: '遊興費', recurrence: 'monthly', startYm: '2026-01' }
+  const change = (fields, viewYm, toCard = 'smbc') => {
+    putFixed('jcb', [sub])
+    upsertFixedItem({ item: { ...sub, ...fields }, fromCard: 'jcb', toCard, viewYm, scope: 'from' })
+    expect([...loadFixed('jcb'), ...loadFixed('smbc')]).toHaveLength(2)
+  }
+
+  it('変えた月より後は、新しい支払い元の 1 行だけ', () => {
+    change({}, '2026-12')
+    expect(fixedInventory('2026-12').rows).toMatchObject([{ _cardId: 'smbc', _annual: 12000, _note: '' }])
+  })
+
+  it('変える前の月から見ても 1 行で、年額は通しで数える', () => {
+    change({}, '2026-12')
+    const { rows } = fixedInventory('2026-10')
+    expect(rows).toMatchObject([{ _cardId: 'jcb', amount: 1000, _annual: 12000, _note: '2026/12からVISA' }])
+  })
+
+  it('一緒に値上げされていれば知らせる', () => {
+    change({ amount: 1500 }, '2026-12')
+    expect(fixedInventory('2026-12').increases).toMatchObject([{ name: 'Netflix', ym: '2026-12', from: 1000, to: 1500 }])
+  })
+
+  it('年払いに変えたのは値上げではない', () => {
+    change({ amount: 10000, recurrence: 'interval', intervalMonths: 12, baseYm: '2026-12', startYm: undefined }, '2026-12', 'jcb')
+    const { rows, increases } = fixedInventory('2026-10')
+    expect(rows).toMatchObject([{ _annual: 12000, _note: '2026/12から12ヶ月ごと' }])
+    expect(increases).toEqual([])
+  })
+
+  it('途中で始まるもの・終わるものは、その月を添える', () => {
+    putFixed('jcb', [{ ...sub, startYm: '2027-02' }, { ...sub, id: 'x', name: 'ジム', endYm: '2027-01' }])
+    expect(fixedInventory('2026-12').rows.map((r) => r._note)).toEqual(['2027/02から', '2027/01まで'])
   })
 })
 

@@ -18,7 +18,7 @@ afterEach(() => vi.useRealTimers())
 describe('引き落とし予定', () => {
   it('足りるときは、引き落とし後の残高だけを出す', () => {
     setup({ balance: 100000 })
-    expect(screen.getByTestId('payment-row')).toHaveTextContent('10/12JCB¥83,200¥16,800')
+    expect(screen.getByTestId('payment-row')).toHaveTextContent('10/13JCB¥83,200¥16,800')
     expect(screen.queryByText(/不足/)).toBeNull()
     expect(screen.queryByText(/の値/)).toBeNull()
     expect(screen.queryByText(/引き落とし口座を指定すると/)).toBeNull()

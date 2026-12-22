@@ -37,7 +37,7 @@ export default function CollapsibleHeader({ title, sub, right, rightSub, rightSu
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
           <ExpandMoreIcon sx={{ fontSize: 18, flexShrink: 0, transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }} />
           <Box sx={{ minWidth: 0 }}>
-            <Typography sx={{ fontSize: 13, fontWeight: 600, lineHeight: 1.3, whiteSpace: 'nowrap' }}>{title}</Typography>
+            <Typography noWrap sx={{ fontSize: 13, fontWeight: 600, lineHeight: 1.3 }}>{title}</Typography>
             {sub && <Typography noWrap sx={SUB_SX}>{sub}</Typography>}
           </Box>
         </Box>

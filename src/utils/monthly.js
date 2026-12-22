@@ -1,8 +1,8 @@
 import {
   CARD_LIST, countFridaysUntil, primaryCutoffDay, sumLiving,
-  loadLivingUnit, loadLivingOverride, loadOtherIncome, loadSummaryFixed, loadVar,
+  loadLivingUnit, loadLivingOverride, loadOtherIncome, loadVar, summaryFixedForYm,
 } from './ccStorage'
-import { currentBillingYm, getCCTotal, getSalaryBonusTakeHome } from './finance'
+import { currentBillingYm, getCCTotal, getSalaryBonusTakeHome, hasSalarySince } from './finance'
 import { takeHomeFor } from './income'
 
 /**
@@ -52,6 +52,8 @@ export const livingSpentFor = (ym) =>
  * カードの合計に入るので、予算をまるごと足すと同じお金を 2 回数えてしまう
  * （使うほど支出が膨らんでいた）。締め日を過ぎた月にはもう出ていくお金が
  * 無いので、使い残した予算は足さない（貯まったお金を使ったことにしない）。
+ * 予算を決めていなければ見込みも無い（返金だけの月に、返ってきた額を
+ * これから使うことにしない）。
  *
  * @param {string} ym
  * @param {Date} [now]
@@ -71,11 +73,11 @@ export function monthlyBalance(ym, now = new Date()) {
   const income = takeHome.amount + bonus + other
 
   const cards  = CARD_LIST.reduce((s, c) => s + getCCTotal(c.id, ym).total, 0)
-  const fixed  = loadSummaryFixed().reduce((s, x) => s + x.amount, 0)
+  const fixed  = summaryFixedForYm(ym).reduce((s, x) => s + x.amount, 0)
   const livingBudget = livingBudgetFor(ym)
   const livingSpent  = livingSpentFor(ym)
   const closed  = ym < currentBillingYm(primaryCutoffDay(), now)
-  const living  = closed ? 0 : Math.max(0, livingBudget - livingSpent)
+  const living  = closed || livingBudget <= 0 ? 0 : Math.max(0, livingBudget - livingSpent)
   const expense = cards + fixed + living
 
   const balance = income - expense
@@ -87,9 +89,15 @@ export function monthlyBalance(ym, now = new Date()) {
   }
 }
 
-/** 収入か変動費の記録があるか（固定費は全部の月に出るので、記録とは数えない） */
-const hasRecords = (ym, balance) =>
-  balance.income !== 0 || CARD_LIST.some((c) => loadVar(c.id, ym).length > 0)
+/**
+ * 収入か変動費の記録があるか。固定費は全部の月に出るので、記録とは数えない。
+ * 給与の見込みも、入れ始める前の月のものは数えない（使っていなかった年まで
+ * 「12 ヶ月ぶんの記録」になり、支出 0 円の架空の貯蓄率が出ていた）
+ */
+const hasRecords = (ym, b) =>
+  b.isActual || b.other !== 0 || b.bonus !== 0
+  || (b.salary !== 0 && hasSalarySince(ym))
+  || CARD_LIST.some((c) => loadVar(c.id, ym).length > 0)
 
 /**
  * 1 年ぶんの収支。ym は請求月。

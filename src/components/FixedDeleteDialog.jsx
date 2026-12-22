@@ -1,11 +1,9 @@
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material'
 import { removeFixedItem } from '../utils/ccStorage'
-import { addMonth } from '../utils/date'
-import { endFixedAt } from '../utils/fixedCost'
+import { addMonth, ymLabel } from '../utils/date'
+import { endFixedAt, isUnscheduled } from '../utils/fixedCost'
 import { toastUndo } from '../utils/toast'
 import { trySave } from '../utils/trySave'
-
-const label = (ym) => `${Number(ym.slice(0, 4))}年${Number(ym.slice(5))}月`
 
 /**
  * 固定費を消すときの確認。
@@ -14,48 +12,53 @@ const label = (ym) => `${Number(ym.slice(0, 4))}年${Number(ym.slice(5))}月`
  * 解約（前の月までで終わらせる）と、入れ間違いの削除を分けて選んでもらう。
  * どちらも下の知らせから元に戻せる。
  *
- * @param {{ item: object, cardId: string }|null} target 消す固定費。null なら閉じている
+ * カードの固定費にも、カードを通さない固定費（家賃など）にも使う。
+ *
+ * @param {{ item: object, cardId?: string }|null} target 消す固定費。null なら閉じている
  * @param {string} ym 見ている請求月（この月から払わない）
  * @param {(list: object[]) => void} onDone 消したあと・戻したあとの一覧を渡す
+ * @param {(target: { id: string, cardId?: string, lastYm?: string }) => { list: object[], undo: () => object[] }} [removeItem]
+ *   消す関数。lastYm があればその月で終わらせ、過去の月は残す
  */
-export default function FixedDeleteDialog({ target, ym, onClose, onDone }) {
+export default function FixedDeleteDialog({ target, ym, onClose, onDone, removeItem = removeFixedItem }) {
   if (!target) return null
   const { item, cardId } = target
+  const name = item.name ?? item.label
   const lastYm = addMonth(ym, -1)
-  const canEnd = endFixedAt(item, lastYm) !== null
+  const canEnd = !isUnscheduled(item) && endFixedAt(item, lastYm) !== null
 
   const remove = (endYm) => {
     onClose()
     // 保存できなかった知らせは ToastHost が出す。一覧を変えないだけでよい
     // （「元に戻す」のほうでも同じように失敗しうる）
     trySave(() => {
-      const { list, undo } = removeFixedItem({ id: item.id, cardId, lastYm: endYm })
+      const { list, undo } = removeItem({ id: item.id, cardId, lastYm: endYm })
       onDone(list)
-      toastUndo(endYm ? `「${item.name}」を${label(endYm)}で終了しました` : `「${item.name}」を削除しました`,
+      toastUndo(endYm ? `「${name}」を${ymLabel(endYm)}で終了しました` : `「${name}」を削除しました`,
         () => trySave(() => onDone(undo())))
     })
   }
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xs">
-      <DialogTitle sx={{ fontSize: 16 }}>「{item.name}」をやめますか？</DialogTitle>
+      <DialogTitle sx={{ fontSize: 16 }}>「{name}」をやめますか？</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary">
           {canEnd
-            ? `解約したときは「${label(ym)}からやめる」を選ぶと、過去の月の合計は変わりません。`
+            ? `解約したときは「${ymLabel(ym)}からやめる」を選ぶと、過去の月の合計は変わりません。`
             : '過去の支払いが無いので、丸ごと削除します。'}
         </Typography>
       </DialogContent>
       <DialogActions sx={{ flexDirection: 'column', alignItems: 'stretch', gap: 1, px: 3, pb: 2, '& > :not(style)': { ml: 0 } }}>
         {canEnd && (
-          <Button variant="contained" disableElevation onClick={() => remove(lastYm)}>
-            {label(ym)}からやめる
+          <Button variant="contained" disableElevation sx={{ minHeight: 40 }} onClick={() => remove(lastYm)}>
+            {ymLabel(ym)}からやめる
           </Button>
         )}
-        <Button color="error" variant={canEnd ? 'text' : 'contained'} disableElevation onClick={() => remove()}>
+        <Button color="error" variant={canEnd ? 'text' : 'contained'} disableElevation sx={{ minHeight: 40 }} onClick={() => remove()}>
           {canEnd ? '過去の月からも消す' : '削除する'}
         </Button>
-        <Button color="inherit" onClick={onClose}>キャンセル</Button>
+        <Button color="inherit" sx={{ minHeight: 40 }} onClick={onClose}>キャンセル</Button>
       </DialogActions>
     </Dialog>
   )

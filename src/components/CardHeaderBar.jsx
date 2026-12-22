@@ -10,12 +10,13 @@ import CollapsibleHeader from './CollapsibleHeader'
  * props:
  *  - title:  ヘッダー文言（string）
  *  - right:  右寄せ要素（任意）。onToggle のときは文字だけ（ボタンの中にボタンは置けない）
+ *  - rightSub: right の補足（任意・onToggle のときだけ）。長い結論は 2 行に分けて題名を残す
  *  - startIcon: タイトル左のアイコン（任意）
  *  - open, onToggle: 開閉するカードのとき
  *  - onClick, sx: passthrough
  */
-export default function CardHeaderBar({ title, right, startIcon, open = false, onToggle, onClick, sx }) {
-  if (onToggle) return <CollapsibleHeader title={title} right={right} open={open} onToggle={onToggle} />
+export default function CardHeaderBar({ title, right, rightSub, startIcon, open = false, onToggle, onClick, sx }) {
+  if (onToggle) return <CollapsibleHeader title={title} right={right} rightSub={rightSub} open={open} onToggle={onToggle} />
   return (
     <Box
       onClick={onClick}

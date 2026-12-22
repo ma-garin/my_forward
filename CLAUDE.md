@@ -80,14 +80,30 @@ Kiro Spec Driven Development を使う場合は `/kiro` skill を呼び出す。
 | 通知から拾う文字 | extras 全体を歩く（`NotificationText`）。キーを数え上げない |
 | 通知の項目（日時・利用先・金額・カード） | 項目名で拾う（`parseCardNotification` の `LABELS`）。カード会社ごとに読み方を書かない |
 | 支払先ごとの前回の内容 | 登録済みの変動費（`utils/payeeMemory.js` の `suggestFromPayee`）。控えを別に持たない |
+| 振替（チャージ）の判定とチャージ先 | `utils/transfer.js` の `TRANSFER_PATTERNS`（`looksLikeTransfer` / `transferTargetCard`） |
+| チャージしたのに記録の無い額 | `utils/icGap.js` の `icGap(cardId)` |
+| 引き落とし予定・未払い・不足額 | `utils/payability.js`（画面・純資産・支払日前日の通知が同じものを読む） |
+| 「1日あたり使える額」 | `utils/forecast.js` の `dailyAllowance` |
+| 打ちかけの金額（`1000+500`）の値 | `utils/amount.js` の `parseAmount`。電卓の内側に別の数を持たない |
+| 祝日・銀行の休み・翌営業日 | `utils/holidays.js`（`nextBusinessDay`） |
+| 請求月の期間・締めが済んだか | `utils/cyclePeriod.js` の `cyclePeriodFor` / `utils/billingCycle.js` の `isCycleClosed` |
+| 消費分類の額と割合 | `utils/expenseTotals.js` の `spendTypeShares` |
+| カテゴリ別の月間予算 | `cc_category_budgets`。家計全体で 1 つ（カードごとの予算ではない） |
+| 「2026年12月」の表記 | `utils/date.js` の `ymLabel` |
+| 見えているタブの読み直し | `utils/reload.js` の `useReload`（`[rev, refresh]`）。タブを作り直して反映しない |
 
 ### 一本化しているもの（分岐実装を作らない）
 - 支出の行: `components/CCExpenseViews.jsx` の `ExpenseRow`（行タップで編集・左スワイプで削除）
 - 編集フォーム: `components/ExpenseDialog.jsx`
+- 行の編集・削除・元に戻す: `components/useExpenseEditor.jsx`（クレカ・支出一覧・検索・カテゴリの内訳）
+- 開閉できる見出し: `components/CollapsibleHeader.jsx`（操作ボタンは `actions` に渡す）
 - 金額入力: `components/AmountField.jsx`（`CalcPad` の値は ref で渡す）
 - 支払い元の選択チップ: `components/CardChips.jsx`（折り返し・選択色・隠したカードの扱いを持つ）
 - 月の移動: `components/MonthNav.jsx`（「今月へ」と期間の添え書きを持つ）
 - 固定費のやめ方: `components/FixedDeleteDialog.jsx`（◯月からやめる / 過去の月からも消す）
+- 固定費をいつから変えるか: `components/ScopeChoice.jsx`（カードの固定費でも家賃などでも同じ聞き方）
+- 戻るボタン: 画面は `pushScreen`、ダイアログは `useDialogStep`（`utils/useAndroidBack.js`）。
+  `history.pushState` を直接呼ばない
 - 消す操作: 確認を挟まず、消してから `toastUndo` で戻せるようにする（戻せないものだけ確認）
 
 ### 仕様メモ

@@ -20,6 +20,10 @@ export const LAST_AUTO_KEY = 'cc_auto_backup_at'
 export const LAST_EXPORT_KEY = 'cc_last_export_at'
 const DEVICE_KEYS = [LAST_AUTO_KEY, LAST_EXPORT_KEY]
 
+// 旧形式が書き出していなかったキー。ファイルに無いのは「空だった」からではない
+// ので、復元で消さずに今の値を残す（消すと賞与の入る月が黙って変わる）
+const LEGACY_MISSING_KEYS = ['salary_bonus_cycle_settings']
+
 /**
  * データのまとまり。一部だけの書き出しと、置き換える範囲に使う。
  * キー名を 1 つずつ数え上げず接頭辞で見る（キーを足したときに漏れない）。
@@ -82,7 +86,8 @@ const parseRaw = (raw) => {
 
 // 古い値上げの記録。接頭辞は同じだが固定費の一覧ではない
 const isFixedList = (k) => k.startsWith('cc_fixed_') && k !== 'cc_fixed_price_log'
-const isVarList = (k) => k.startsWith('cc_var_') && k !== 'cc_var_sort' && k !== 'cc_var_sort_desc'
+// 並び順や手当て済みの印も同じ接頭辞なので、請求月で終わるものだけを一覧とみなす
+const isVarList = (k) => /^cc_var_.+_\d{4}-\d{2}$/.test(k)
 const isSlipList = (k) => k.startsWith('salary_base_') || k.startsWith('salary_extra_')
 
 const RECORD_KEYS = [
@@ -126,20 +131,32 @@ function summarize(data) {
 const LIST_KEYS = ['cc_cards', 'cc_accounts', 'cc_summary_fixed']
 const MAP_KEYS = ['salary_simulation', 'salary_simulation_monthly', 'cc_salary_override_by_ym']
 
-/** 画面が読める形か。読めないまま書くと、その記録は「無い」ように見える */
-function isReadable(k, raw) {
-  if (typeof raw !== 'string') return false
+const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/**
+ * 画面が読める形にして返す。読めなければ null。
+ * 読めないまま書くと、その記録は「無い」ように見える。
+ *
+ * 一覧の中の壊れた行だけを落とす。1 行のために丸ごと読めない扱いにすると、
+ * 同じ月の正しい記録まで戻らない。
+ *
+ * @returns {{ raw: string, dropped: number }|null} dropped は落とした行の数
+ */
+function salvage(k, raw) {
+  if (typeof raw !== 'string') return null
   const isList = isFixedList(k) || isVarList(k) || isSlipList(k) || LIST_KEYS.includes(k)
-  if (!isList && !MAP_KEYS.includes(k)) return true
+  if (!isList && !MAP_KEYS.includes(k)) return { raw, dropped: 0 }
   const v = parseRaw(raw)
-  if (v === null) return true
-  if (isList) return Array.isArray(v) && v.every((x) => x && typeof x === 'object')
-  return typeof v === 'object' && !Array.isArray(v)
+  if (v === null) return { raw, dropped: 0 }
+  if (!isList) return isPlainObject(v) ? { raw, dropped: 0 } : null
+  if (!Array.isArray(v)) return null
+  const rows = v.filter(isPlainObject)
+  if (rows.length === v.length) return { raw, dropped: 0 }
+  return rows.length > 0 ? { raw: JSON.stringify(rows), dropped: v.length - rows.length } : null
 }
 
 // ─── 読み込む ───────────────────────────────────────────
 
-const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
 // 使い始めれば必ず書かれるキー。記録が無くてもこのアプリの書き出しと分かる
 const MARKER_KEYS = ['cc_cards', 'cc_init_v4']
 const NOT_BACKUP = 'このアプリの書き出しファイルではありません'
@@ -151,8 +168,12 @@ const NOT_BACKUP = 'このアプリの書き出しファイルではありませ
  * 旧形式のファイルは値が JSON.parse 済み（配列・オブジェクト・数値）のことがある。
  * 文字列かどうかで見分けて、文字列に戻す。
  *
+ * unreadable は読めなかったキー、kept は旧形式に入っていないキー。どちらも今の値を残す。
+ * droppedRows は一覧の中で落とした行の数。
+ *
  * @returns {{ data: object, groups: string[], exportedAt: string|null,
- *   unreadable: string[], summary: { records: number, slips: number, cards: number|null } }}
+ *   unreadable: string[], droppedRows: number, kept: string[],
+ *   summary: { records: number, slips: number, cards: number|null } }}
  */
 export function parseBackup(text) {
   const json = parseRaw(String(text).replace(/^\uFEFF/, ''))
@@ -172,11 +193,14 @@ export function parseBackup(text) {
   }
   const data = {}
   const unreadable = []
+  let droppedRows = 0
   for (const [k, v] of Object.entries(source)) {
     if (!isBackupKey(k)) continue
     const raw = isCurrent || typeof v === 'string' ? v : JSON.stringify(v)
-    if (isReadable(k, raw)) data[k] = raw
-    else unreadable.push(k)
+    const read = salvage(k, raw)
+    if (!read) { unreadable.push(k); continue }
+    data[k] = read.raw
+    droppedRows += read.dropped
   }
 
   if (Object.keys(data).length === 0) {
@@ -189,11 +213,14 @@ export function parseBackup(text) {
     ? allGroupIds().filter((id) => json.groups.includes(id))
     : []
   const found = allGroupIds().filter((id) => Object.keys(data).some((k) => groupOf(k) === id))
+  const groups = allGroupIds().filter((id) => listed.includes(id) || found.includes(id))
   return {
     data,
-    groups: allGroupIds().filter((id) => listed.includes(id) || found.includes(id)),
+    groups,
     exportedAt: isCurrent && Number.isFinite(Date.parse(json.exportedAt)) ? json.exportedAt : null,
     unreadable,
+    droppedRows,
+    kept: isCurrent ? [] : LEGACY_MISSING_KEYS.filter((k) => !(k in source) && groups.includes(groupOf(k))),
     summary: summarize(data),
   }
 }
@@ -202,11 +229,11 @@ export function parseBackup(text) {
  * 今のデータを置き換える。書き戻した件数（キーの数）を返す。
  *
  * 書き出しに無いキーは消す。残すと、今の記録と混ざって書き出した時点の
- * 合計にならない。読めなかったキーだけは今のまま残す。
+ * 合計にならない。読めなかったキーと、旧形式が書き出していなかったキーは今のまま残す。
  * 途中で書けなければ全部元に戻して SaveFailedError を投げる。
  */
-export function restoreBackup({ data, groups, unreadable = [] }) {
-  const targets = keysIn(groups).filter((k) => !unreadable.includes(k))
+export function restoreBackup({ data, groups, unreadable = [], kept = [] }) {
+  const targets = keysIn(groups).filter((k) => !unreadable.includes(k) && !kept.includes(k))
   const before = createExportData(targets)
   const quiet = { bump: false, quiet: true }
   const clear = (keys) => keys.forEach((k) => removeItem(k, { bump: false }))

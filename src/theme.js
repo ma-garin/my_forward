@@ -15,7 +15,11 @@ const light = {
   background: { default: '#eceff1', paper: '#ffffff' },
   text: { primary: '#263238', secondary: '#546e7a' },
   error: { main: '#b71c1c' },
+  // 既定の橙は白い地の上で 3:1 しかなく、小さい字が読めない
+  warning: { main: '#b45309' },
   success: { main: '#2e7d32' },
+  // 知らせの地。白文字との差が既定の水色では 3.9:1 しかない
+  info:    { main: '#0277bd' },
   divider: '#e0e0e0',
   surface: { subtle: '#fafafa', muted: '#f0f0f0', line: '#f5f5f5', header: '#37474f' },
   // 淡い塗り分け（表の強調行・種別チップ）。暗い側では同じ色相のまま
@@ -38,7 +42,9 @@ const dark = {
   background: { default: '#12171a', paper: '#1b2226' },
   text: { primary: '#e2e7ea', secondary: '#9dabb3' },
   error: { main: '#ef9a9a' },
+  warning: { main: '#ffb74d' },
   success: { main: '#81c784' },
+  info:    { main: '#29b6f6', dark: '#0277bd' },
   divider: '#333c42',
   surface: { subtle: '#232b30', muted: '#2b343a', line: '#262f34', header: '#2f3c43' },
   tint: {

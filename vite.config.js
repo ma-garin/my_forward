@@ -59,6 +59,18 @@ export default defineConfig({
         // bcmap は給与明細 PDF の日本語の文字コード表。電波の無い所で
         // 初めて取り込むときにも要るので、先に持っておく
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,bcmap}'],
+        // フォントは 3 本で約 3MB あるので先読みせず、使ったときに控える。
+        // ファイル名は中身ごとに変わるので、控えが古くなることは無い
+        runtimeCaching: [{
+          urlPattern: /\.woff2$/,
+          handler: 'CacheFirst',
+          options: {
+            cacheName: 'fonts',
+            // 版が変わって使わなくなった分を残し続けない
+            expiration: { maxEntries: 6 },
+            cacheableResponse: { statuses: [200] },
+          },
+        }],
       },
     })]),
   ],
