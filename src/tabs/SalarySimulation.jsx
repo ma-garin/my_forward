@@ -13,7 +13,7 @@ import DeleteIcon from '@mui/icons-material/Delete'
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import {
-  DEFAULT_FIXED, UNIT_PRICE_RAW,
+  DEFAULT_FIXED,
   overtimeUnitPrice, overtimeUnitPriceFloor, calcTotalPay,
   deriveRowSim, newId, fmt,
   addMonth, currentBillingYm, isBonusMonth, loadSalaryMonth, saveSalaryMonth,
@@ -37,7 +37,7 @@ function ymLabel(ym) {
 function calcAllOvertime(f, overtime, customUnit) {
   const upR = overtimeUnitPrice(f)
   const upF = overtimeUnitPriceFloor(f)
-  const upX = UNIT_PRICE_RAW
+  const upX = 0
   const upC = customUnit
   return {
     unitR: upR, unitF: upF, unitX: upX, unitC: upC,

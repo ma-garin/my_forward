@@ -1,5 +1,10 @@
-import { DEFAULT_JCB_FIXED, currentBillingYm } from './finance'
-import { recordPriceChange } from './priceLog'
+import { currentBillingYm, signedAmount } from './finance'
+import { toDateStr } from './date'
+import { activeFixed, endFixedAt, mergeFixedEdit } from './fixedCost'
+import { SaveFailedError, readJson, removeItem, writeItem, writeJson } from './storage'
+
+// 版数の持ち主は dataVersion.js。読む側は今までどおりここから取れる
+export { getDataVersion, bumpDataVersion } from './dataVersion'
 
 // ─── カード定義 ────────────────────────────────────────────
 
@@ -98,25 +103,38 @@ export function loadCards() {
     ...DEFAULT_CARD_LIST.filter((c) => !known.has(c.id)),
     ...(stored ?? []),
   ])
-  try {
-    localStorage.setItem(CARDS_KEY, JSON.stringify(merged))
-    localStorage.setItem(CARDS_SEEDED_KEY, '1')
-  } catch (e) {
-    console.warn('loadCards seed failed', e)
-  }
+  // 読んだだけなので版数は上げない（上げると開いた瞬間に全タブが作り直しになる）
+  const opts = { bump: false, quiet: true }
+  if (writeJson(CARDS_KEY, merged, opts)) writeItem(CARDS_SEEDED_KEY, '1', opts)
   return merged
 }
 
+/** @returns {boolean} 保存できたか。できなければ画面の並びも変えない */
 export function saveCards(list) {
-  try {
-    localStorage.setItem(CARDS_KEY, JSON.stringify(list))
-    localStorage.setItem(CARDS_SEEDED_KEY, '1')
-  } catch (e) {
-    console.warn('saveCards failed', e)
-  }
+  if (!writeJson(CARDS_KEY, list)) return false
+  writeItem(CARDS_SEEDED_KEY, '1', { bump: false, quiet: true })
   applyCards(list)
-  bumpDataVersion()
+  return true
 }
+
+/**
+ * 家計の月の区切りに使う支払い元（生活費の週数・家計タブの請求月・
+ * ウィジェットの「今月」）。カード設定で選べる。
+ *
+ * 以前は 'jcb' を直書きしていたので、JCB を消したり締め日の違うカードを
+ * 主に使ったりすると、週数も月の区切りも合わなかった。選んでいなければ
+ * 締め日のあるカード → クレジットカード → 先頭 の順で決める。
+ */
+export function primaryCard() {
+  return CARD_LIST.find((c) => c.primary)
+    ?? CARD_LIST.find((c) => !c.noBilling && c.cutoffDay > 0)
+    ?? CARD_LIST.find((c) => !c.noBilling)
+    ?? CARD_LIST[0]
+    ?? null
+}
+
+/** 家計の月の締め日（0 = 月末） */
+export const primaryCutoffDay = () => primaryCard()?.cutoffDay ?? 0
 
 /**
  * その支払い元に記録があるか。
@@ -139,12 +157,6 @@ export function cardHasRecords(cardId) {
     return true
   }
 }
-
-// 保存が起きるたびに増える版数。タブは「前回描画したときから版数が変わって
-// いれば作り直す」ことで、変更がないときの作り直し（＝切替のもたつき）を避ける。
-let dataVersion = 0
-export const getDataVersion = () => dataVersion
-export const bumpDataVersion = () => { dataVersion += 1 }
 
 // 起動時に保存から作る。以降は saveCards / refreshCards が入れ替える
 applyCards(loadCards())
@@ -180,28 +192,10 @@ export const LIVING_CATEGORIES = ['生活費', '食費', '日用品']
 
 // ─── 日付ユーティリティ ──────────────────────────────────────
 
-export function prevBusinessDay(date) {
-  const d = new Date(date)
-  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1)
-  return d
-}
-
 export function nextBusinessDay(date) {
   const d = new Date(date)
   while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1)
   return d
-}
-
-export function nextPayDay(from = new Date()) {
-  let day = CARDS.smbc?.paymentDay ?? 26
-  try {
-    const saved = JSON.parse(localStorage.getItem('cc_cards') || '[]')
-    const smbc  = saved.find(c => c.id === 'smbc')
-    if (smbc?.paymentDay) day = smbc.paymentDay
-  } catch {}
-  let candidate = new Date(from.getFullYear(), from.getMonth(), day)
-  if (candidate <= from) candidate = new Date(from.getFullYear(), from.getMonth() + 1, day)
-  return nextBusinessDay(candidate)
 }
 
 export function countFridaysUntil(from, to) {
@@ -215,56 +209,52 @@ export function countFridaysUntil(from, to) {
   return count
 }
 
-export function getThisWeekRange() {
-  const today = new Date()
-  const day   = today.getDay()
-  const sunday = new Date(today)
-  sunday.setDate(today.getDate() - day)
-  const saturday = new Date(sunday)
-  saturday.setDate(sunday.getDate() + 6)
-  const toStr = (d) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+export function getThisWeekRange(now = new Date()) {
+  const sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay())
+  const saturday = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + 6)
   return {
-    weekStartStr: toStr(sunday),
-    weekEndStr:   toStr(saturday),
+    weekStartStr: toDateStr(sunday),
+    weekEndStr:   toDateStr(saturday),
     label: `${sunday.getMonth() + 1}/${sunday.getDate()} 〜 ${saturday.getMonth() + 1}/${saturday.getDate()}`,
   }
 }
 
-export function getRecentWeeks(n = 4) {
-  const { weekStartStr } = getThisWeekRange()
-  const weeks = []
-  let d = new Date(weekStartStr)
-  for (let i = 0; i < n; i++) {
-    const sun = new Date(d)
-    const sat = new Date(d)
-    sat.setDate(sat.getDate() + 6)
-    const toStr = (dt) =>
-      `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
-    weeks.push({
-      from:  toStr(sun),
-      to:    toStr(sat),
+export function getRecentWeeks(n = 4, now = new Date()) {
+  const sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay())
+  return Array.from({ length: n }, (_, i) => {
+    const sun = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() - 7 * i)
+    const sat = new Date(sun.getFullYear(), sun.getMonth(), sun.getDate() + 6)
+    return {
+      from:  toDateStr(sun),
+      to:    toDateStr(sat),
       label: `${sun.getMonth() + 1}/${sun.getDate()}〜${sat.getMonth() + 1}/${sat.getDate()}`,
-    })
-    d.setDate(d.getDate() - 7)
-  }
-  return weeks
+    }
+  })
 }
 
+// 生活費に数える行か。期間を指定したときは日付の無い行を入れない
+const isLiving = (x, fromStr, toStr) => {
+  if (!LIVING_CATEGORIES.includes(x.category)) return false
+  if (!fromStr && !toStr) return true
+  if (!x.date) return false
+  return (!fromStr || x.date >= fromStr) && (!toStr || x.date <= toStr)
+}
+
+/**
+ * 生活費の合計。返金は引き、振替は数えない（signedAmount に任せる）。
+ * 以前は返金を無視して振替を足していたので、返金のある週は使いすぎに見えた。
+ */
 export function sumLiving(list, fromStr, toStr) {
   return list
-    .filter(x => LIVING_CATEGORIES.includes(x.category) && x.sign !== 1 && x.date)
-    .filter(x => (!fromStr || x.date >= fromStr) && (!toStr || x.date <= toStr))
-    .reduce((s, x) => s + x.amount, 0)
+    .filter((x) => isLiving(x, fromStr, toStr))
+    .reduce((s, x) => s + signedAmount(x), 0)
 }
 
 export function sumLivingByCategory(list, fromStr, toStr) {
-  const result = {}
-  LIVING_CATEGORIES.forEach(c => { result[c] = 0 })
+  const result = Object.fromEntries(LIVING_CATEGORIES.map((c) => [c, 0]))
   list
-    .filter(x => LIVING_CATEGORIES.includes(x.category) && x.sign !== 1 && x.date)
-    .filter(x => (!fromStr || x.date >= fromStr) && (!toStr || x.date <= toStr))
-    .forEach(x => { result[x.category] = (result[x.category] ?? 0) + x.amount })
+    .filter((x) => isLiving(x, fromStr, toStr))
+    .forEach((x) => { result[x.category] += signedAmount(x) })
   return result
 }
 
@@ -305,25 +295,25 @@ const fixedKey = (cardId) => `cc_fixed_${cardId}`
 const varKey   = (cardId, ym) => `cc_var_${cardId}_${ym}`
 
 export function loadFixed(cardId) {
-  try {
-    if (!localStorage.getItem(INIT_FLAG)) {
-      cleanupLegacyKeys()
-      localStorage.setItem(INIT_FLAG, '1')
-    }
-    const raw = localStorage.getItem(fixedKey(cardId))
-    if (raw) return JSON.parse(raw)
-    if (cardId === 'jcb') {
-      saveFixed('jcb', DEFAULT_JCB_FIXED)
-      return [...DEFAULT_JCB_FIXED]
-    }
-    return []
-  } catch { return [] }
+  if (!readJson(INIT_FLAG, null)) {
+    cleanupLegacyKeys()
+    writeItem(INIT_FLAG, '1', { bump: false, quiet: true })
+  }
+  return readJson(fixedKey(cardId), [])
 }
-export function saveFixed(cardId, list) { try { localStorage.setItem(fixedKey(cardId), JSON.stringify(list)); bumpDataVersion() } catch(e) { console.warn('saveFixed failed', e) } }
 
-export function loadVar(cardId, ym) {
-  try { return JSON.parse(localStorage.getItem(varKey(cardId, ym)) || '[]') } catch { return [] }
-}
+/** @returns {boolean} 保存できたか */
+export const saveFixed = (cardId, list) => writeJson(fixedKey(cardId), list)
+
+/**
+ * その月に効いている固定費を、その月の金額で返す。
+ * 月を見せる画面は loadFixed ではなくこれを使う（loadFixed の amount は
+ * 「今の金額」なので、過去の月に使うと値上げ後の金額で計算してしまう）。
+ */
+export const fixedForYm = (cardId, ym) => activeFixed(loadFixed(cardId), ym)
+
+export const loadVar = (cardId, ym) => readJson(varKey(cardId, ym), [])
+
 // 変動費の並び順（日付昇順）。散らばったインライン比較をここに一本化する。
 // 同じ日付は 0 を返す（入れた順を保つ。1 を返すと並べ替えのたびに入れ替わる）
 export const byDate = (a, b) => {
@@ -334,7 +324,9 @@ export const byDate = (a, b) => {
 
 // 保存は必ず日付の古い順にそろえる。呼ぶ側に並べ替えを任せていたため、
 // 受信箱からの登録（acceptDraft）が末尾に足すだけになり、一覧の日付がばらけた
-export function saveVar(cardId, ym, list) { try { localStorage.setItem(varKey(cardId, ym), JSON.stringify([...list].sort(byDate))); bumpDataVersion() } catch(e) { console.warn('saveVar failed', e) } }
+/** @returns {boolean} 保存できたか */
+export const saveVar = (cardId, ym, list) =>
+  writeJson(varKey(cardId, ym), [...list].sort(byDate))
 
 // 日付とカードから請求月を返す。カードごとに締め日が違うため、
 // 「どのカードの何月分か」を求めるときは必ずこれを通す。
@@ -343,29 +335,70 @@ export function billingYmForCard(dateStr, cardId, fallbackYm) {
   return getBillingYmForDate(dateStr, CARDS[cardId]?.cutoffDay ?? 0)
 }
 
+const orThrow = (saved) => { if (!saved) throw new SaveFailedError() }
+
+/** そのカードで今どの請求月か */
+const billingYmNow = (cardId) => currentBillingYm(CARDS[cardId]?.cutoffDay ?? 0)
+
 /**
  * 固定費を保存する。toCard が fromCard と違えば保存先ごと移し替える。
  * 画面ごとに移動手順を書き分けると挙動が食い違うため、ここに集約する。
- * 戻り値: 移動先カードの更新後リスト
+ *
+ * item.amount は「viewYm の金額」。金額を変えたときは、その月から先だけを
+ * 変える（前の月は前の金額のまま残る）。過去も直すなら scope: 'all'。
+ *
+ * 移動は「移動先へ書く → 元から消す」の順。逆だと、容量不足で書けなかった
+ * ときに項目ごと消える。
+ *
+ * @throws {SaveFailedError} 保存できなかった。元のデータは変わっていない
+ * @returns {object[]} 移動先カードの更新後リスト
  */
-export function upsertFixedItem({ item, fromCard, toCard = fromCard }) {
+export function upsertFixedItem({
+  item, fromCard, toCard = fromCard, viewYm = billingYmNow(fromCard), scope = 'from',
+}) {
   const list = loadFixed(fromCard)
-  // 金額を書き換えると前の金額は残らないので、変わった時点でここに控える。
-  // 棚卸しの「値上げ」はこの記録だけが頼り
-  const before = list.find(x => x.id === item.id)
-  if (before) recordPriceChange({ before, after: item })
+  const stored = list.find((x) => x.id === item.id)
+  const saved = stored ? mergeFixedEdit(stored, item, viewYm, scope) : item
+
   if (toCard === fromCard) {
-    const next = list.some(x => x.id === item.id)
-      ? list.map(x => x.id === item.id ? item : x)
-      : [...list, item]
-    saveFixed(fromCard, next)
+    const next = stored ? list.map((x) => (x.id === item.id ? saved : x)) : [...list, saved]
+    orThrow(saveFixed(fromCard, next))
     return next
   }
-  saveFixed(fromCard, list.filter(x => x.id !== item.id))
-  const next = [...loadFixed(toCard), item]
-  saveFixed(toCard, next)
+  const target = loadFixed(toCard)
+  const next = [...target.filter((x) => x.id !== item.id), saved]
+  orThrow(saveFixed(toCard, next))
+  if (!saveFixed(fromCard, list.filter((x) => x.id !== item.id))) {
+    saveFixed(toCard, target)
+    throw new SaveFailedError()
+  }
   moveBilledFlags(item.id, fromCard, toCard)
   return next
+}
+
+/**
+ * 固定費をやめる。
+ * @param {string} [lastYm] 最後に払う請求月。過去の月は残る。省くと丸ごと消す
+ * @returns {{ list: object[], undo: () => object[] }} undo は元に戻して更新後リストを返す
+ */
+export function removeFixedItem({ id, cardId, lastYm }) {
+  const list = loadFixed(cardId)
+  const index = list.findIndex((x) => x.id === id)
+  if (index < 0) return { list, undo: () => loadFixed(cardId) }
+
+  const before = list[index]
+  const ended = lastYm ? endFixedAt(before, lastYm) : null
+  const next = ended ? list.map((x) => (x.id === id ? ended : x)) : list.filter((x) => x.id !== id)
+  orThrow(saveFixed(cardId, next))
+  return {
+    list: next,
+    undo: () => {
+      const rest = loadFixed(cardId).filter((x) => x.id !== id)
+      const restored = [...rest.slice(0, index), before, ...rest.slice(index)]
+      orThrow(saveFixed(cardId, restored))
+      return restored
+    },
+  }
 }
 
 /**
@@ -388,48 +421,120 @@ function moveBilledFlags(itemId, fromCard, toCard) {
 }
 
 /**
- * 変動費を保存する。toCard が fromCard と違えば、移動先カードの締め日から
- * 請求月を計算し直してそのキーへ移す。
- * 戻り値: { ym, list } 移動先の請求月と更新後リスト
+ * 変動費を保存する。保存先（カード × 請求月）は日付とカードの締め日から
+ * 決め直し、変わっていれば移す。
+ *
+ * 以前はカードを変えたときしか決め直さず、日付だけ直すと元の請求月に残って
+ * いた（12/20 を 11/20 に直しても 12 月ぶんのまま）。
+ *
+ * @throws {SaveFailedError} 保存できなかった。元のデータは変わっていない
+ * @returns {{ ym: string, list: object[] }} 保存先の請求月と更新後リスト
  */
 export function upsertVarItem({ item, fromCard, fromYm, toCard = fromCard }) {
-  const list = loadVar(fromCard, fromYm)
-  if (toCard === fromCard) {
-    const next = (list.some(x => x.id === item.id)
-      ? list.map(x => x.id === item.id ? item : x)
-      : [...list, item]).sort(byDate)
-    saveVar(fromCard, fromYm, next)
+  const toYm = billingYmForCard(item.date, toCard, fromYm)
+  const source = loadVar(fromCard, fromYm)
+
+  if (toCard === fromCard && toYm === fromYm) {
+    const next = (source.some((x) => x.id === item.id)
+      ? source.map((x) => (x.id === item.id ? item : x))
+      : [...source, item]).sort(byDate)
+    orThrow(saveVar(fromCard, fromYm, next))
     return { ym: fromYm, list: next }
   }
-  saveVar(fromCard, fromYm, list.filter(x => x.id !== item.id))
-  const toYm = billingYmForCard(item.date, toCard, fromYm)
-  const next = [...loadVar(toCard, toYm), item].sort(byDate)
-  saveVar(toCard, toYm, next)
+  const target = loadVar(toCard, toYm)
+  const next = [...target.filter((x) => x.id !== item.id), item].sort(byDate)
+  orThrow(saveVar(toCard, toYm, next))
+  if (source.some((x) => x.id === item.id)
+    && !saveVar(fromCard, fromYm, source.filter((x) => x.id !== item.id))) {
+    saveVar(toCard, toYm, target)
+    throw new SaveFailedError()
+  }
   return { ym: toYm, list: next }
+}
+
+/**
+ * 変動費を消す。
+ * @returns {{ list: object[], undo: () => object[] }} undo は元に戻して更新後リストを返す
+ */
+export function removeVarItem({ id, cardId, ym }) {
+  const list = loadVar(cardId, ym)
+  const before = list.find((x) => x.id === id)
+  if (!before) return { list, undo: () => loadVar(cardId, ym) }
+  const next = list.filter((x) => x.id !== id)
+  orThrow(saveVar(cardId, ym, next))
+  return {
+    list: next,
+    undo: () => {
+      const restored = [...loadVar(cardId, ym).filter((x) => x.id !== id), before].sort(byDate)
+      orThrow(saveVar(cardId, ym, restored))
+      return restored
+    },
+  }
+}
+
+/** そのカードに記録のある請求月（古い順） */
+export function varMonths(cardId) {
+  const prefix = `cc_var_${cardId}_`
+  return Object.keys(localStorage)
+    .filter((k) => k.startsWith(prefix))
+    .map((k) => k.slice(prefix.length))
+    .sort()
+}
+
+// 締め日を変えたあとの置き場所を組み立てる（書き込みはしない）
+function planRebucket(cardId, cutoffDay) {
+  const before = new Map(varMonths(cardId).map((ym) => [ym, loadVar(cardId, ym)]))
+  const after = new Map([...before.keys()].map((ym) => [ym, []]))
+  let moved = 0
+  for (const [ym, list] of before) {
+    for (const item of list) {
+      const toYm = item.date ? getBillingYmForDate(item.date, cutoffDay) : ym
+      if (toYm !== ym) moved += 1
+      after.set(toYm, [...(after.get(toYm) ?? []), item])
+    }
+  }
+  return { before, after, moved }
+}
+
+/** 締め日を cutoffDay に変えると請求月が変わる記録の件数 */
+export const countRebucket = (cardId, cutoffDay) => planRebucket(cardId, cutoffDay).moved
+
+/**
+ * 締め日を変えたカードの記録を、新しい締め日での請求月に置き直す。
+ * 置き直さないと、同じ日の買い物が変更の前後で別の月に入る。
+ * @throws {SaveFailedError} 途中で書けなければ全部元に戻す
+ * @returns {number} 動かした件数
+ */
+export function rebucketVar(cardId, cutoffDay) {
+  const { before, after, moved } = planRebucket(cardId, cutoffDay)
+  if (moved === 0) return 0
+  for (const [ym, list] of after) {
+    if (saveVar(cardId, ym, list)) continue
+    for (const key of after.keys()) saveVar(cardId, key, before.get(key) ?? [])
+    throw new SaveFailedError()
+  }
+  return moved
 }
 
 export function loadLimit(cardId) {
   const v = parseFloat(localStorage.getItem(`cc_limit_${cardId}`) || '')
   return isNaN(v) ? '' : String(v)
 }
-export function saveLimit(cardId, v) { try { localStorage.setItem(`cc_limit_${cardId}`, v); bumpDataVersion() } catch(e) { console.warn('saveLimit failed', e) } }
+export const saveLimit = (cardId, v) => writeItem(`cc_limit_${cardId}`, String(v))
 
-export function loadBilled(cardId, ym) {
-  try { return JSON.parse(localStorage.getItem(`cc_billed_${cardId}_${ym}`) || '[]') } catch { return [] }
-}
-export function saveBilled(cardId, ym, ids) { try { localStorage.setItem(`cc_billed_${cardId}_${ym}`, JSON.stringify(ids)); bumpDataVersion() } catch(e) { console.warn('saveBilled failed', e) } }
+export const loadBilled = (cardId, ym) => readJson(`cc_billed_${cardId}_${ym}`, [])
+export const saveBilled = (cardId, ym, ids) => writeJson(`cc_billed_${cardId}_${ym}`, ids)
 
 
 const salaryOverrideMonthlyKey = 'cc_salary_override_by_ym'
 const salaryOverrideMigratedKey = 'cc_salary_override_migrated_v1'
 
-function loadSalaryOverrideMap() {
-  try { return JSON.parse(localStorage.getItem(salaryOverrideMonthlyKey) || '{}') } catch { return {} }
-}
+const loadSalaryOverrideMap = () => readJson(salaryOverrideMonthlyKey, {})
+const saveSalaryOverrideMap = (map) => writeJson(salaryOverrideMonthlyKey, map)
 
-function saveSalaryOverrideMap(map) {
-  try { localStorage.setItem(salaryOverrideMonthlyKey, JSON.stringify(map)); bumpDataVersion() } catch(e) { console.warn('saveSalaryOverrideMap failed', e) }
-}
+// 読むだけの処理から呼ばれる。版数を上げると、開いたタブが毎回作り直しになる
+const markOverrideMigrated = () =>
+  writeItem(salaryOverrideMigratedKey, '1', { bump: false, quiet: true })
 
 function migrateLegacySalaryOverride(ym) {
   const map = loadSalaryOverrideMap()
@@ -437,12 +542,11 @@ function migrateLegacySalaryOverride(ym) {
   if (map[ym] != null) return map
   const legacy = localStorage.getItem('cc_salary_override')
   if (legacy == null || legacy === '') {
-    try { localStorage.setItem(salaryOverrideMigratedKey, '1') } catch(e) { console.warn('migrateLegacySalaryOverride failed', e) }
+    markOverrideMigrated()
     return map
   }
   const next = { ...map, [ym]: legacy }
-  saveSalaryOverrideMap(next)
-  try { localStorage.setItem(salaryOverrideMigratedKey, '1') } catch(e) { console.warn('migrateLegacySalaryOverride failed', e) }
+  if (saveSalaryOverrideMap(next)) markOverrideMigrated()
   return next
 }
 
@@ -452,24 +556,18 @@ export function loadSalaryOverride(ym = currentBillingYm()) {
   return isNaN(v) ? '' : String(v)
 }
 export function saveSalaryOverride(v, ym = currentBillingYm()) {
-  const map = loadSalaryOverrideMap()
-  saveSalaryOverrideMap({ ...map, [ym]: v })
-  try { localStorage.setItem(salaryOverrideMigratedKey, '1'); bumpDataVersion() } catch(e) { console.warn('saveSalaryOverride failed', e) }
-  bumpDataVersion()
+  const saved = saveSalaryOverrideMap({ ...loadSalaryOverrideMap(), [ym]: v })
+  if (saved) markOverrideMigrated()
+  return saved
 }
 
-const DEFAULT_SUMMARY_FIXED = [
-  { id: 's1', label: '家賃',     amount: 82330 },
-  { id: 's2', label: '奨学金',   amount: 13262 },
-  { id: 's3', label: '都民共済', amount: 3000 },
-]
-export function loadSummaryFixed() {
-  try {
-    const s = localStorage.getItem('cc_summary_fixed')
-    return s ? JSON.parse(s) : DEFAULT_SUMMARY_FIXED.map(x => ({ ...x }))
-  } catch { return DEFAULT_SUMMARY_FIXED.map(x => ({ ...x })) }
-}
-export function saveSummaryFixed(list) { try { localStorage.setItem('cc_summary_fixed', JSON.stringify(list)); bumpDataVersion() } catch(e) { console.warn('saveSummaryFixed failed', e) } }
+/**
+ * カードを通さない固定費（家賃・保険・奨学金など）。
+ * 入れていなければ空。以前は開発者の家賃などが既定値として入っていて、
+ * 自分の内訳を入れるまで他人の金額で収支が計算されていた。
+ */
+export const loadSummaryFixed = () => readJson('cc_summary_fixed', [])
+export const saveSummaryFixed = (list) => writeJson('cc_summary_fixed', list)
 
 /**
  * 週予算（週にいくら使えるか）。
@@ -491,51 +589,67 @@ export function loadLivingUnit() {
   // 旧キーしか無い端末を引き継ぐ（一度だけ新しいキーへ写す）
   const legacy = read(LEGACY_LIVING_UNIT_KEY)
   if (!isNaN(legacy)) {
-    try { localStorage.setItem(LIVING_UNIT_KEY, String(legacy)) } catch { /* 読めれば十分 */ }
+    writeItem(LIVING_UNIT_KEY, String(legacy), { bump: false, quiet: true })
     return legacy
   }
   return DEFAULT_LIVING_UNIT
 }
 
 export function saveLivingUnit(v) {
-  try {
-    localStorage.setItem(LIVING_UNIT_KEY, String(v))
-    // 旧キーを残すと、次の起動で古い値に戻ったように見える端末が出る
-    localStorage.removeItem(LEGACY_LIVING_UNIT_KEY)
-    bumpDataVersion()
-  } catch (e) { console.warn('saveLivingUnit failed', e) }
+  if (!writeItem(LIVING_UNIT_KEY, String(v))) return false
+  // 旧キーを残すと、次の起動で古い値に戻ったように見える端末が出る
+  removeItem(LEGACY_LIVING_UNIT_KEY, { bump: false })
+  return true
 }
 
-export function loadLivingOverride(cardId, ym) {
-  const v = parseInt(localStorage.getItem(`cc_living_override_${cardId}_${ym}`) || '', 10)
-  return isNaN(v) ? null : v
+const livingOverrideKey = (cardId, ym) => `cc_living_override_${cardId}_${ym}`
+
+// 上書きは家計全体で 1 つ。キーにカードの id が入っているのは昔の名残なので、
+// 主カードを変えても、それまで入れた上書き（'jcb' のキー）を読めるようにする
+const livingOverrideKeys = (ym) =>
+  [...new Set([primaryCard()?.id ?? 'jcb', 'jcb'])].map((id) => livingOverrideKey(id, ym))
+
+/** その月の生活費予算の手動上書き。無ければ null */
+export function loadLivingOverride(ym) {
+  for (const key of livingOverrideKeys(ym)) {
+    const v = parseInt(localStorage.getItem(key) || '', 10)
+    if (!isNaN(v)) return v
+  }
+  return null
 }
-export function saveLivingOverride(cardId, ym, v) {
-  if (v == null) localStorage.removeItem(`cc_living_override_${cardId}_${ym}`)
-  else { try { localStorage.setItem(`cc_living_override_${cardId}_${ym}`, String(v)); bumpDataVersion() } catch(e) { console.warn('saveLivingOverride failed', e) } }
-  bumpDataVersion()
+
+/** @param {number|null} v null なら上書きをやめる */
+export function saveLivingOverride(ym, v) {
+  const [key, ...older] = livingOverrideKeys(ym)
+  if (v != null && !writeItem(key, String(v))) return false
+  ;(v == null ? [key, ...older] : older).forEach((k) => removeItem(k))
+  return true
 }
 
 const otherIncomeKey = 'cc_other_income_by_ym'
 export function loadOtherIncome(ym) {
-  try {
-    const map = JSON.parse(localStorage.getItem(otherIncomeKey) || '{}')
-    const v = parseFloat(map[ym] ?? '')
-    return isNaN(v) ? '' : String(v)
-  } catch { return '' }
+  const v = parseFloat(readJson(otherIncomeKey, {})[ym] ?? '')
+  return isNaN(v) ? '' : String(v)
 }
-export function saveOtherIncome(v, ym) {
-  try {
-    const map = JSON.parse(localStorage.getItem(otherIncomeKey) || '{}')
-    localStorage.setItem(otherIncomeKey, JSON.stringify({ ...map, [ym]: v }))
-  } catch {}
-  bumpDataVersion()
-}
+export const saveOtherIncome = (v, ym) =>
+  writeJson(otherIncomeKey, { ...readJson(otherIncomeKey, {}), [ym]: v })
 
-export function loadCategoryBudgets() {
-  try { return JSON.parse(localStorage.getItem('cc_category_budgets') || '{}') } catch { return {} }
+export const loadCategoryBudgets = () => readJson('cc_category_budgets', {})
+export const saveCategoryBudgets = (map) => writeJson('cc_category_budgets', map)
+
+/**
+ * 29〜31 日締めは月によって存在しない日になり、31 日締めはどの日付も前の
+ * 請求月に入ってしまう（以前の設定画面で選べた）。月末締めとして扱い直す。
+ * 上の関数を使うので、モジュールの最後で呼ぶ。
+ */
+function normalizeCutoffs() {
+  const isOdd = (c) => c.cutoffDay >= 29
+  if (!CARD_LIST.some(isOdd)) return
+  try {
+    CARD_LIST.filter(isOdd).forEach((c) => rebucketVar(c.id, 0))
+    saveCards(CARD_LIST.map((c) => (isOdd(c) ? { ...c, cutoffDay: 0 } : c)))
+  } catch (e) {
+    console.warn('締め日の読み替えに失敗しました', e)
+  }
 }
-export function saveCategoryBudgets(map) {
-  try { localStorage.setItem('cc_category_budgets', JSON.stringify(map)) } catch {}
-  bumpDataVersion()
-}
+normalizeCutoffs()

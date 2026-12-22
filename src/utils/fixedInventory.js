@@ -1,6 +1,7 @@
 import { CARD_LIST, loadFixed } from './ccStorage'
-import { isActiveForYm, addMonth } from './finance'
-import { loadPriceLog } from './priceLog'
+import { addMonth } from './date'
+import { fixedAmountFor, isActiveForYm } from './fixedCost'
+import { recentIncreases } from './priceLog'
 
 /**
  * 固定費の棚卸し。
@@ -8,8 +9,8 @@ import { loadPriceLog } from './priceLog'
  * 月額で見ていると 500 円の積み重ねが軽く見えるが、年で見ると
  * 解約する / しないの判断ができる金額になる。年額に直して並べる。
  *
- * 値上げは固定費の定義そのものからは分からない（金額を書き換えると
- * 前の金額が残らない）ので、変わった時点の記録（priceLog）を使う。
+ * 値上げは直近 3 ヶ月のものだけを出す（priceLog.recentIncreases）。
+ * 一度上がったものをいつまでも出していると、見慣れて読まなくなる。
  */
 
 /**
@@ -19,7 +20,8 @@ import { loadPriceLog } from './priceLog'
 export function annualAmount(item, fromYm) {
   let total = 0
   for (let i = 0; i < 12; i++) {
-    if (isActiveForYm(item, addMonth(fromYm, i))) total += item.amount
+    const ym = addMonth(fromYm, i)
+    if (isActiveForYm(item, ym)) total += fixedAmountFor(item, ym)
   }
   return total
 }
@@ -29,12 +31,6 @@ export function intervalLabel(item) {
   if (item.recurrence === 'once') return `${item.targetYm ?? ''} のみ`
   if (item.recurrence === 'interval') return `${item.intervalMonths ?? 2}ヶ月ごと`
   return '毎月'
-}
-
-/** 今も残っている固定費の値上げだけを、新しい順で返す */
-export function priceIncreases(items) {
-  const alive = new Set(items.map((x) => x.id))
-  return loadPriceLog().filter((c) => c.to > c.from && alive.has(c.id))
 }
 
 /**
@@ -58,6 +54,6 @@ export function fixedInventory(fromYm) {
     rows,
     annualTotal,
     monthlyAverage: Math.round(annualTotal / 12),
-    increases: priceIncreases(rows),
+    increases: recentIncreases(rows, fromYm),
   }
 }

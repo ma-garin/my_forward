@@ -1,13 +1,13 @@
-import { CARD_LIST, loadVar } from './ccStorage'
+import { CARD_LIST, loadFixed, loadVar } from './ccStorage'
 import { getCCTotal, addMonth, countsAsSpending } from './finance'
 import { monthlyBalance } from './monthly'
-import { loadPriceLog } from './priceLog'
+import { recentIncreases } from './priceLog'
 
 /**
  * 家計診断。その請求月の家計を 5 つの観点で採点する。
  *
  * 数字はすべて既存の出どころから読む（monthlyBalance / getCCTotal /
- * loadPriceLog）。ここで足し直すと、収支サマリーと違う数字で診断する
+ * recentIncreases）。ここで足し直すと、収支サマリーと違う数字で診断する
  * ことになり、点数と画面が食い違う。
  *
  * 基準は一般的な家計の目安に置く:
@@ -77,8 +77,7 @@ function diagnoseStreak(ym) {
 
 /** 固定費の値上げ（直近3ヶ月の記録） */
 function diagnosePriceUp(ym) {
-  const recent = new Set([ym, addMonth(ym, -1), addMonth(ym, -2)])
-  const ups = loadPriceLog().filter((e) => e.to > e.from && recent.has(e.ym))
+  const ups = recentIncreases(CARD_LIST.flatMap((c) => loadFixed(c.id)), ym)
   const names = [...new Set(ups.map((e) => e.name))]
   if (names.length === 0) return item('priceUp', '固定費の値上げ', 'good', 'なし', '直近3ヶ月に値上げはありません')
   const v = `${names.length}件`

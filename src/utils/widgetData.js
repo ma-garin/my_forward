@@ -1,5 +1,6 @@
-import { CARDS, CARD_LIST, loadVar } from './ccStorage'
-import { addMonth, currentBillingYm, signedAmount } from './finance'
+import { CARD_LIST, loadVar, primaryCard } from './ccStorage'
+import { addMonth, toDateStr } from './date'
+import { currentBillingYm, signedAmount } from './finance'
 import { forecastCycle, cycleRange } from './forecast'
 import { loadInbox } from './inbox'
 import { weeklyLivingSummary } from './livingSummary'
@@ -12,19 +13,17 @@ import { weeklyLivingSummary } from './livingSummary'
  * 「何を出すか」の判断はこのファイルにしか無く、テストもここで書ける。
  */
 
-const toDateStr = (d) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-
 /**
  * 今の請求月の変動費（全カード合計）と、締め日の着地見込み。
  *
- * 「今月」はアプリの既定表示と同じ JCB の締め日基準。validTo（サイクルの
+ * 「今月」はアプリの家計タブと同じ、主に使うカードの締め日基準。validTo（サイクルの
  * 終わり）も一緒に渡す。ウィジェット側はそれを過ぎていたら数字を出さない
  * （前のサイクルの数字を「今月」として見せないため）。
  */
 export function spendWidgetData(now = new Date()) {
-  const card = CARDS.jcb
-  const ym = currentBillingYm(card?.cutoffDay ?? 15, now)
+  // 支払い元が 1 つも無いときは暦月で数える（ウィジェットを落とさない）
+  const card = primaryCard() ?? { cutoffDay: 0 }
+  const ym = currentBillingYm(card.cutoffDay, now)
 
   const allCardsVar = (m) => CARD_LIST.reduce(
     (sum, c) => sum + loadVar(c.id, m).reduce((s, x) => s + signedAmount(x), 0),
