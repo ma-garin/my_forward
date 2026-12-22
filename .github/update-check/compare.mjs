@@ -56,7 +56,13 @@ export function records(data) {
 /** 1 件も欠けず、中身も同じかを記録ごとに見る。月が変わったものは別に返す */
 export function diffRecords(before, after) {
   const key = (x) => `${x.kind}|${x.card}|${x.id}`
-  const A = records(before), B = records(after)
+  // 29〜31 日締めは月末締めに読み替わり、記録が 1 ヶ月先へ動く。固定費の年月も同じだけ動くのが正しい
+  const read = new Set((parse(before.cc_cards ?? '[]') ?? []).filter((x) => x.cutoffDay >= 29).map((x) => x.id))
+  const next = (ym) => { const [y, m] = ym.split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}` }
+  const YM = ['startYm', 'endYm', 'baseYm', 'targetYm']
+  const shifted = (x) => (x.kind === 'fixed' && read.has(x.card)
+    ? { ...x, ...Object.fromEntries(YM.filter((k) => x[k]).map((k) => [k, next(x[k])])) } : x)
+  const A = records(before).map(shifted), B = records(after)
   const byKey = new Map()
   B.forEach((x) => byKey.set(key(x), [...(byKey.get(key(x)) ?? []), x]))
   const lost = [], edited = [], moved = []

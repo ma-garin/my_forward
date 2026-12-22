@@ -10,6 +10,8 @@ const APP = 'com.magarin.myforward'
 const [fromApk, fromCode, toApk, toCode, seedFile] = process.argv.slice(2)
 const SEED = seedFile ? JSON.parse(readFileSync(seedFile, 'utf8')) : null
 const LABEL = `${fromCode}${SEED ? 'data' : ''}`
+// まだ配っていない版を確かめるとき（署名が違うので、アプリの中からは更新できない）
+const NOT_PUBLISHED = process.env.NOT_PUBLISHED === '1'
 const FILES = /documentsui$/
 const INSTALLER = /packageinstaller$/
 
@@ -121,6 +123,18 @@ const seenFromHere = () => execFileSync(process.execPath, ['-e', `
       '残りの回数=' + r.headers.get('x-ratelimit-remaining')),
     (e) => console.log('例外', e.cause?.code ?? e.message))`], { timeout: 30_000 }).toString().trim()
 
+/** 端末の側から見たつながり。名前を引けるか、Android が「つながっている」とみなしているか、WebView が何で断られたか */
+const seenFromPhone = () => {
+  const run = (cmd) => {
+    try { return shell(cmd).trim().split('\n').slice(0, 4).join(' | ') || '（空）' } catch (e) { return `例外 ${String(e.stdout || e.message).trim().slice(0, 200)}` }
+  }
+  return [
+    `名前: ${run('ping -c 1 -W 3 api.github.com 2>&1 | head -1')}`,
+    `つながり: ${run("dumpsys connectivity | grep -oE 'VALIDATED|PARTIAL_CONNECTIVITY|everValidated[^ ]*' | sort | uniq -c")}`,
+    `WebView: ${run("logcat -d | grep -E 'ERR_[A-Z_]+|net_error|Failed to load resource|CORS' | tail -3")}`,
+  ].join('、')
+}
+
 // ─── 確かめる ───
 
 // 同じ架空データを、手元のブラウザで 83 → 87 と開いたあとの中身。端末でも同じになるはず
@@ -175,6 +189,8 @@ function lookAtTabs(prefix) {
 }
 let old = null
 if (SEED) step(`${fromCode} に、保存されうる全種類の架空データを入れる`, () => {
+  // 前の版は、知らせがオンで厳密な時刻の許可が無いと、開くたびに端末の設定画面が前に出て先へ進めない
+  shell(`appops set ${APP} SCHEDULE_EXACT_ALARM allow`)
   inApp(`localStorage.clear(); const s = ${JSON.stringify(SEED)}; for (const k in s) localStorage.setItem(k, s[k]); localStorage.length`)
   sleep(8000) // 書き込みは数秒まとめてから端末に残る
   shell(`am force-stop ${APP}`)
@@ -222,7 +238,7 @@ const before = installed()
 sleep(6000) // 書き込みは数秒まとめてから端末に残る
 
 let byApp = false
-step(`アプリの「更新を確認」から ${toCode} に更新する`, () => {
+if (!NOT_PUBLISHED) step(`アプリの「更新を確認」から ${toCode} に更新する`, () => {
   tap('設定を開く')
   tap('アプリ情報')
   // だめなら、使う人と同じように押し直す
@@ -235,7 +251,10 @@ step(`アプリの「更新を確認」から ${toCode} に更新する`, () => 
     answer = until('更新の答えが返らない', (list) =>
       list.find((n) => n.button && n.enabled && n.name === '更新')
         ?? list.find((n) => /できませんでした|最新です|最新版です/.test(n.name)))
-    if (answer.name !== '更新') failed.push(`${answer.name}〔同じ回線から見ると ${seenFromHere()}〕`)
+    if (answer.name !== '更新') {
+      failed.push(answer.name)
+      console.log(`${now()} ${answer.name}\n   同じ回線から見ると ${seenFromHere()}\n   端末から見ると ${seenFromPhone()}`)
+    }
     shot(`3-update-found-${i + 1}`)
   }
   if (answer.name !== '更新') throw new Error(failed.join(' → '))
@@ -255,8 +274,10 @@ step(`アプリの「更新を確認」から ${toCode} に更新する`, () => 
   return failed.length ? `${failed.length + 1} 回目で見つかった（${failed.join(' → ')}）` : ''
 })
 if (!byApp) {
-  step(`${toCode} を上から入れる（アプリの中からは更新できなかった）`, () => {
+  step(`${toCode} を上から入れる${NOT_PUBLISHED ? '' : '（アプリの中からは更新できなかった）'}`, () => {
     adb(['install', '-r', toApk], 180_000)
+    // 許可の無い端末（Android 14 以降の既定）に戻す。それでも設定画面が前に出ないこと
+    shell(`appops set ${APP} SCHEDULE_EXACT_ALARM default`)
   })
 }
 
@@ -277,6 +298,13 @@ if (SEED) {
     sleep(3000)
     shot('6-after-update')
     lookAtTabs('6-tab')
+  })
+  step('知らせがオンのままでも端末の設定画面は開かず、締め日・支払日の予定が登録されている', () => {
+    const front = /mResumedActivity|topResumedActivity/.exec(shell('dumpsys activity activities')) && shell("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | head -2").trim()
+    if (!front.includes(APP)) throw new Error(`前に出ているのは ${front}`)
+    const alarms = shell("dumpsys alarm | grep -c 'localnotifications.TimedNotificationPublisher' || true").trim()
+    if (!(Number(alarms) > 0)) throw new Error(`予定が無い（${alarms}）`)
+    return `端末の予定に ${alarms} 行`
   })
   step('更新のあと、設定の各画面が開く', () => {
     tap('設定を開く')

@@ -17,14 +17,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 今日より前の最後の版から。1 件だけの記録（通知から登録）と、保存されうる全種類の架空データの 2 通り
+        # 今日より前の最後の版から。
+        #   a・b … 配った APK を、アプリの中の「更新を確認」から入れる（通信の失敗がたまたまかを見るので 2 本）
+        #   next … まだ配っていない直し（PR の中身）を組み立て、保存されうる全種類の架空データで上から入れる
         include:
-          - { from: 83, seed: '' }
-          - { from: 83, seed: '.github/update-check/seed.json' }
+          - { name: a, from: 83, to: 87, seed: '', ref: '' }
+          - { name: b, from: 83, to: 87, seed: '', ref: '' }
+          - { name: next, from: 83, to: 88, seed: '.github/update-check/seed.json', ref: 'claude/cutoff-fixed-179794762230227' }
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      TO: 87
+      TO: ${{ matrix.to }}
+      NOT_PUBLISHED: ${{ matrix.ref && '1' || '0' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -39,9 +43,39 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for n in ${{ matrix.from }} "$TO"; do
+            [ "$n" = "$TO" ] && [ "$NOT_PUBLISHED" = 1 ] && continue
             gh release download "android-$n" -R "$GITHUB_REPOSITORY" -p app-debug.apk -O "$n.apk"
           done
           sha256sum ./*.apk
+
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        if: matrix.ref
+        with:
+          ref: ${{ matrix.ref }}
+          path: next
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        if: matrix.ref
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # 配る版の鍵は使わない。その場で作った鍵で前の版と新しい版の両方を署名し直し、上から入れられるようにする
+      - name: Build the next APK and sign both with a throwaway key
+        if: matrix.ref
+        env:
+          VITE_BUILD_NUMBER: ${{ matrix.to }}
+          ANDROID_VERSION_CODE: ${{ matrix.to }}
+        run: |
+          (cd next && npm ci && npm run build:android && cd android && ./gradlew :app:assembleRelease --no-daemon -q)
+          cp next/android/app/build/outputs/apk/release/app-release.apk "$TO.apk"
+          keytool -genkeypair -keystore throwaway.p12 -storetype PKCS12 -storepass throwaway -alias t \
+            -dname CN=check -keyalg RSA -keysize 2048 -validity 30
+          SIGNER="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
+          for n in ${{ matrix.from }} "$TO"; do
+            "$SIGNER" sign --ks throwaway.p12 --ks-pass pass:throwaway --min-sdk-version 24 "$n.apk"
+          done
 
       - name: Start emulator
         env:
