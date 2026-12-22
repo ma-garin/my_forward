@@ -13,6 +13,7 @@ import { shares, sumBy, yen } from '../utils/expenseTotals'
 import { signedAmount } from '../utils/finance'
 import { useReload } from '../utils/reload'
 import { toast } from '../utils/toast'
+import { leaveScreen } from '../utils/useAndroidBack'
 import { useStickyState } from '../utils/useStickyState'
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土']
@@ -138,7 +139,7 @@ export default function Cashflow() {
       const show = () => {
         setYm(movedTo)
         // 検索を開いていると、下の一覧が動いても見えない
-        if (window.history.state?.searchOpen) window.history.back()
+        leaveScreen('searchOpen')
       }
       toast(`${ymLabel(movedTo)}の一覧に入れました`, { action: { label: '見る', onClick: show } })
     },

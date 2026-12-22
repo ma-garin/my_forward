@@ -11,7 +11,7 @@ import { CARDS, CARD_LIST } from '../utils/ccStorage'
 import { yen } from '../utils/expenseTotals'
 import { useReload } from '../utils/reload'
 import { toast } from '../utils/toast'
-import { pushScreen } from '../utils/useAndroidBack'
+import { leaveScreen, pushScreen } from '../utils/useAndroidBack'
 
 /**
  * 全カード・全期間の横断検索。
@@ -130,10 +130,7 @@ export default function SearchScreen({ onClose, onChanged }) {
     return () => window.removeEventListener('popstate', onPop)
   }, [onClose])
 
-  const close = () => {
-    if (window.history.state?.searchOpen) window.history.back()
-    else onClose()
-  }
+  const close = () => { if (!leaveScreen('searchOpen')) onClose() }
 
   const searching = deferred.trim() !== ''
 

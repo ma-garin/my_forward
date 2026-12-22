@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ThemeProvider } from '@mui/material/styles'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { buildTheme } from '../theme'
 import { loadVar } from '../utils/ccStorage'
 import { onToast } from '../utils/toast'
 import { pushScreen } from '../utils/useAndroidBack'
@@ -9,6 +11,8 @@ const put = (key, v) => localStorage.setItem(key, JSON.stringify(v))
 const buy = (id, name, amount, date, extra) =>
   ({ id, name, amount, category: '衣類', spendType: '消費', date, ...extra })
 const button = (name) => screen.getByRole('button', { name })
+// 戻るで手前だけ閉じるのは、テーマが渡す部品の働き
+const renderInApp = (ui) => render(<ThemeProvider theme={buildTheme('light')}>{ui}</ThemeProvider>)
 const type = (value) => fireEvent.change(screen.getByLabelText('検索する言葉'), { target: { value } })
 
 let toasts, off
@@ -90,7 +94,7 @@ describe('検索', () => {
 
   it('編集を開いているときの戻るは、編集だけを閉じる', async () => {
     const onClose = vi.fn()
-    render(<SearchScreen onClose={onClose} />)
+    renderInApp(<SearchScreen onClose={onClose} />)
     type('ユニクロ')
     fireEvent.click(button(/2026\/12\/03/))
     expect(screen.getByLabelText('項目名')).toBeInTheDocument()
@@ -101,10 +105,10 @@ describe('検索', () => {
   })
 
   it('編集を画面のボタンで閉じたら、積んだ履歴も残さない', async () => {
-    render(<SearchScreen onClose={() => {}} />)
+    renderInApp(<SearchScreen onClose={() => {}} />)
     type('ユニクロ')
     fireEvent.click(button(/2026\/12\/03/))
-    expect(window.history.state).toEqual({ searchOpen: true, dialogOpen: true })
+    expect(window.history.state).toEqual({ searchOpen: true, layer: expect.any(Number), layers: [expect.any(Number)] })
     fireEvent.click(button('キャンセル'))
     await waitFor(() => expect(window.history.state).toEqual({ searchOpen: true }))
   })

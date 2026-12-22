@@ -57,6 +57,11 @@ describe('最近の値上げ', () => {
     expect(recentIncreases([partly], '2026-10')).toMatchObject([{ ym: '2026-09', from: 1000, to: 1100 }])
   })
 
+  it('戻してからまた上げても、同じ値上げを 2 回数えない', () => {
+    const again = changeAmountFrom(changeAmountFrom(raised, 1000, '2026-10'), 1200, '2026-11')
+    expect(recentIncreases([again], '2026-11').map((c) => [c.ym, c.from, c.to])).toEqual([['2026-11', 1000, 1200]])
+  })
+
   it('続けて上がったら、それぞれ出す', () => {
     const twice = changeAmountFrom(raised, 1500, '2026-10')
     expect(recentIncreases([twice], '2026-10').map((c) => [c.from, c.to])).toEqual([[1200, 1500], [1000, 1200]])

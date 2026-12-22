@@ -27,18 +27,92 @@ function syncBackHandler() {
   })
 }
 
+// ─── 段を積む・戻す ──────────────────────────────────────
+//
+// 履歴の state に持つもの
+//   settings / searchOpen / addExpenseOpen … その段で開いている画面（呼ぶ側が渡す）
+//   layer  … その段を積んだダイアログの番号
+//   layers … その段までに開いているダイアログの番号ぜんぶ
+// 画面は自分の印が、ダイアログは自分の番号が、今の段から消えたら閉じる。
+
+// 開いているダイアログ・メニュー・電卓。後ろほど手前
+let layers = []
+// ページを読み直しても履歴は残る。前の番号と重ならないよう時刻から始める
+let nextId = Date.now()
+const isOpen = (id) => layers.some((l) => l.id === id)
+
+// 自分で戻している途中なら、着いたと言える条件（戻るのは遅れて効く）
+let arrived = null
+// 戻っている間に頼まれたこと。先に積むと、いま戻している分がそれを取り消してしまう
+const waiting = []
+const whenStill = (fn) => { if (arrived) waiting.push(fn); else fn() }
+
+const listeners = new Set()
+function push(state) {
+  window.history.pushState(state, '')
+  syncBackHandler()
+  // 積んだことは popstate では分からないので、ここから知らせる
+  listeners.forEach((fn) => fn())
+}
+
+/**
+ * 条件に合う段まで 1 段ずつ戻る。もう合っていれば何もしない。
+ * until は、何も積んでいない段（state が null）では必ず真を返すこと。
+ */
+export const goBackUntil = (until) => whenStill(() => {
+  if (until(window.history.state)) return
+  arrived = until
+  window.history.back()
+})
+
 /**
  * 閉じられる画面を開くときは必ずこれを通す。
  * 履歴とシステム側の戻るの扱いを一致させるため、pushState を直接呼ばない。
  */
-export function pushScreen(state) {
-  window.history.pushState(state, '')
-  syncBackHandler()
-  listeners.forEach((fn) => fn())
+export const pushScreen = (state) => whenStill(() => {
+  const below = (window.history.state?.layers ?? []).filter(isOpen)
+  push(below.length > 0 ? { ...state, layers: below } : state)
+})
+
+/** 画面（state の名前）を、上に重なっているものごと閉じる。その画面の段が無ければ false */
+export function leaveScreen(name) {
+  if (!window.history.state?.[name]) return false
+  goBackUntil((state) => !state?.[name])
+  return true
 }
 
-// 画面を積んだことは popstate では分からないので、pushScreen からも知らせる
-const listeners = new Set()
+const place = (layer) => whenStill(() => {
+  if (layer.placed || !isOpen(layer.id)) return
+  const state = window.history.state
+  push({ ...state, layer: layer.id, layers: [...(state?.layers ?? []), layer.id] })
+  layer.placed = true
+})
+
+/** 開いているものと段をそろえる */
+function settle() {
+  // 閉じたものの段が残っていると、次の「戻る」が何も起きない回になる
+  goBackUntil((state) => !state?.layer || isOpen(state.layer))
+  // 戻るを押しても閉じなかったもの（復元の途中など）は、まだ開いているので積み直す
+  layers.forEach(place)
+}
+
+// 画面より先に受け取る。待たせていた分を積んでから見ないと、画面が閉じたと取り違える
+window.addEventListener('popstate', () => {
+  if (arrived && !arrived(window.history.state)) {
+    window.history.back()
+  } else {
+    arrived = null
+    while (!arrived && waiting.length > 0) waiting.shift()()
+  }
+
+  const kept = window.history.state?.layers ?? []
+  layers.filter((l) => l.placed && !kept.includes(l.id)).reverse().forEach((l) => {
+    l.placed = false
+    l.onBack()
+  })
+  setTimeout(settle, 0)
+})
+
 function subscribe(fn) {
   listeners.add(fn)
   window.addEventListener('popstate', fn)
@@ -51,15 +125,9 @@ function subscribe(fn) {
 /** その画面（履歴の state の名前。'addExpenseOpen' など）が開いているか */
 export const useScreenOpen = (name) => useSyncExternalStore(subscribe, () => !!window.history.state?.[name])
 
-// 開いているダイアログの数と、閉じたダイアログの段を戻している最中か
-let openDialogs = 0
-let leaving = false
-
 /**
- * ダイアログを開いている間、履歴を 1 段だけ積む。積まないと、戻るで下の画面（検索など）の
- * 段が無くなり、手前のダイアログごと閉じてしまう。
- *
- * 下の画面の印は残したまま積むので、下の画面は自分の段がまだあると分かる。
+ * 開いている間だけ段を 1 つ積む。戻るで手前の 1 枚だけを閉じるため。
+ * 画面からは呼ばない（ダイアログとメニューはテーマが、電卓は AmountField が使う）。
  *
  * @param {boolean} open
  * @param {() => void} onBack 戻るで閉じる
@@ -69,30 +137,22 @@ export function useDialogStep(open, onBack) {
   useEffect(() => { onBackRef.current = onBack })
 
   useEffect(() => {
-    if (!open) return
-    openDialogs += 1
-    // 前のダイアログの段を戻している最中（戻るは遅れて効く）なら、その段は使えない
-    if (leaving || !window.history.state?.dialogOpen) {
-      pushScreen({ ...window.history.state, dialogOpen: true })
-    }
-    const onPop = () => { if (!window.history.state?.dialogOpen) onBackRef.current() }
-    window.addEventListener('popstate', onPop)
+    if (!open) return undefined
+    const layer = { id: nextId++, placed: false, onBack: () => onBackRef.current() }
+    layers.push(layer)
+    place(layer)
     return () => {
-      window.removeEventListener('popstate', onPop)
-      openDialogs -= 1
-      // 画面の「閉じる」で閉じたときは、積んだ段を自分で片づける。すぐ次のダイアログが
-      // 開くこともあるので（編集 → 固定費のやめ方）、開かないと分かってから戻る
-      setTimeout(() => {
-        if (openDialogs > 0 || leaving || !window.history.state?.dialogOpen) return
-        leaving = true
-        window.addEventListener('popstate', () => { leaving = false }, { once: true })
-        window.history.back()
-      }, 0)
+      layers = layers.filter((l) => l !== layer)
+      // すぐ次のダイアログが開くこともある（編集 → 固定費のやめ方）。開き終えてから片づける
+      setTimeout(settle, 0)
     }
   }, [open])
 }
 
 export function useAndroidBack() {
+  // 開いたまま読み直されると、もう無いダイアログの段が履歴に残っている
+  useEffect(settle, [])
+
   useEffect(() => {
     if (!isNative()) return
 

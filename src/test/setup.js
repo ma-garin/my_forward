@@ -16,10 +16,10 @@ afterEach(async () => {
   cleanup()
   // 閉じたダイアログは、積んだ履歴を少し遅れて戻る（useDialogStep）。待たずに次へ
   // 進むと、次のテストで開いた画面を閉じてしまう
-  if (window.history.state) {
-    await new Promise((r) => { realSetTimeout(r, 30) })
-    window.history.replaceState(null, '')
-  }
+  // （何も残っていなくても 1 回は待つ。最後の片づけが、環境が無くなったあとに動く）
+  const leftover = window.history.state !== null
+  await new Promise((r) => { realSetTimeout(r, leftover ? 30 : 0) })
+  if (leftover) window.history.replaceState(null, '')
   localStorage.clear()
   sessionStorage.clear()
 })

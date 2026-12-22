@@ -1,5 +1,5 @@
 import { addMonth } from './date'
-import { amountChanges, fixedAmountFor } from './fixedCost'
+import { amountChanges } from './fixedCost'
 import { readJson } from './storage'
 
 /**
@@ -31,14 +31,18 @@ export function priceChanges(items) {
 
 /**
  * ym から見て最近（ym を含む 3 ヶ月）に上がり、ym の時点でもまだ高いもの。新しい順。
- * 元の額に戻したもの・もう解約したものは出さない。途中まで戻したものは、今の額までの差で出す。
+ *
+ * もう解約したものは出さない。上がったあとに下がっていれば、いちばん下がった額までの差で
+ * 出す（元の額まで戻したものは出ない。戻してからまた上げても、同じ値上げを 2 回数えない）。
  */
 export function recentIncreases(items, ym) {
   const since = addMonth(ym, -(RECENT_MONTHS - 1))
   const alive = items.filter((x) => !x.endYm || x.endYm >= ym)
-  const nowOf = new Map(alive.map((x) => [x.id, fixedAmountFor(x, ym)]))
-  return priceChanges(alive)
-    .filter((c) => c.ym >= since && c.ym <= ym)
-    .map((c) => ({ ...c, to: Math.min(c.to, nowOf.get(c.id)) }))
+  const changes = priceChanges(alive).filter((c) => c.ym >= since && c.ym <= ym)
+  return changes
+    .map((c) => ({
+      ...c,
+      to: Math.min(...changes.filter((x) => x.id === c.id && x.ym >= c.ym).map((x) => x.to)),
+    }))
     .filter((c) => c.to > c.from)
 }

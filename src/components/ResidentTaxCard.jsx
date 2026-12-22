@@ -56,15 +56,18 @@ function TaxSummary({ from, estimate, current, next, diff }) {
 }
 
 /** 寄付で減る分。申告のしかたで変わるので、見込みには入れずに別に出す */
-function DonationNote({ year }) {
+function DonationNote({ year, estimate }) {
+  const levy = estimate.incomeLevy - estimate.adjustment
   // 全カードの 1 年ぶんを読むので、最初の描画のあとに回す
-  const data = useAfterPaint(() => donationCredit(year), [year, getDataVersion()])
+  const data = useAfterPaint(() => donationCredit(year, levy), [year, levy, getDataVersion()])
   if (!data?.credit) return null
   const { donated, limit, credit } = data
+  // 月々は 100 円単位で引かれる。それより少なければ年額だけにする
+  const monthly = Math.floor(credit / 12 / 100) * 100
   return (
     <Box sx={{ mt: 1 }}>
       <Typography sx={{ fontSize: 13, fontWeight: 600 }}>
-        ふるさと納税の寄付分 −¥{fmt(credit)}（月およそ −¥{fmt(Math.floor(credit / 12 / 100) * 100)}）
+        ふるさと納税の寄付分 年 −¥{fmt(credit)}{monthly > 0 && `（月およそ −¥${fmt(monthly)}）`}
       </Typography>
       <Typography sx={CAPTION_SX}>
         {year}年の寄付 ¥{fmt(donated)}{donated > limit && `（上限の目安 ¥${fmt(limit)} まで）`}から出した額で、上の見込みには入れていません。確定申告をすると、一部は所得税で戻ります。
@@ -93,7 +96,7 @@ function Result({ data, onApply, onExtraSaved }) {
   const { exempt } = estimate
   return (
     <>
-      {exempt ? <ExemptSummary {...data} /> : <><TaxSummary {...data} /><DonationNote year={year} /></>}
+      {exempt ? <ExemptSummary {...data} /> : <><TaxSummary {...data} /><DonationNote year={year} estimate={estimate} /></>}
       {actual && (
         <Typography sx={{ fontSize: 13, fontWeight: 600, mt: 0.5 }}>
           6月の実際 ¥{fmt(actual.amount)}（見込みとの差 {signed(actual.diff)}）

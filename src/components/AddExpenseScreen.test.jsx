@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Dialog } from '@mui/material'
+import { ThemeProvider } from '@mui/material/styles'
 import AddExpenseScreen from './AddExpenseScreen'
 import CategoryDialog from './CategoryDialog'
+import { buildTheme } from '../theme'
 import { saveLimit, saveLivingUnit, saveVar } from '../utils/ccStorage'
 import { toDateStr, todayStr, ymOfDate } from '../utils/date'
 import { requestQuickAdd } from '../utils/quickAdd'
@@ -243,7 +245,8 @@ describe('ほかの画面との重なり', () => {
         </>
       )
     }
-    render(<Host />)
+    // 戻るで手前だけ閉じるのは、テーマが渡す部品の働き
+    render(<ThemeProvider theme={buildTheme('light')}><Host /></ThemeProvider>)
     press('5', '00', 'カテゴリ設定')
     expect(screen.getByText('カテゴリ管理')).toBeInTheDocument()
     if (how === '戻る') await back()

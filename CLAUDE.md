@@ -102,8 +102,8 @@ Kiro Spec Driven Development を使う場合は `/kiro` skill を呼び出す。
 - 月の移動: `components/MonthNav.jsx`（「今月へ」と期間の添え書きを持つ）
 - 固定費のやめ方: `components/FixedDeleteDialog.jsx`（◯月からやめる / 過去の月からも消す）
 - 固定費をいつから変えるか: `components/ScopeChoice.jsx`（カードの固定費でも家賃などでも同じ聞き方）
-- 戻るボタン: 画面は `pushScreen`、ダイアログは `useDialogStep`（`utils/useAndroidBack.js`）。
-  `history.pushState` を直接呼ばない
+- 戻るボタン: 画面は `pushScreen` / `leaveScreen`（`utils/useAndroidBack.js`）。ダイアログ・メニューは
+  テーマが渡す部品（`components/backStep.jsx`）が受け持つので何も書かない。`window.history` を直接触らない
 - 消す操作: 確認を挟まず、消してから `toastUndo` で戻せるようにする（戻せないものだけ確認）
 
 ### 仕様メモ

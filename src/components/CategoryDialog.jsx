@@ -9,7 +9,6 @@ import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown'
 import { loadCategories } from '../utils/finance'
 import { onQuickAdd } from '../utils/quickAdd'
 import { toastUndo } from '../utils/toast'
-import { useDialogStep } from '../utils/useAndroidBack'
 
 const ACTION_SX = { width: 40, height: 40, color: 'text.secondary' }
 
@@ -24,11 +23,8 @@ export default function CategoryDialog({ open, onClose, categories, onChange }) 
   const name = newCat.trim()
   const exists = categories.includes(name)
 
-  // 戻るではこの画面だけを閉じる（下の「支出を追加」に打った内容は残す）
-  useDialogStep(open, onClose)
-
   // 「支出を追加」の上で開いている間に共有などが届くと、入力画面が手前に開き直す。
-  // 裏に残ると、入力画面の「閉じる」や保存がこちらの段を閉じるのに使われてしまう
+  // 裏に残すと、入力画面を閉じたあとに出てきて何の画面か分からない
   useEffect(() => (open ? onQuickAdd(() => {
     if (window.history.state?.addExpenseOpen) onClose()
   }) : undefined), [open, onClose])

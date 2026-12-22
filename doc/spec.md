@@ -124,7 +124,8 @@ F1・F2・F5 が共有する下地を **F0** として先に作る（§1）。
 ### 計算（`src/utils/payability.js` 新設）
 ```ts
 upcomingPayments(now): { card, ym, payDate, amount, accountId }[]
-  // CARD_LIST のうち noBilling でないもの × 直近 2 請求月。
+  // CARD_LIST のうち noBilling でないもの × 今のサイクルと 3 つ前まで（UNPAID_MONTHS_BACK）。
+  // 1〜3 日締め・月末払いだと、年末年始の休みで 1/4 に延びた請求が 3 つ前の請求月になる。
   // 締め日を過ぎている（isClosed）かつ payDate が今日以降。
   // amount = getCCTotal(card.id, ym).total（確定額。予測は使わない）
 
@@ -143,7 +144,7 @@ paymentCoverage(now): {
 ### 画面
 - 家計タブ、純資産カード（`kk.networth`）の **直前**に `kk.payability` 「引き落とし予定」カード。
   `upcomingPayments` が空なら描かない
-- 行: `10/10  JCB  ¥83,200  →  ¥16,800`。不足行は金額を `error.main`、カード見出しに「不足 ¥22,200」
+- 行: `10/13  JCB  ¥83,200  →  ¥16,800`。不足行は金額を `error.main`、カード見出しに「不足 ¥22,200」
 - 既存リマインダー（`reminders.js` の支払日前夜通知）の本文末尾に、不足があれば
   「口座残高 ¥61,000・不足 ¥22,200」を足す。計算は `paymentCoverage` を呼ぶ（別に書かない）
 
