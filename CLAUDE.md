@@ -13,8 +13,8 @@
 - 結論を1行目に置く。理由・経緯は聞かれてから書く
 - **「無い・できない・走らない」と言う前に実物を読む。** 回し方はワークフロー
   本体（`.github/workflows/*.yml` の `on:` と先頭コメント）に書いてある
-- APK 配布は `git push origin origin/main:refs/heads/claude/apk-<PR番号>`
-  （Actions API の dispatch は権限が無く 403）
+- APK 配布は `git push origin origin/main:refs/heads/claude/apk-<PR番号>`、
+  Web 版は `claude/pages-<PR番号>`（Actions API の dispatch は権限が無く 403）
 - **リリース公開＝利用者に届いた、ではない。** アプリの更新確認は
   `settings/AppInfo.jsx` の手動ボタンのみ（起動時チェックも通知も無い）
 - **報告の時刻は JST（UTC+9）で書く。** GitHub API・Actions の時刻（`published_at` 等、
@@ -40,14 +40,21 @@ Kiro Spec Driven Development を使う場合は `/kiro` skill を呼び出す。
 ## Quick Reference
 
 ### Key Utils（finance.js）
-- `newId()` — ID生成 / `fmt(n)` — 金額フォーマット / `ymStr(y,m)` — YYYY-MM生成
-- `isActiveForYm(item, ym)` — 固定費が指定月に有効か / `getCCTotal(cardId, ym)` — クレカ合計
+- `newId()` — ID生成 / `fmt(n)` — 金額フォーマット / `getCCTotal(cardId, ym)` — クレカ合計
+- `salaryBreakdown(data, ym)` — 支給・控除・手取りの内訳。税額表が支給月で変わるので `ym` が要る
+
+### Key Utils（date.js / storage.js / toast.js）
+- `todayStr()` / `toDateStr(d)` / `ymStr(y,m)` / `addMonth(ym,n)` — 日付はここだけ。
+  `toISOString()` で今日を作らない（UTC なので朝 9 時まで前日になる）
+- `writeItem` / `writeJson` — localStorage への書き込みは必ずこれ。書けたかを返し、版数も上がる
+- `toast(msg)` / `toastUndo(msg, undo)` — 画面の下の知らせ。画面ごとに Snackbar を置かない
 
 ### Key Utils（ccStorage.js）
 - `billingYmForCard(date, cardId, fallbackYm)` — 日付+カード → 請求月。
   `getBillingYmForDate` の第2引数は締め日（数値）なので、カードIDを渡さないこと
-- `upsertFixedItem` / `upsertVarItem` — 保存とカード移動。画面ごとに移動手順を書かない
-- `bumpDataVersion()` — 保存関数を足したら必ず呼ぶ（タブ間の反映に使う）
+- `fixedForYm(cardId, ym)` — その月の固定費を、その月の金額で返す。月を見せる画面はこれで読む
+- `upsertFixedItem` / `upsertVarItem` / `removeFixedItem` / `removeVarItem` — 保存・カード移動・
+  削除（`undo` つき）。画面ごとに手順を書かない
 
 ### 単一の事実は1箇所に置く
 過去の不具合はどれも「1つの事実が2箇所にあり、片方だけ更新された」形だった
@@ -60,7 +67,11 @@ Kiro Spec Driven Development を使う場合は `/kiro` skill を呼び出す。
 | 週予算 | `cc_living_unit`（`loadLivingUnit` / `saveLivingUnit`） |
 | 明暗の判定 | `utils/useColorMode.js`（スプラッシュは結果の色 `cc_theme_bg` を読むだけ） |
 | 支払い元の一覧 | `cc_cards`（`loadCards` / `saveCards`。`CARDS` / `CARD_LIST` は中身を入れ替える） |
+| 家計の月の区切り | `cc_cards` の `primary: true`（`primaryCard()` / `primaryCutoffDay()`）。`'jcb'` を直書きしない |
 | 今どの請求月か | `finance.currentBillingYm(cutoffDay)` |
+| 固定費のその月の金額 | `utils/fixedCost.js` の `fixedAmountFor(item, ym)`（`amount` は今の金額。過去は `amountHistory`） |
+| 税率・控除・標準報酬月額の表 | `utils/taxTables.js`（年度つき・出典つき）。画面や計算の側に数字を書かない |
+| 保存できたか | `utils/storage.js` の `writeItem` の戻り値。失敗の知らせは `ToastHost` が出す |
 | その月の手取り | `utils/income.js` の `takeHomeFor(ym)`（実績があれば実績・無ければ見込み） |
 | 合計に足す額 | `finance.signedAmount(item)`（返金はマイナス・振替は 0）。行ごとに書かない |
 | その月の収支 | `utils/monthly.js` の `monthlyBalance(ym)`（年次はこれを 12 ヶ月ぶん積む） |
@@ -75,6 +86,9 @@ Kiro Spec Driven Development を使う場合は `/kiro` skill を呼び出す。
 - 編集フォーム: `components/ExpenseDialog.jsx`
 - 金額入力: `components/AmountField.jsx`（`CalcPad` の値は ref で渡す）
 - 支払い元の選択チップ: `components/CardChips.jsx`（折り返し・選択色・隠したカードの扱いを持つ）
+- 月の移動: `components/MonthNav.jsx`（「今月へ」と期間の添え書きを持つ）
+- 固定費のやめ方: `components/FixedDeleteDialog.jsx`（◯月からやめる / 過去の月からも消す）
+- 消す操作: 確認を挟まず、消してから `toastUndo` で戻せるようにする（戻せないものだけ確認）
 
 ### 仕様メモ
 - 消費分類（消費/投資/浪費）は変動費のみ。固定費は持たない

@@ -70,6 +70,8 @@ export function buildTheme(mode = 'light') {
           // 面と淡色は CSS 変数で配る。画面側は var(--…) を書くだけで
           // 明暗の両方に追随する（sx ごとに mode を見る分岐を持たない）。
           ':root': {
+            // 日付の選択やスクロールバーなど、ブラウザが描く部品の明暗
+            colorScheme: mode,
             '--bg-paper': palette.background.paper,
             '--surface-subtle': palette.surface.subtle,
             '--surface-muted': palette.surface.muted,
@@ -123,16 +125,25 @@ export function buildTheme(mode = 'light') {
         styleOverrides: {
           root: {
             minWidth: 0,
-            '&.Mui-selected': {
-              color: mode === 'dark' ? palette.primary.light : '#37474f',
+            // 色の差だけだと、どのタブにいるか屋外で見分けられない。
+            // アイコンの下地と文字の太さでも示す
+            '& .MuiSvgIcon-root': {
+              boxSizing: 'content-box',
+              padding: '3px 16px',
+              borderRadius: 16,
             },
+            '&.Mui-selected': {
+              color: mode === 'dark' ? palette.primary.light : palette.primary.dark,
+              '& .MuiSvgIcon-root': { backgroundColor: palette.divider },
+            },
+          },
+          label: {
+            fontSize: 11,
+            // 選ぶと文字が大きくなる既定をやめ、押すたびに並びが動かないようにする
+            '&.Mui-selected': { fontSize: 11, fontWeight: 700 },
           },
         },
       },
     },
   })
 }
-
-export const classicTheme = buildTheme('light')
-
-export default classicTheme

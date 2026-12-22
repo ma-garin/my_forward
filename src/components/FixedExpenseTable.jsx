@@ -7,9 +7,10 @@ import { fmt } from '../utils/finance'
 function recurrenceNotes(item) {
   const notes = []
   const rec = item.recurrence ?? 'monthly'
-  if (rec === 'monthly' && item.startYm) notes.push(`${item.startYm.replace('-', '/')}〜`)
+  if (rec === 'monthly' && item.startYm && !item.endYm) notes.push(`${item.startYm.replace('-', '/')}〜`)
   if (rec === 'interval') notes.push(`${item.intervalMonths}ヶ月ごと${item.baseYm ? `（基準 ${item.baseYm.replace('-', '/')}）` : ''}`)
   if (rec === 'once' && item.targetYm) notes.push(`${item.targetYm.replace('-', '/')}のみ`)
+  if (item.endYm) notes.push(`${item.endYm.replace('-', '/')}で終了`)
   return notes
 }
 
@@ -37,8 +38,8 @@ export default function FixedExpenseTable({ fixedList, onEdit, onDelete, billedI
   }, [fixedList])
 
   if (fixedList.length === 0) return (
-    <Typography variant="caption" color="text.disabled" sx={{ py: 1, display: 'block' }}>
-      固定費を追加してください
+    <Typography variant="caption" color="text.secondary" sx={{ px: 2, py: 1.5, display: 'block' }}>
+      この月の固定費はありません。見出しの＋から追加できます
     </Typography>
   )
 
@@ -46,7 +47,7 @@ export default function FixedExpenseTable({ fixedList, onEdit, onDelete, billedI
     <Box>
       {grouped.map(({ key, items, total }) => (
         <Box key={key}>
-          <ExpenseGroupHeader label={key === '—' ? '支払日未設定' : `毎月${key}日`} total={total} />
+          <ExpenseGroupHeader label={key === '—' ? '支払日未設定' : `${key}日払い`} total={total} />
           {items.map(item => (
             <ExpenseRow
               key={item.id}

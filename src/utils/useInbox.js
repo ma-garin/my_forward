@@ -15,8 +15,8 @@ export function useInbox() {
     // Web 版には取り込み元が無い。受信箱が変わるのは承認・無視のときだけで、
     // そこでは下の accept / dismiss が state を更新している
     if (!isCaptureAvailable()) return
-    const records = await getRecords()
-    setDrafts(ingestNotifications(records).inbox)
+    const { changed, inbox } = ingestNotifications(await getRecords())
+    if (changed) setDrafts(inbox)
   }, [])
 
   useEffect(() => {
@@ -32,13 +32,23 @@ export function useInbox() {
     }
   }, [scan])
 
+  // 保存できなければ投げる（下書きは残る）。確認ダイアログは閉じずに待つ
   const accept = useCallback((id, overrides) => {
     const result = acceptDraft(id, overrides)
     setDrafts(loadInbox())
     return result
   }, [])
 
-  const dismiss = useCallback((id) => setDrafts(dismissDraft(id)), [])
+  const dismiss = useCallback((id) => {
+    const { undo } = dismissDraft(id)
+    setDrafts(loadInbox())
+    return {
+      undo: () => {
+        undo()
+        setDrafts(loadInbox())
+      },
+    }
+  }, [])
 
   return { drafts, accept, dismiss, reload: scan }
 }

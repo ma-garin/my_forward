@@ -1,35 +1,57 @@
 name: Deploy to GitHub Pages
 
-# 自動では走らせない。手動実行（Actions タブの Run workflow）だけ。
-# main への push で毎回デプロイしない方針にした。
+# 自動では走らせない。main への push で毎回デプロイしない方針。
+#
+# Web 版を更新するときだけ、claude/pages-* ブランチに main の内容を push して回す
+# （APK の claude/apk-* と同じ配り方。Actions の画面を開かずに git だけで済む）。
+#   git push origin origin/main:refs/heads/claude/pages-<PR番号>
+#
+# このブランチは公開のためだけのもので、開発では使わない。
+# Actions の画面の Run workflow からも回せる。
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - 'claude/pages-*'
+
+# 公開先は 1 つなので、どのブランチから回しても 1 本ずつ進める。
+# 走っているものは止めない（公開を途中で切らない）
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
-      contents: write
+      contents: write # gh-pages ブランチに置くため
     steps:
       # 変更履歴をコミットから作るので、全履歴が要る（既定の浅いクローンだと
       # 直近 1 コミットしか見えず、履歴が 1 件しか出ない）
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+          # 履歴はタグ（android-N）の間のコミットで区切る
+          fetch-tags: true
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: '22'
 
+      # npm install だと package-lock.json と違う版が入り、手元で確かめたものと変わりうる
       - name: Install dependencies
-        run: npm install
+        run: npm ci
+
+      - name: Test
+        run: npm test
 
       - name: Build
         run: npm run build
 
       - name: Deploy to GitHub Pages
-        uses: peaceiris/actions-gh-pages@v4
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./dist

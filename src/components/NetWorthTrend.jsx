@@ -1,5 +1,6 @@
 import { Box, Typography, Stack } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
+import { monthsBetween } from '../utils/date'
 import { fmt } from '../utils/finance'
 
 /**
@@ -14,7 +15,8 @@ const W = 300
 const H = 76
 const PAD = 8
 
-const label = (ym) => `${Number(ym.split('-')[1])}月`
+const month = (ym) => `${Number(ym.slice(5))}月`
+const yearMonth = (ym) => `${Number(ym.slice(0, 4))}年${month(ym)}`
 
 export default function NetWorthTrend({ history }) {
   const theme = useTheme()
@@ -25,17 +27,22 @@ export default function NetWorthTrend({ history }) {
   const max = Math.max(...values)
   const span = max - min || 1
 
-  const x = (i) => PAD + (i * (W - PAD * 2)) / (history.length - 1)
-  const y = (v) => H - PAD - ((v - min) / span) * (H - PAD * 2)
-
-  const points = history.map((s, i) => `${x(i).toFixed(1)},${y(s.value).toFixed(1)}`)
-  const line = `M${points.join(' L')}`
-  const area = `${line} L${x(history.length - 1).toFixed(1)},${H} L${x(0).toFixed(1)},${H} Z`
-
   const last = history[history.length - 1]
   const first = history[0]
+
+  // 横は月の間隔で置く。開かなかった月は記録が無いので、点の順番で並べると
+  // 半年ぶんの変化がひと月で起きたように見える
+  const x = (ym) => PAD + (monthsBetween(first.ym, ym) * (W - PAD * 2)) / monthsBetween(first.ym, last.ym)
+  const y = (v) => H - PAD - ((v - min) / span) * (H - PAD * 2)
+
+  const points = history.map((s) => `${x(s.ym).toFixed(1)},${y(s.value).toFixed(1)}`)
+  const line = `M${points.join(' L')}`
+  const area = `${line} L${x(last.ym).toFixed(1)},${H} L${x(first.ym).toFixed(1)},${H} Z`
+
   const diff = last.value - first.value
   const stroke = theme.palette.primary.main
+  // 年をまたぐと「8月〜8月」になって分からない
+  const label = first.ym.slice(0, 4) === last.ym.slice(0, 4) ? month : yearMonth
 
   return (
     <Box sx={{ mt: 1 }}>
@@ -63,15 +70,16 @@ export default function NetWorthTrend({ history }) {
         <path d={area} fill={stroke} opacity={0.12} />
         <path d={line} fill="none" stroke={stroke} strokeWidth={2}
           strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-        <circle cx={x(history.length - 1)} cy={y(last.value)} r={3.5}
-          fill={stroke} vectorEffect="non-scaling-stroke" />
+        {/* 横だけ伸びるので circle は楕円になる。長さ 0 の線の丸い端で点を打つ */}
+        <path d={`M${x(last.ym)},${y(last.value)} h0`} stroke={stroke} strokeWidth={7}
+          strokeLinecap="round" vectorEffect="non-scaling-stroke" />
       </Box>
 
       <Stack direction="row" justifyContent="space-between">
-        <Typography variant="caption" color="text.disabled" sx={{ fontSize: 10 }}>
+        <Typography variant="caption" color="text.secondary" sx={{ fontSize: 11 }}>
           最小 ¥{fmt(min)}
         </Typography>
-        <Typography variant="caption" color="text.disabled" sx={{ fontSize: 10 }}>
+        <Typography variant="caption" color="text.secondary" sx={{ fontSize: 11 }}>
           最大 ¥{fmt(max)}
         </Typography>
       </Stack>

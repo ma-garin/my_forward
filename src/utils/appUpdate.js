@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { Filesystem, Directory } from '@capacitor/filesystem'
+import { readJson, writeJson } from './storage'
 
 const REPO = 'ma-garin/my_forward'
 
@@ -25,6 +26,29 @@ function tagNumber(tag) {
   return m ? parseInt(m[1], 10) : null
 }
 
+// ─── 前に確認した日時 ───
+
+// この端末のアプリの話なので、バックアップの対象（cc_ などの前置き）に入れない。
+// 入れると、別の端末へ復元したときに「確認済み」まで引き継いでしまう
+const CHECKED_AT_KEY = 'app_update_checked_at'
+const CHECK_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000
+
+/** 前に確認できた日時。まだ無ければ null */
+export function lastUpdateCheckAt() {
+  const at = new Date(readJson(CHECKED_AT_KEY, ''))
+  return Number.isNaN(at.getTime()) ? null : at
+}
+
+/**
+ * 「更新を確認」を促すか。前の確認から 7 日以上たっているか、一度も確認していない。
+ * 促すだけで、通信は利用者が押したときにしかしない。Web 版は開けば最新なので促さない。
+ */
+export function isUpdateCheckDue(now = new Date()) {
+  if (!Capacitor.isNativePlatform()) return false
+  const last = lastUpdateCheckAt()
+  return !last || now.getTime() - last.getTime() >= CHECK_INTERVAL_MS
+}
+
 /**
  * 最新リリースを問い合わせて、今のビルドと比べる。
  * これはユーザーが明示的に押したときだけ走る唯一の外部通信で、家計データは送らない。
@@ -41,6 +65,8 @@ export async function checkForUpdate() {
   const data = await res.json()
   const latest = tagNumber(data.tag_name)
   const current = buildNumber()
+  // 答えが返ってきたときだけ。通信できなかったのを「確認した」ことにしない
+  writeJson(CHECKED_AT_KEY, new Date().toISOString(), { bump: false, quiet: true })
 
   return {
     current,

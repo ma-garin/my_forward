@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 8.1 以下のバックアップは端末で暗号化されず、暗号化を条件にする指定も
+         解釈できない（指定すると読み込みに失敗する）。家計のデータを平文で預けないよう止める。
+         Android 9 以上は values-v28 で有効にする -->
+    <bool name="allow_backup">false</bool>
+</resources>

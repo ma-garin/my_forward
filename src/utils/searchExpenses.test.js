@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { searchExpenses, monthlyTotals, matches } from './searchExpenses'
+import { collectExpenses, filterExpenses, monthlyTotals, matches } from './searchExpenses'
+
+const searchExpenses = (query, { cardId, ...range }) => filterExpenses(collectExpenses(range), query, cardId)
 
 beforeEach(() => localStorage.clear())
 
@@ -39,6 +41,13 @@ describe('横断検索', () => {
     putFixed('jcb', [{ id: 'f1', name: 'Netflix', amount: 1590, recurrence: 'once', targetYm: '2026-07' }])
     expect(searchExpenses('netflix', { toYm: '2026-08', months: 1 }).count).toBe(0)
     expect(searchExpenses('netflix', { toYm: '2026-07', months: 1 }).count).toBe(1)
+  })
+
+  it('値上げした固定費は、その月の金額で足す', () => {
+    putFixed('jcb', [{ id: 'f1', name: 'Netflix', amount: 1590, amountHistory: [{ until: '2026-07', amount: 990 }] }])
+    const { hits, total } = searchExpenses('netflix', { toYm: '2026-08', months: 2 })
+    expect(hits.map((h) => [h._ym, h.amount])).toEqual([['2026-08', 1590], ['2026-07', 990]])
+    expect(total).toBe(2580)
   })
 
   it('支払先・分類でも引ける', () => {

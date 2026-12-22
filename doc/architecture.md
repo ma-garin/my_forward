@@ -9,21 +9,18 @@
 | タブ | コンポーネント | 概要 |
 |------|--------------|------|
 | クレカ（tab 0） | `src/tabs/CreditCard.jsx` | クレカ固定費・変動費の管理・集計 |
-| 家計（tab 1） | `src/tabs/Kakeibo.jsx` | 収支サマリー・2枚合計・生活費・全カードのカテゴリ分析 |
-| 支出一覧（tab 2） | `src/tabs/Cashflow.jsx` | 固定費+変動費を横断した月次明細・集計 |
-| 給与（tab 3） | `src/tabs/SalarySimulation.jsx` | 手取りシミュレーション・残業時間入力 |
+| 家計（tab 1） | `src/tabs/Kakeibo.jsx` | 収支サマリー・支出合計・引き落とし予定・資産・生活費・全カードのカテゴリ分析。月は**請求月** |
+| 支出一覧（tab 2） | `src/tabs/Cashflow.jsx` | 固定費+変動費を横断した月次明細・集計。月は**使った日の暦月** |
+| 給与（tab 3） | `src/tabs/SalarySimulation.jsx` | 手取りシミュレーション・残業時間・賞与・社会保険料と住民税の予告 |
 
-設定はドロワー（右スライド）で開く。`src/settings/` 配下。
+設定はドロワー（右スライド）で開く。`src/settings/` 配下。最初のタブ以外と設定は
+`React.lazy` で分け、空き時間に先読みする（起動時に読む JS を減らす）。
 
 画面のカードは 設定 → 表示するカード で個別にオフにできる
 （`utils/cardVisibility.js`。保存するのは隠している id だけなので、
 カードを増やしても既定で表示される）。支払い元（JCB・PayPay 等）は
 カード設定のスイッチで並びから隠せる。隠すのは並びだけで、合計や家計タブの
 合算からは外さない（外すと隠したとたんに支出が減って見える）。
-
-画面のカードは 設定 → 表示するカード で個別にオフにできる
-（`utils/cardVisibility.js`。保存するのは隠している id だけなので、
-カードを増やしても既定で表示される）。
 
 ## タブの保持と再構築
 
@@ -32,47 +29,69 @@
 
 - 一度開いたタブは DOM に残す。pane の要素参照を `useMemo` で固定しているので、
   隠れているタブは再レンダーされない
-- `ccStorage` の `getDataVersion()` は保存のたびに増える。前回描画時から版数が
-  変わったタブだけ `key` を進めて作り直す（＝タブをまたいだ変更は反映される）
+- `getDataVersion()`（`utils/dataVersion.js`）は保存のたびに増える。前回描画時から
+  版数が変わったタブだけ `key` を進めて作り直す（＝タブをまたいだ変更は反映される）。
+  離れるタブは、離れる時点の版数を見た扱いにする。自分で保存した変更で自分を
+  作り直すと、戻ったときに開いていた場所を失う
+- 作り直しても残したい画面の状態（見ている月・選んだカード・開閉）は
+  `useStickyState(key, initial)` に置く。メモリだけに持ち、日付が変わったら捨てる
+  （翌日に開いたとき、前の日に見ていた月のままにしない）
 - 切替アニメーションは持たない（iOS のタブバーと同じ即時切替）
 
 重い集計（年間サマリー 12 ヶ月・支出トレンド 6 ヶ月）は `utils/useAfterPaint.js`
 で初回描画の後に回す。画面を先に出し、集計は空き時間で差し替える。
 
+## 画面の外枠が受け持つこと
+
+| 部品 | 役割 |
+|------|------|
+| `components/ToastHost.jsx` | 画面の下の知らせ。アプリに 1 つだけ。`utils/toast.js` の `toast` / `toastUndo` で出す。**保存の失敗もここが出す**（画面ごとに任せると、知らせない画面が必ず出る） |
+| `components/ErrorBoundary.jsx` | 各タブと設定ページを包む。1 枚のカードの例外でアプリ全体が真っ白になるのを防ぎ、その場からデータを書き出せる |
+
+**消す操作は確認を挟まない。** 消してから「元に戻す」を出す（`toastUndo`）。
+確認ダイアログは毎回同じ答えになり、読まずに押す癖がつく。残しているのは
+戻せないもの（復元・カードの削除）と、選んでもらうもの（固定費をいつからやめるか:
+`FixedDeleteDialog`）だけ。
+
 ## コンポーネントツリー（主要部分）
 
 ```
-App.jsx
-├── CreditCard.jsx        # クレカタブ本体
-│   ├── FixedExpenseTable # 固定費リスト（内部。ExpenseRow を使う）
-│   ├── InboxCard         # 未確定の支出（カード利用通知から）
-│   ├── VarExpenseTable   # 変動費リスト（CCExpenseViews.jsx）
-│   ├── DailyBarChart     # 日別棒グラフ（CCExpenseViews.jsx）
-│   ├── AddExpenseScreen  # 支出追加のフルスクリーン入力（内部）
-│   ├── YearlySummary     # 年間サマリー（内部）
-│   ├── SpendTypeChart    # 消費分類グラフ（CategoryViews.jsx）
-│   ├── CategoryChart     # カテゴリ別グラフ（CategoryViews.jsx）
-│   ├── CategoryBreakdown # カテゴリ別集計（CategoryViews.jsx）
-│   ├── LivingExpenseCard # 生活費カード（LivingExpenseCard.jsx）
-│   └── BudgetBreakdown   # 予算内訳（BudgetBreakdown.jsx）
-├── Kakeibo.jsx           # 家計タブ本体（全カードを合算）
-│   ├── IncomeSummaryCard # 収支サマリー
-│   ├── DiagnosisCard     # 家計診断（5観点の採点。utils/diagnosis.js）
-│   ├── CombinedSummary   # 2枚合計・固定費内訳
-│   ├── LivingExpenseCard
-│   ├── MonthlyTrendCard  # 支出トレンド（6ヶ月・前年同月の点線つき）
-│   ├── YearlyReviewCard  # 年次の振り返り（年間の収入・支出・貯蓄率）
-│   ├── FixedInventoryCard # 固定費の棚卸し（年額換算・値上げ検知）
-│   ├── NetWorthCard      # 純資産（NetWorthTrend で推移の折れ線）
-│   ├── SpendTypeChart / CategoryChart / CategoryBreakdown
-├── Cashflow.jsx          # 支出一覧タブ本体
-└── SalarySimulation.jsx  # 給与タブ本体
+App.jsx                       # 外枠。タブ・設定ドロワー・ToastHost・ErrorBoundary
+├── CreditCard.jsx            # クレカタブ本体（保存と月の切替だけ。表示は下の部品）
+│   ├── InboxCard             # 未確定の支出（カード利用通知から）
+│   ├── CardSummaryCard       # 使用額・着地の見込み・上限・今週の生活費
+│   ├── IcGapCard             # チャージと記録の差（交通系 IC・電子マネー）
+│   ├── StatementReconcile    # 明細と突合（締めが終わった月だけ）
+│   ├── BudgetBreakdown       # 予算内訳
+│   ├── SubscriptionCard      # サブスクの提案
+│   ├── FixedExpenseTable     # 固定費の一覧
+│   ├── DailyBarChart / VarExpenseTable   # 日別グラフ・変動費の一覧（CCExpenseViews.jsx）
+│   ├── SpendTypeChart / CategoryChart / CategoryBreakdown   # CategoryViews.jsx
+│   ├── YearlySummary         # 年間サマリー
+│   └── AddExpenseScreen      # 支出追加のフルスクリーン入力（右下の＋・ショートカット・共有）
+├── Kakeibo.jsx               # 家計タブ本体（全カードを合算）
+│   ├── IncomeSummaryCard     # 収支サマリー（入った → 出た → 残った）
+│   ├── DiagnosisCard         # 家計診断（5 観点の採点。utils/diagnosis.js）
+│   ├── CombinedSummary       # 支出合計・カードを通さない固定費・手取りの実績
+│   ├── PayabilityCard        # 引き落とし予定（残高で足りるか）
+│   ├── NetWorthCard          # 純資産（NetWorthTrend で推移の折れ線）
+│   ├── LivingExpenseCard     # 生活費（今週 / 請求月）
+│   ├── MonthlyTrendCard      # 支出トレンド（6 ヶ月・前年同月の点線つき）
+│   ├── YearlyReviewCard      # 年次の振り返り（年間の収入・支出・貯蓄率）
+│   ├── FurusatoCard          # ふるさと納税（上限の目安と残り）
+│   ├── FixedInventoryCard    # 固定費の棚卸し（年額換算・値上げ検知）
+│   └── SpendTypeChart / CategoryChart / CategoryBreakdown
+├── Cashflow.jsx              # 支出一覧タブ本体
+│   └── SearchScreen          # 横断検索
+└── SalarySimulation.jsx      # 給与タブ本体
+    ├── ShahoCard             # 9 月からの社会保険料
+    └── ResidentTaxCard       # 6 月からの住民税
 ```
 
 設定画面:
 ```
 SettingsMain.jsx → SalarySettings.jsx / CardSettings.jsx / DataSettings.jsx
-                 → SalaryHistory.jsx（給与履歴グラフ）/ AppInfo.jsx
+                 → SalaryHistory.jsx（給与履歴グラフ・明細 PDF の取り込み）/ AppInfo.jsx
 ```
 
 ## 共通コンポーネント（重要）
@@ -83,18 +102,29 @@ SettingsMain.jsx → SalarySettings.jsx / CardSettings.jsx / DataSettings.jsx
 |--------------|------|------|
 | `ExpenseRow` | `components/CCExpenseViews.jsx` | 固定費・変動費で共通の 1 行 |
 | `ExpenseGroupHeader` | 同上 | グループ見出し（変動費=日付 / 固定費=支払日） |
-| `ExpenseDialog` | `components/ExpenseDialog.jsx` | 固定費・変動費・カテゴリ別集計の編集ダイアログ |
-| `AmountField` / `CalcPad` | `components/AmountField.jsx` | 金額入力（電卓シート） |
+| `useExpenseEditor` | `components/useExpenseEditor.jsx` | 行の編集・削除・元に戻す。一覧を出す画面（クレカ・支出一覧・検索・カテゴリの内訳）はどれもこれを使う |
+| `ExpenseDialog` | `components/ExpenseDialog.jsx` | 固定費・変動費の編集フォーム |
+| `FixedDeleteDialog` | `components/FixedDeleteDialog.jsx` | 固定費のやめ方（◯月からやめる / 過去の月からも消す） |
+| `AmountField` / `CalcPad` | `components/AmountField.jsx` | 金額入力（電卓シート）。文字列と計算は `utils/amount.js` |
 | `CardChips` | `components/CardChips.jsx` | 支払い元の選択チップ（クレカタブの切替・手動入力・編集ダイアログ）。折り返しと、今選んでいるカードは隠されていても出す扱いをここに持つ |
 | `SwipeRow` | `components/SwipeRow.jsx` | 行タップ + 左スワイプ削除 |
-| `MonthNav` | `components/MonthNav.jsx` | 月ナビ（前後移動 + 年月タップで直接ジャンプ） |
+| `MonthNav` | `components/MonthNav.jsx` | 月ナビ（前後移動・年月タップで直接ジャンプ・「今月へ」・期間の添え書き） |
+| `CardHeaderBar` / `CollapsibleHeader` | `components/` | カードの見出し。`onToggle` を渡すと開閉できる。見出しに操作ボタンを並べるときは `CollapsibleHeader` の `actions` |
+| `WeeklyBudgetDialog` | `components/WeeklyBudgetDialog.jsx` | 週予算の編集（生活費カードと支出合計のどちらからも同じもの） |
+| `SalaryFields` | `components/SalaryFields.jsx` | 給与タブと給与設定で共通の入力欄。読み書きは `utils/useSalaryMonth.js` |
+| `RemainingHint` | `components/RemainingHint.jsx` | 金額を打った時点の、週予算とカード上限の残り |
 | `SearchScreen` | `components/SearchScreen.jsx` | 全カード・全期間の横断検索（支出一覧タブの虫めがね） |
 
 ### 行の操作
 
-`ExpenseRow` は行タップで編集、左スワイプで削除。
+`ExpenseRow` は行タップで編集、左スワイプで削除（編集画面の「削除」からも消せる）。
 右下に固定表示される FAB が行内の小さなボタンと重なるため、
 ボタンを置かず行全体をタップ領域にしている。
+
+複数のカードを並べる画面は、行に `_type`（`'fixed' | 'var'`）・`_cardId`・
+`_ym`（請求月）を付けて `useExpenseEditor` に渡す。保存のときは必ず保存済みの
+元データを読み直して、画面で直した項目だけを重ねる（表示用の値を書き戻すと、
+振替の印や値上げの記録が落ちる）。
 
 ### CalcPad の値の受け渡し
 
@@ -104,25 +134,42 @@ props で渡すと 1 タップごとに props が変わって `memo` が必ず�
 
 ## データフロー
 
-- 全データは localStorage に保存（サーバー通信なし）
+- 全データは localStorage に保存（サーバー通信なし。通信は「更新を確認」を押したときだけ）
+- `src/utils/date.js` — 日付と年月。「今日」は端末の時刻で作る（`toISOString` は UTC なので、
+  朝 9 時まで前日になる）
+- `src/utils/storage.js` — localStorage への書き込みの入口。書けたかを必ず返す
 - `src/utils/finance.js` — 給与計算ロジック・共有関数
-- `src/utils/income.js` — その月の手取り（実績があれば実績・無ければ見込み）
+- `src/utils/taxTables.js` — 源泉徴収・基礎控除・住民税・標準報酬月額の表（年度つき・出典つき）
+- `src/utils/income.js` — その月の手取り（実績があれば実績・無ければ見込み）と給与の内訳
 - `src/utils/monthly.js` — その月の収支・生活費予算。年次はこれを 12 ヶ月ぶん積む
+- `src/utils/cardCycle.js` — クレカタブが 1 枚 × 1 請求月を見せるのに要るものをまとめて読む
+- `src/utils/cyclePeriod.js` — 請求月に入る利用日の範囲（見出しの「12/16〜1/15」）
+- `src/utils/expenseTotals.js` — 項目別の集計と割合・返金が上回ったときの表記
+- `src/utils/fixedCost.js` — 固定費の「その月に効くか」「その月の金額」
 - `src/utils/statement.js` — カード明細との突合（記録と請求額の差）
 - `src/utils/ccStorage.js` — クレカ・生活費・サマリー用ストレージ関数
-- `src/utils/parseSalaryPdf.js` — 給与明細PDF解析（SalaryHistory から動的 import）
+- `src/utils/salaryHistory.js` — 取り込んだ給与明細と源泉徴収票の読み書き
+- `src/utils/parseSalaryPdf.js` — 給与明細 PDF を開いて文字と座標を取り出す（SalaryHistory から動的 import）
+- `src/utils/salarySlip.js` — 文字と座標から値を読む。読めない項目は null にして画面で知らせる
+- `src/utils/trySave.js` — 保存処理を呼び、保存できたかを返す（失敗したら入力画面を閉じない）
 - `src/utils/useAfterPaint.js` — 重い集計を初回描画の後に回すフック
 
-### 保存先の移し替え
+### 保存・移動・削除
 
 カード（支払い方法）を変更したときの移動は `ccStorage` に集約している。
 画面ごとに手順を書き分けると挙動が食い違うため、必ずこれを通すこと。
 
 | 関数 | 用途 |
 |------|------|
-| `upsertFixedItem({ item, fromCard, toCard })` | 固定費の保存・カード移動（引き落とし済みチェックも追随） |
-| `upsertVarItem({ item, fromCard, fromYm, toCard })` | 変動費の保存・カード移動（請求月を再計算） |
+| `upsertFixedItem({ item, fromCard, toCard, viewYm, scope })` | 固定費の保存・カード移動（引き落とし済みチェックも追随）。金額を変えたとき `scope: 'from'` なら `viewYm` から先だけ、`'all'` なら過去の月も直す |
+| `upsertVarItem({ item, fromCard, fromYm, toCard })` | 変動費の保存・カード移動。請求月は日付とカードから**毎回**決め直し、入れた月を返す |
+| `removeFixedItem({ id, cardId, lastYm? })` | 固定費の終了（`lastYm` まで残す）・削除。`undo` を返す |
+| `removeVarItem({ id, cardId, ym })` | 変動費の削除。`undo` を返す |
 | `billingYmForCard(date, cardId, fallbackYm)` | 日付とカードから請求月を求める |
+| `rebucketVar(cardId, cutoffDay)` | 締め日を変えたとき、記録を新しい請求月へ置き直す |
+
+書けなかったときは `SaveFailedError` を投げる。カードをまたぐ移動は、移す先に
+書けてから元を消す（途中で止まっても記録が消えない）。
 
 `getBillingYmForDate(dateStr, cutoffDay)` の第 2 引数は **締め日（数値）**。
 カード ID を渡すと締め日判定が効かないので、通常は `billingYmForCard` を使う。
@@ -286,6 +333,18 @@ loadCards() / saveCards(list) / cardHasRecords(cardId)
 
 記録のある支払い元を消すと、その固定費・変動費はどの画面にも出なくなる
 （データ自体は残る）。`cardHasRecords` で確かめて、消す前に確認を出す。
+最後の 1 枚は消せない。
+
+カードに足せる属性は 2 つ。どちらもカード設定で選ぶ。
+
+| 属性 | 意味 |
+|------|------|
+| `primary: true` | **家計の月の区切り**に使う 1 枚。家計タブの月・生活費の週数・ウィジェットがこの締め日で動く。読むときは `primaryCard()` / `primaryCutoffDay()`。カード id を画面に直書きしない |
+| `accountId` | 引き落とし口座（`cc_accounts` の id）。引き落とし予定の残高不足を見るのに使う |
+
+締め日は 1〜28 日か月末。29〜31 日締めは月によって存在しない日になるので選べない
+（以前の保存値は読み込み時に月末へ読み替える）。締め日を変えたら
+`rebucketVar` で記録を新しい請求月へ置き直す。
 
 ### 交通系 IC（モバイルSuica）
 
@@ -305,9 +364,13 @@ JR 東日本は個人向けの利用履歴 API を出していない。マネー
 に置く。行ごとに足し方を書かない。
 
 受信箱から登録するとき、支払先・品名が Suica などチャージ先に見えれば自動で
-立てる（`utils/transfer.js`）。外したときは編集ダイアログの「振替」で直せる。
+立てる（判定とチャージ先の支払い元は `utils/transfer.js` の `TRANSFER_PATTERNS`）。
+外したときは編集ダイアログの「振替」で直せる。
 
-オートチャージはカードの利用通知が来るので、そこは自動で取れる。
+オートチャージはカードの利用通知が来るので、そこは自動で取れる。使った側の記録は
+手入力しか無いので、**チャージ累計 − 記録累計 − 今の残高 = 未記録額** を出して
+まとめて交通費に入れられるようにしている（`utils/icGap.js` / `IcGapCard`）。
+月内だけで見ると繰り越しのぶん必ずずれるので、累計は記録のある最初の月から通算する。
 
 ## デフォルト表示月
 
@@ -316,7 +379,11 @@ JR 東日本は個人向けの利用履歴 API を出していない。マネー
 カードを切り替えたとき、前のカードの今の請求月を見ていたなら切り替え先の今の
 請求月へ移り、自分で動かした月ならそのまま。以前は JCB（15 日締め）の判定を
 全カードに使っており、11/3 に VISA（月末締め）を開くと 10 月が出ていた。
-家計タブは全カードの合算なので JCB 締め日基準のまま。
+
+家計タブは全カードの合算なので、家計の月の区切りに使うカード（`primaryCard()`）の
+請求月で見る。以前は見出しが暦月で中身が 1 つ前の請求月だった（12 月と出ているのに
+11 月の数字が並ぶ）。見出しの月と中身の月を同じにし、下に「12/16〜1/15 の利用分」と
+期間を添える。支出一覧タブだけは使った日の暦月で、これも期間を添えて示す。
 
 ## 締め日と請求月の関係
 
@@ -332,7 +399,54 @@ JR 東日本は個人向けの利用履歴 API を出していない。マネー
 | `'interval'` | `intervalMonths`, `baseYm` | N ヶ月ごと |
 | `'once'` | `targetYm` | 指定月のみ |
 
-判定関数: `isActiveForYm(item, ym)` in `finance.js`
+判定関数: `isActiveForYm(item, ym)`（`utils/fixedCost.js`。`finance.js` からも取れる）
+
+### 過去の月を書き換えない
+
+固定費は 1 件の定義を全部の月で使うので、金額を直したり消したりすると過去の合計まで
+変わる。値上げと解約は、定義の中に「いつから」を持たせて表す。
+
+| 欄 | 意味 |
+|----|------|
+| `amount` | 今の金額 |
+| `amountHistory` | 過去の金額。`{ until, amount }` の `until` の月までこの額だった（古い順） |
+| `endYm` | 最後に払った月（解約したもの） |
+
+月の金額は `fixedAmountFor(item, ym)`、画面は `fixedForYm(cardId, ym)` で取る。
+`loadFixed` と `isActiveForYm` を組み合わせて `amount` を足すと、値上げ前の月にも
+今の金額が出る。値上げの検知（棚卸し・家計診断）もこの履歴から出す。
+
+## 生活費の数え方
+
+収支に足す生活費は**予算の残り**（`monthlyBalance(ym).living`）。食費や日用品を
+カードで払うとカードの合計に入るので、予算をまるごと足すと同じお金を 2 回数える
+（使うほど支出が膨らんでいた）。
+
+```
+締め日まで : 支出 = カード・現金の合計 + 固定費内訳 + max(0, 生活費予算 − 生活費の使用額)
+締め日の後 : 支出 = カード・現金の合計 + 固定費内訳
+```
+
+使用額は `sumLiving`（`LIVING_CATEGORIES`。返金は引き、振替は数えない）。
+締め日を過ぎた月にはもう出ていくお金が無いので、使い残した予算は足さない
+（足すと、使わずに済んだ月ほど年間の貯蓄率が低く出る）。
+
+## 見込みと予告
+
+記録から先のことを出すカード。どれも数字の近くに根拠を 1 行添え、目安であることを書く。
+
+| 画面 | 計算 | 出すもの |
+|------|------|---------|
+| 家計「引き落とし予定」 | `utils/payability.js` | カードごとの次の引き落とし額と、口座残高で足りるか |
+| 家計「ふるさと納税」 | `utils/furusato.js` | 今年の上限の目安・寄付済み・残り |
+| クレカ「チャージと記録の差」 | `utils/icGap.js` | 記録していない交通費 |
+| 給与「9 月からの社会保険料」 | `utils/shaho.js` | 4〜6 月の支給額から見た標準報酬月額と手取りの差 |
+| 給与「6 月からの住民税」 | `utils/residentTax.js` | 源泉徴収票から見た月額 |
+| 支出の入力 | `utils/remaining.js` | 打った金額を足したときの、週予算とカード上限の残り |
+
+税率・控除・等級の数字は `utils/taxTables.js` だけに置く。年分や支給月で値が変わる
+ものは関数で読む（2027 年 1 月に支給する給与から源泉徴収の表が変わる）。改定が
+出たら、このファイルに年度の行を足し、出典と確認日を書く。
 
 ## 消費分類（消費 / 投資 / 浪費）
 

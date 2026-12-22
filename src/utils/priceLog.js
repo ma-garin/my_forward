@@ -29,8 +29,8 @@ export function priceChanges(items) {
   return [...own, ...legacy].sort((a, b) => (a.ym < b.ym ? 1 : a.ym > b.ym ? -1 : 0))
 }
 
-/** ym から見て最近（ym を含む 3 ヶ月）に上がったもの。新しい順 */
+/** ym から見て最近（ym を含む 3 ヶ月）に上がったもの。新しい順。もう解約したものは出さない */
 export function recentIncreases(items, ym) {
   const since = addMonth(ym, -(RECENT_MONTHS - 1))
-  return priceChanges(items).filter((c) => c.to > c.from && c.ym >= since && c.ym <= ym)
+  return priceChanges(items.filter((x) => !x.endYm || x.endYm >= ym)).filter((c) => c.to > c.from && c.ym >= since && c.ym <= ym)
 }

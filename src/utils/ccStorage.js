@@ -1,6 +1,6 @@
 import { currentBillingYm, signedAmount } from './finance'
 import { toDateStr } from './date'
-import { activeFixed, endFixedAt, mergeFixedEdit } from './fixedCost'
+import { activeFixed, endFixedAt, mergeFixedEdit, tidyFixed } from './fixedCost'
 import { SaveFailedError, readJson, removeItem, writeItem, writeJson } from './storage'
 
 // 版数の持ち主は dataVersion.js。読む側は今までどおりここから取れる
@@ -66,14 +66,6 @@ function readCards() {
 }
 
 /**
- * 保存された支払い元を読む。
- *
- * 一度だけ既定を入れる。設定画面が壊れていた頃に保存されたリスト
- * （既定のカードが入っていない）を読むと JCB や VISA が消えるので、
- * 足りない既定は補って書き戻す。二度目からは `cc_cards` をそのまま使う
- * （消したカードを毎回復活させない）。
- */
-/**
  * 並び順をそろえる。既定の支払い元は DEFAULT_CARD_LIST の順
  * （JCB → VISA → 現金 → PayPay → Suica）、自分で足したものはその後ろ。
  *
@@ -90,6 +82,14 @@ function inDefaultOrder(list) {
   return [...list].sort((a, b) => rank(a) - rank(b))
 }
 
+/**
+ * 保存された支払い元を読む。
+ *
+ * 一度だけ既定を入れる。設定画面が壊れていた頃に保存されたリスト
+ * （既定のカードが入っていない）を読むと JCB や VISA が消えるので、
+ * 足りない既定は補って書き戻す。二度目からは `cc_cards` をそのまま使う
+ * （消したカードを毎回復活させない）。
+ */
 export function loadCards() {
   const stored = readCards()
   const seeded = (() => {
@@ -328,10 +328,14 @@ export const byDate = (a, b) => {
 export const saveVar = (cardId, ym, list) =>
   writeJson(varKey(cardId, ym), [...list].sort(byDate))
 
+// 日付の形をしていない値から請求月を求めると「NaN-NaN」に保存され、
+// どの月を開いても出てこなくなる
+const isDateStr = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s ?? '')
+
 // 日付とカードから請求月を返す。カードごとに締め日が違うため、
 // 「どのカードの何月分か」を求めるときは必ずこれを通す。
 export function billingYmForCard(dateStr, cardId, fallbackYm) {
-  if (!dateStr) return fallbackYm
+  if (!isDateStr(dateStr)) return fallbackYm
   return getBillingYmForDate(dateStr, CARDS[cardId]?.cutoffDay ?? 0)
 }
 
@@ -358,7 +362,7 @@ export function upsertFixedItem({
 }) {
   const list = loadFixed(fromCard)
   const stored = list.find((x) => x.id === item.id)
-  const saved = stored ? mergeFixedEdit(stored, item, viewYm, scope) : item
+  const saved = stored ? mergeFixedEdit(stored, item, viewYm, scope) : tidyFixed(item)
 
   if (toCard === fromCard) {
     const next = stored ? list.map((x) => (x.id === item.id ? saved : x)) : [...list, saved]
@@ -407,16 +411,13 @@ export function removeFixedItem({ id, cardId, lastYm }) {
  * 移動先ではチェックが外れて見える。全請求月ぶんを追随させる。
  */
 function moveBilledFlags(itemId, fromCard, toCard) {
-  const prefix = `cc_billed_${fromCard}_`
-  const yms = Object.keys(localStorage)
-    .filter(k => k.startsWith(prefix))
-    .map(k => k.slice(prefix.length))
-  yms.forEach(ym => {
+  storedMonths(`cc_billed_${fromCard}_`).forEach(ym => {
     const ids = loadBilled(fromCard, ym)
     if (!ids.includes(itemId)) return
-    saveBilled(fromCard, ym, ids.filter(id => id !== itemId))
     const toIds = loadBilled(toCard, ym)
-    if (!toIds.includes(itemId)) saveBilled(toCard, ym, [...toIds, itemId])
+    // 移動先に書けなければ元に残す（どちらからもチェックが消えないように）
+    if (!toIds.includes(itemId) && !saveBilled(toCard, ym, [...toIds, itemId])) return
+    saveBilled(fromCard, ym, ids.filter(id => id !== itemId))
   })
 }
 
@@ -472,28 +473,35 @@ export function removeVarItem({ id, cardId, ym }) {
   }
 }
 
-/** そのカードに記録のある請求月（古い順） */
-export function varMonths(cardId) {
-  const prefix = `cc_var_${cardId}_`
-  return Object.keys(localStorage)
+// prefix + YYYY-MM のキーの年月（古い順）。後ろの形まで見ないと、id が
+// 別のカードの id で始まるカード（a と a_b）の記録まで拾う
+const storedMonths = (prefix) =>
+  Object.keys(localStorage)
     .filter((k) => k.startsWith(prefix))
     .map((k) => k.slice(prefix.length))
+    .filter((ym) => /^\d{4}-\d{2}$/.test(ym))
     .sort()
-}
+
+/** そのカードに記録のある請求月（古い順）。消して空になった月は入れない */
+export const varMonths = (cardId) =>
+  storedMonths(`cc_var_${cardId}_`).filter((ym) => loadVar(cardId, ym).length > 0)
 
 // 締め日を変えたあとの置き場所を組み立てる（書き込みはしない）
 function planRebucket(cardId, cutoffDay) {
   const before = new Map(varMonths(cardId).map((ym) => [ym, loadVar(cardId, ym)]))
   const after = new Map([...before.keys()].map((ym) => [ym, []]))
+  const arriving = new Map() // 月ごとの、よその月から移ってくる記録
   let moved = 0
   for (const [ym, list] of before) {
     for (const item of list) {
-      const toYm = item.date ? getBillingYmForDate(item.date, cutoffDay) : ym
-      if (toYm !== ym) moved += 1
+      const toYm = isDateStr(item.date) ? getBillingYmForDate(item.date, cutoffDay) : ym
       after.set(toYm, [...(after.get(toYm) ?? []), item])
+      if (toYm === ym) continue
+      moved += 1
+      arriving.set(toYm, [...(arriving.get(toYm) ?? []), item])
     }
   }
-  return { before, after, moved }
+  return { before, after, arriving, moved }
 }
 
 /** 締め日を cutoffDay に変えると請求月が変わる記録の件数 */
@@ -502,16 +510,31 @@ export const countRebucket = (cardId, cutoffDay) => planRebucket(cardId, cutoffD
 /**
  * 締め日を変えたカードの記録を、新しい締め日での請求月に置き直す。
  * 置き直さないと、同じ日の買い物が変更の前後で別の月に入る。
- * @throws {SaveFailedError} 途中で書けなければ全部元に戻す
+ *
+ * 移動先へ足し終えてから、元の月を減らす。1 つの月ずつ置き換えていくと、
+ * 容量不足で止まったときに元へ戻す書き込みも入りきらず、記録が消える。
+ *
+ * @throws {SaveFailedError} 書けなかった。元のデータは変わっていない
  * @returns {number} 動かした件数
  */
 export function rebucketVar(cardId, cutoffDay) {
-  const { before, after, moved } = planRebucket(cardId, cutoffDay)
+  const { before, after, arriving, moved } = planRebucket(cardId, cutoffDay)
   if (moved === 0) return 0
-  for (const [ym, list] of after) {
-    if (saveVar(cardId, ym, list)) continue
-    for (const key of after.keys()) saveVar(cardId, key, before.get(key) ?? [])
+  const undo = () => {
+    for (const ym of arriving.keys()) {
+      if (before.has(ym)) saveVar(cardId, ym, before.get(ym))
+      else removeItem(varKey(cardId, ym))
+    }
     throw new SaveFailedError()
+  }
+  for (const [ym, items] of arriving) {
+    if (!saveVar(cardId, ym, [...(before.get(ym) ?? []), ...items])) undo()
+  }
+  for (const [ym, list] of after) {
+    if (list.length === (before.get(ym)?.length ?? 0) + (arriving.get(ym)?.length ?? 0)) continue
+    // ここからは減らすだけなので容量不足では止まらない。止まっても、記録は
+    // 移動先にも入っているので失われない
+    if (!saveVar(cardId, ym, list)) throw new SaveFailedError()
   }
   return moved
 }
@@ -525,16 +548,15 @@ export const saveLimit = (cardId, v) => writeItem(`cc_limit_${cardId}`, String(v
 export const loadBilled = (cardId, ym) => readJson(`cc_billed_${cardId}_${ym}`, [])
 export const saveBilled = (cardId, ym, ids) => writeJson(`cc_billed_${cardId}_${ym}`, ids)
 
-
 const salaryOverrideMonthlyKey = 'cc_salary_override_by_ym'
 const salaryOverrideMigratedKey = 'cc_salary_override_migrated_v1'
 
 const loadSalaryOverrideMap = () => readJson(salaryOverrideMonthlyKey, {})
-const saveSalaryOverrideMap = (map) => writeJson(salaryOverrideMonthlyKey, map)
+const saveSalaryOverrideMap = (map, opts) => writeJson(salaryOverrideMonthlyKey, map, opts)
 
 // 読むだけの処理から呼ばれる。版数を上げると、開いたタブが毎回作り直しになる
-const markOverrideMigrated = () =>
-  writeItem(salaryOverrideMigratedKey, '1', { bump: false, quiet: true })
+const READ_ONLY = { bump: false, quiet: true }
+const markOverrideMigrated = () => writeItem(salaryOverrideMigratedKey, '1', READ_ONLY)
 
 function migrateLegacySalaryOverride(ym) {
   const map = loadSalaryOverrideMap()
@@ -546,7 +568,7 @@ function migrateLegacySalaryOverride(ym) {
     return map
   }
   const next = { ...map, [ym]: legacy }
-  if (saveSalaryOverrideMap(next)) markOverrideMigrated()
+  if (saveSalaryOverrideMap(next, READ_ONLY)) markOverrideMigrated()
   return next
 }
 
@@ -602,27 +624,24 @@ export function saveLivingUnit(v) {
   return true
 }
 
-const livingOverrideKey = (cardId, ym) => `cc_living_override_${cardId}_${ym}`
-
-// 上書きは家計全体で 1 つ。キーにカードの id が入っているのは昔の名残なので、
-// 主カードを変えても、それまで入れた上書き（'jcb' のキー）を読めるようにする
-const livingOverrideKeys = (ym) =>
-  [...new Set([primaryCard()?.id ?? 'jcb', 'jcb'])].map((id) => livingOverrideKey(id, ym))
+// 上書きは家計全体で 1 つ。キーの 'jcb' は昔の名残で、カードの意味は無い。
+// 主に使うカードの id をキーに入れると、カードを選び直すたびに前の上書きが
+// 読めなくなる（JCB に戻しても戻らない）ので、固定の名前のまま使う
+const livingOverrideKey = (ym) => `cc_living_override_jcb_${ym}`
 
 /** その月の生活費予算の手動上書き。無ければ null */
 export function loadLivingOverride(ym) {
-  for (const key of livingOverrideKeys(ym)) {
-    const v = parseInt(localStorage.getItem(key) || '', 10)
-    if (!isNaN(v)) return v
-  }
-  return null
+  const v = parseInt(localStorage.getItem(livingOverrideKey(ym)) || '', 10)
+  return isNaN(v) ? null : v
 }
 
-/** @param {number|null} v null なら上書きをやめる */
+/**
+ * @param {number|null} v null なら上書きをやめる
+ * @returns {boolean} 保存できたか
+ */
 export function saveLivingOverride(ym, v) {
-  const [key, ...older] = livingOverrideKeys(ym)
-  if (v != null && !writeItem(key, String(v))) return false
-  ;(v == null ? [key, ...older] : older).forEach((k) => removeItem(k))
+  if (v != null) return writeItem(livingOverrideKey(ym), String(v))
+  removeItem(livingOverrideKey(ym))
   return true
 }
 

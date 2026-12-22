@@ -1,4 +1,5 @@
 import { CARD_LIST } from './ccStorage'
+import { toDateStr } from './date'
 
 /**
  * カード利用通知の文面から支出の下書きを作る。
@@ -111,9 +112,6 @@ export function cardIdFromPackage(pkg) {
   const found = CARD_LIST.find((c) => c.androidPackage && c.androidPackage === pkg)
   return found?.id ?? null
 }
-
-const toDateStr = (d) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 const toAmount = (s) => {
   const n = parseInt(String(s).replace(/,/g, ''), 10)

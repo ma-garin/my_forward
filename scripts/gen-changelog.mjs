@@ -3,7 +3,7 @@
  *
  * 以前はアプリ情報の画面に配列を手書きしていた。「何が入ったか」という事実が
  * コミット履歴と手書きの配列の 2 箇所にあり、履歴は 1.4 で止まっていた。
- * 出どころをコミットの 1 行目だけにする。
+ * 出どころをコミットだけにする（どの行を項目にするかは changelogItems.mjs）。
  *
  * 区切りは「月」ではなく「ビルド」。配布物は android-<番号> のタグ付き
  * リリースなので、タグとタグの間のコミットが、そのビルドに入った変更そのもの。
@@ -17,12 +17,9 @@
  */
 import { execSync } from 'child_process'
 import { writeFileSync, existsSync } from 'fs'
+import { changelogItems } from './changelogItems.mjs'
 
 const OUT = 'src/changelog.json'
-
-// 使うのは利用者に関係のある種類だけ。chore / docs / test / ci は出さない
-const KINDS = { feat: '追加', fix: '修正', perf: '改善' }
-const SUBJECT = /^(feat|fix|perf)(?:\([^)]*\))?:\s*(.+)$/
 
 function git(cmd) {
   try {
@@ -32,17 +29,17 @@ function git(cmd) {
   }
 }
 
-/** 範囲のコミットを履歴の項目にする（squash の (#123) は読む人に関係がない） */
+/** 範囲のコミットを履歴の項目にする */
 function itemsIn(range) {
-  const log = git(`log --no-merges --pretty=%s ${range}`)
+  // 本文には改行も空行も入るので、制御文字で区切る（1f = 題名と本文、1e = コミット）
+  const log = git(`log --no-merges --pretty=%s%x1f%b%x1e ${range}`)
   if (!log) return []
   const items = []
-  for (const subject of log.split('\n')) {
-    const m = SUBJECT.exec(subject)
-    if (!m) continue
-    const text = m[2].replace(/\s*\(#\d+\)\s*$/, '').trim()
-    if (!text) continue
-    if (!items.some((i) => i.text === text)) items.push({ kind: KINDS[m[1]], text })
+  for (const record of log.split('\x1e')) {
+    const [subject, body] = record.trim().split('\x1f')
+    for (const item of changelogItems(subject, body)) {
+      if (!items.some((i) => i.text === item.text)) items.push(item)
+    }
   }
   return items
 }

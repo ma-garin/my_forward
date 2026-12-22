@@ -65,8 +65,11 @@ const WITHHOLDING_R9 = {
   ],
 }
 
+/** 令和9年分の表に切り替わる、給与を支払う月 */
+export const NEW_WITHHOLDING_YM = '2027-01'
+
 /** @param {string} payYm 給与を支払う月（YYYY-MM）。表は支払日の年で決まる */
-const withholdingTable = (payYm) => (payYm >= '2027-01' ? WITHHOLDING_R9 : WITHHOLDING_R8)
+const withholdingTable = (payYm) => (payYm >= NEW_WITHHOLDING_YM ? WITHHOLDING_R9 : WITHHOLDING_R8)
 
 /** 月の給与所得控除（1 円未満切上げ） */
 export const monthlySalaryDeduction = (a, payYm) =>
@@ -97,6 +100,25 @@ export function monthlyWithholdingTax(b) {
   const s = stepFor(b, MONTHLY_TAX)
   return Math.round((b * s.rate - s.minus) / 10) * 10
 }
+
+// ─── 雇用保険 ────────────────────────────────────────────
+
+/**
+ * 雇用保険料率（一般の事業・本人の負担ぶん。千分率）。from は給与の締め日がある月。
+ * 4 月 1 日以降に最初に来る締め日の給与から、その年度の率になる。
+ * 令和7・8年度: https://www.mhlw.go.jp/content/001692566.pdf
+ *               https://jsite.mhlw.go.jp/yamagata-roudoukyoku/koyouhoken-20260316.html
+ * 令和9年度は確認日の時点で決まっていないので、令和8年度の率を続けて使う。
+ * 令和6年度以前の月も令和7年度の率で計算する（この頃の見込みは使っていない）
+ */
+const EMPLOYMENT_INSURANCE = [
+  { from: '2026-04', permille: 5 },
+  { from: '', permille: 5.5 },
+]
+
+/** 雇用保険料。ym は給与タブの月 */
+export const employmentInsuranceFor = (gross, ym) =>
+  Math.floor((gross * EMPLOYMENT_INSURANCE.find((r) => ym >= r.from).permille) / 1000)
 
 // ─── 年額: 給与所得控除・基礎控除・所得税率 ────────────────
 

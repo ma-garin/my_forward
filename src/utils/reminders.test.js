@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest'
+import { saveAccounts } from './accounts'
+import { DEFAULT_CARD_LIST, saveCards } from './ccStorage'
 import { buildSchedule, loadRemindersEnabled, saveRemindersEnabled } from './reminders'
 
-beforeEach(() => localStorage.clear())
+beforeEach(() => { localStorage.clear(); saveCards(DEFAULT_CARD_LIST) })
 
 // 2026-08-24（月）を基準にする。この時点で
 //   JCB (15日締め/翌月10日払い): 2026-08 請求 → 締め 9/15、支払 10/12
@@ -72,6 +74,38 @@ describe('予定の組み立て', () => {
     const list = buildSchedule(new Date(2026, 8, 16, 12, 0, 0))
     const pays = list.filter((n) => n.title.includes('JCB') && n.title.includes('引き落とし'))
     expect(pays.some((n) => n.body.includes('10/12'))).toBe(true)
+  })
+})
+
+describe('引き落としの残高不足', () => {
+  const now = new Date(2026, 8, 20, 12)
+  const jcbEve = () => buildSchedule(now).find((n) => n.title.includes('JCB') && n.body.includes('10/12'))
+  beforeEach(() => {
+    saveCards(DEFAULT_CARD_LIST.map((c) => (c.id === 'jcb' ? { ...c, accountId: 'a' } : c)))
+    put('jcb', '2026-08', [{ id: 'x', amount: 83200, date: '2026-08-20' }])
+  })
+
+  it('足りなければ、残高と不足額を本文に足す', () => {
+    saveAccounts([{ id: 'a', name: 'みずほ', balance: 61000 }], now)
+    expect(jcbEve().body).toBe('¥83,200（10/12）。口座残高 ¥61,000・不足 ¥22,200')
+  })
+
+  it('足りていれば足さない', () => {
+    saveAccounts([{ id: 'a', name: 'みずほ', balance: 100000 }], now)
+    expect(jcbEve().body).toBe('¥83,200（10/12）')
+  })
+
+  it('口座を入れていなければ足さない', () => {
+    expect(jcbEve().body).toBe('¥83,200（10/12）')
+  })
+})
+
+describe('支払日が締め日より後ろのカード', () => {
+  it('次の締めを過ぎても、2 つ前の請求の支払いを知らせる', () => {
+    // 15 日締め・翌月 28 日払い。10/16 には 9/15 締めの分（10/28 払い）がまだ残っている
+    saveCards(DEFAULT_CARD_LIST.map((c) => (c.id === 'jcb' ? { ...c, paymentDay: 28 } : c)))
+    const pays = buildSchedule(new Date(2026, 9, 16, 12)).filter((n) => n.title.includes('JCB 明日'))
+    expect(pays[0].body).toContain('10/28')
   })
 })
 

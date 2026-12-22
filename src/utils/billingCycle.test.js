@@ -39,6 +39,16 @@ describe('締め日', () => {
 })
 
 describe('支払日', () => {
+  it('その月に無い日は月末にする（翌月へ繰り越さない）', () => {
+    // 12 月ぶん（12/31 締め）を 31 日払い → 1/31 は日曜なので 2/1
+    // 1 月ぶん（1/31 締め）→ 2 月に 31 日は無いので 2/28。日曜なので 3/1
+    const card = { cutoffDay: 0, paymentDay: 31 }
+    expect(ymd(cycleDatesForYm(card, '2026-12').payDate)).toBe('2027-02-01')
+    expect(ymd(cycleDatesForYm(card, '2027-01').payDate)).toBe('2027-03-01')
+    // 2027-03 ぶん → 4/30（金）
+    expect(ymd(cycleDatesForYm(card, '2027-03').payDate)).toBe('2027-04-30')
+  })
+
   it('締めの翌月 paymentDay', () => {
     // 締め 9/15 → 10/10（土曜なので翌営業日の 10/12 へ）
     const { payDate } = cycleDatesForYm(JCB, '2026-08')
@@ -80,5 +90,6 @@ describe('ラベル', () => {
     expect(cutoffLabel(JCB)).toBe('15日締め')
     expect(cutoffLabel(VISA)).toBe('月末締め')
     expect(paymentLabel(JCB)).toBe('翌月10日払い')
+    expect(paymentLabel({ ...JCB, paymentDay: 31 })).toBe('翌月末払い')
   })
 })

@@ -36,7 +36,7 @@ export function intervalLabel(item) {
 /**
  * @param {string} fromYm 数え始める請求月（YYYY-MM）
  * @returns {{ rows: object[], annualTotal: number, monthlyAverage: number, increases: object[] }}
- *   rows は年額の大きい順。item に _cardId / _annual / _interval を付ける
+ *   rows は年額の大きい順。amount は fromYm の金額。item に _cardId / _annual / _interval を付ける
  */
 export function fixedInventory(fromYm) {
   const rows = []
@@ -44,7 +44,7 @@ export function fixedInventory(fromYm) {
     for (const item of loadFixed(card.id)) {
       const annual = annualAmount(item, fromYm)
       if (annual <= 0) continue
-      rows.push({ ...item, _cardId: card.id, _annual: annual, _interval: intervalLabel(item) })
+      rows.push({ ...item, amount: fixedAmountFor(item, fromYm), _cardId: card.id, _annual: annual, _interval: intervalLabel(item) })
     }
   }
   rows.sort((a, b) => b._annual - a._annual)

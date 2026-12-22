@@ -1,7 +1,9 @@
 import { addMonth, ymStr } from './date'
 import { activeFixed, isActiveForYm } from './fixedCost'
 import { readJson, writeJson } from './storage'
-import { monthlyBasicDeduction, monthlySalaryDeduction, monthlyWithholdingTax } from './taxTables'
+import {
+  employmentInsuranceFor, monthlyBasicDeduction, monthlySalaryDeduction, monthlyWithholdingTax,
+} from './taxTables'
 
 // 日付と固定費の判定の持ち主は date.js / fixedCost.js。読む側は今までどおり
 // ここから取れる
@@ -72,11 +74,6 @@ export function getBonusCycleInfo(ym, settings = loadBonusCycleSettings()) {
 
 // ─── 給与計算ロジック（SalarySimulationと共有）──────────────
 
-export function calcKoyouhoken(grossSalary) {
-  // 令和8年度（2026年4月〜）一般の事業 被保険者負担率 5/1000
-  return Math.floor(grossSalary * 0.005)
-}
-
 /**
  * 給与の支給日が、給与タブの月（ym）の何ヶ月後か。
  * 源泉徴収の表は「支払う日」の年で決まるので、12 月ぶんを 1 月に受け取る人は
@@ -111,7 +108,7 @@ export function calcTotalPay(f, overtime) {
 // koyouOverride / shotokuOverride が f に含まれる場合はそちらを優先する
 export function deriveRowSim(f, otPay, ym = currentBillingYm()) {
   const totalPay    = calcTotalPay(f, 20) - Math.floor(overtimeUnitPrice(f) * 20) + otPay
-  const koyouCalc   = calcKoyouhoken(totalPay)
+  const koyouCalc   = employmentInsuranceFor(totalPay, ym)
   const koyou       = f.koyouOverride   != null ? f.koyouOverride   : koyouCalc
   const taxable     = totalPay - f.tsuukinteate
   const social      = f.kenkouhoken + f.kouseinenkin + koyou
@@ -246,6 +243,7 @@ export function salaryBreakdown(data, ym = currentBillingYm()) {
   const customDed = saved.dedItems.reduce((sum, x) => sum + x.amount, 0)
   return {
     totalPay: row.totalPay,
+    gross: row.totalPay + customPay,
     otPay,
     overtimeUnit: unit,
     customPay,

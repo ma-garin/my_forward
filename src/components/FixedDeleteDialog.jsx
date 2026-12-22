@@ -3,6 +3,7 @@ import { removeFixedItem } from '../utils/ccStorage'
 import { addMonth } from '../utils/date'
 import { endFixedAt } from '../utils/fixedCost'
 import { toastUndo } from '../utils/toast'
+import { trySave } from '../utils/trySave'
 
 const label = (ym) => `${Number(ym.slice(0, 4))}年${Number(ym.slice(5))}月`
 
@@ -25,14 +26,14 @@ export default function FixedDeleteDialog({ target, ym, onClose, onDone }) {
 
   const remove = (endYm) => {
     onClose()
-    try {
+    // 保存できなかった知らせは ToastHost が出す。一覧を変えないだけでよい
+    // （「元に戻す」のほうでも同じように失敗しうる）
+    trySave(() => {
       const { list, undo } = removeFixedItem({ id: item.id, cardId, lastYm: endYm })
       onDone(list)
       toastUndo(endYm ? `「${item.name}」を${label(endYm)}で終了しました` : `「${item.name}」を削除しました`,
-        () => onDone(undo()))
-    } catch {
-      // 保存できなかった知らせは ToastHost が出す。一覧は変えない
-    }
+        () => trySave(() => onDone(undo())))
+    })
   }
 
   return (

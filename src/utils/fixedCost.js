@@ -45,11 +45,37 @@ export function activeFixed(list, ym) {
     })
 }
 
+const isOnce = (item) => item.recurrence === 'once'
+
+/** 最初に払う月。決まっていなければ undefined（ずっと前から払っている） */
+export function firstYmOf(item) {
+  if (isOnce(item)) return item.targetYm
+  return (item.recurrence === 'interval' ? item.baseYm : item.startYm) || undefined
+}
+
 /** ym より前に払っていた可能性があるか（開始月が無い古い項目は「ある」） */
 function startsBefore(item, ym) {
-  const rec = item.recurrence ?? 'monthly'
-  const first = rec === 'once' ? item.targetYm : rec === 'interval' ? item.baseYm : item.startYm
+  const first = firstYmOf(item)
   return !first || first < ym
+}
+
+/**
+ * 期間のつじつまを合わせる。保存する前に必ず通す。
+ *
+ * どの月にも効かない固定費は、どの画面にも出ないので直すことも消すことも
+ * できなくなる（合計からは消える）。開始月より前の終了月は開始月に寄せ、
+ * 1 回きりのものは対象月だけで決まるので、終了月と前の金額を持たせない。
+ */
+export function tidyFixed(item) {
+  const { endYm, amountHistory, ...rest } = item
+  if (isOnce(item)) return rest
+  const first = firstYmOf(item)
+  const history = first ? amountHistory?.filter((h) => h.until >= first) : amountHistory
+  return {
+    ...rest,
+    ...(endYm && { endYm: first && endYm < first ? first : endYm }),
+    ...(history?.length && { amountHistory: history }),
+  }
 }
 
 /** 続けて同じ金額の控えは 1 つにまとめ、今と同じ金額の控えは捨てる */
@@ -65,9 +91,12 @@ function withHistory(item, history) {
   return out.length ? { ...rest, amountHistory: out } : rest
 }
 
-/** fromYm から先の金額を変える。それより前の月は前の金額のまま */
+/**
+ * fromYm から先の金額を変える。それより前の月は前の金額のまま。
+ * もっと後の月で変えた記録があっても、fromYm から先はすべて新しい金額になる
+ */
 export function changeAmountFrom(item, amount, fromYm) {
-  if ((item.recurrence ?? 'monthly') === 'once' || !startsBefore(item, fromYm)) {
+  if (isOnce(item) || !startsBefore(item, fromYm)) {
     return withHistory({ ...item, amount }, [])
   }
   const lastYm = addMonth(fromYm, -1)
@@ -92,27 +121,33 @@ export function changeAmountFrom(item, amount, fromYm) {
 export function mergeFixedEdit(stored, edited, viewYm, scope = 'from') {
   const { amountHistory: _drop, ...fields } = edited
   const base = { ...stored, ...fields, amount: stored.amount }
-  if (edited.amount === fixedAmountFor(stored, viewYm)) return base
-  if (scope === 'all') return withHistory({ ...base, amount: edited.amount }, [])
-  return changeAmountFrom(base, edited.amount, viewYm)
+  const amount = edited.amount ?? fixedAmountFor(stored, viewYm)
+  // 1 回きりに変えたときは、画面に出ていた金額がその 1 回の金額になる
+  if (scope === 'all' || isOnce(base)) {
+    const changed = isOnce(base) || amount !== fixedAmountFor(stored, viewYm)
+    return tidyFixed(changed ? withHistory({ ...base, amount }, []) : base)
+  }
+  if (amount === fixedAmountFor(stored, viewYm)) return tidyFixed(base)
+  return tidyFixed(changeAmountFrom(base, amount, viewYm))
 }
 
 /**
  * lastYm を最後の支払いにする（過去の月は残す）。
- * 一度も払わずに終わるものは残す意味が無いので null（＝消してよい）
+ * 一度も払わずに終わるものは残す意味が無いので null（＝消してよい）。
+ * もう終わっているものの終了月は延ばさない（払っていない月が復活する）
  */
 export function endFixedAt(item, lastYm) {
-  if ((item.recurrence ?? 'monthly') === 'once') return null
+  if (isOnce(item)) return null
   if (!startsBefore(item, addMonth(lastYm, 1))) return null
-  return { ...item, endYm: lastYm }
+  return { ...item, endYm: item.endYm && item.endYm < lastYm ? item.endYm : lastYm }
 }
 
-/** 金額が変わった月の一覧（古い順）。`{ ym, from, to }` */
+/** 金額が変わった月の一覧（古い順）。解約した後の月は数えない。`{ ym, from, to }` */
 export function amountChanges(item) {
   const h = sortedHistory(item)
   return h.map((x, i) => ({
     ym: addMonth(x.until, 1),
     from: x.amount,
     to: h[i + 1]?.amount ?? item.amount,
-  }))
+  })).filter((c) => !item.endYm || c.ym <= item.endYm)
 }

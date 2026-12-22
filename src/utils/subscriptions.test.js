@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { detectSubscriptions, dismissSubscription, subscriptionKey } from './subscriptions'
+import { detectSubscriptions, dismissSubscription, restoreSubscription, subscriptionKey } from './subscriptions'
 
 beforeEach(() => localStorage.clear())
 
@@ -60,6 +60,9 @@ describe('サブスク検出', () => {
 
     dismissSubscription(subscriptionKey(netflix('2026-08')))
     expect(detectSubscriptions('jcb', '2026-08')).toEqual([])
+    // 押し間違えたら戻せる
+    restoreSubscription(subscriptionKey(netflix('2026-08')))
+    expect(detectSubscriptions('jcb', '2026-08')).toHaveLength(1)
   })
 
   it('返金は数えない', () => {
@@ -68,6 +71,18 @@ describe('サブスク検出', () => {
     put('2026-06', [netflix('2026-06')])
 
     expect(detectSubscriptions('jcb', '2026-08')).toEqual([])
+  })
+
+  it('毎月のチャージ（振替）は提案しない', () => {
+    ;['2026-08', '2026-07', '2026-06'].forEach((ym) => put(ym, [netflix(ym, { payee: 'モバイルSuica', transfer: true })]))
+    expect(detectSubscriptions('jcb', '2026-08')).toEqual([])
+  })
+
+  it('項目名・支払日は、いちばん新しい月の内容を使う', () => {
+    put('2026-08', [netflix('2026-08', { name: 'Netflix 広告なし', date: '2026-08-25' })])
+    put('2026-07', [netflix('2026-07')])
+    put('2026-06', [netflix('2026-06')])
+    expect(detectSubscriptions('jcb', '2026-08')[0]).toMatchObject({ name: 'Netflix 広告なし', day: 25 })
   })
 
   it('金額の大きい順に並ぶ', () => {

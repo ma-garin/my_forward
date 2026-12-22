@@ -4,7 +4,6 @@ import { diagnose } from './diagnosis'
 beforeEach(() => localStorage.clear())
 
 const YM = '2026-07'
-const SUMMARY_FIXED = 82330 + 13262 + 3000 // 家計タブ固定費内訳の既定値
 
 const putSalary = (map) => {
   localStorage.setItem('cc_salary_override_by_ym', JSON.stringify(map))
@@ -45,9 +44,10 @@ describe('家計診断', () => {
 
   it('赤字なら bad', () => {
     localStorage.setItem('cc_living_unit', '0')
+    localStorage.setItem('cc_summary_fixed', JSON.stringify([{ id: 's1', label: '家賃', amount: 80000 }]))
     putSalary({ [YM]: '100000' })
     putVar('jcb', YM, [buy('a', 50000)])
-    // 支出 = 50000 + 既定の固定費内訳 98592 > 収入
+    // 支出 = 50000 + 80000 > 収入 100000
     const r = diagnose(YM)
     expect(get(r, 'saving').status).toBe('bad')
   })
@@ -96,7 +96,13 @@ describe('家計診断', () => {
     expect(get(r, 'streak').value).toBe('2ヶ月中 2ヶ月')
   })
 
-  it('直近3ヶ月の値上げを数える（値下げと古い記録は数えない）', () => {
+  it('直近3ヶ月の値上げを数える（値下げ・古い記録・解約したものは数えない）', () => {
+    localStorage.setItem('cc_fixed_jcb', JSON.stringify([
+      { id: 'a', name: 'Netflix', amount: 1890 },
+      { id: 'b', name: 'ジム', amount: 7000 },
+      { id: 'c', name: '保険', amount: 3500 },
+      { id: 'd', name: '新聞', amount: 4900, endYm: '2026-06', amountHistory: [{ until: '2026-05', amount: 4400 }] },
+    ]))
     localStorage.setItem('cc_fixed_price_log', JSON.stringify([
       { id: 'a', name: 'Netflix', from: 1590, to: 1890, ym: '2026-07' },
       { id: 'b', name: 'ジム',    from: 8000, to: 7000, ym: '2026-07' }, // 値下げ
@@ -104,6 +110,7 @@ describe('家計診断', () => {
     ]))
     const r = diagnose(YM)
     expect(get(r, 'priceUp').status).toBe('ok')
+    expect(get(r, 'priceUp').value).toBe('1件')
     expect(get(r, 'priceUp').advice).toContain('Netflix')
   })
 

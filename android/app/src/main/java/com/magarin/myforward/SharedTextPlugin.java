@@ -4,8 +4,6 @@ import android.content.Intent;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
-import com.getcapacitor.PluginCall;
-import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 /**
@@ -14,23 +12,14 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  * Capacitor は URL の起動（appUrlOpen）は扱うが、ACTION_SEND の EXTRA_TEXT を
  * 読む口を持っていない。そこだけをここで補う。文面の解析は JS 側で行う。
  *
- * 起動のされ方で経路が 2 つある。
- *  - アプリが止まっていた: 起動 Intent に入っているので load() で拾い、
- *    WebView の準備ができてから consume() で取りに来てもらう
- *  - すでに動いていた: handleOnNewIntent に届くので、その場で通知する
+ * 渡し方は sharedText の通知 1 本だけ。アプリが止まっていたときも動いていたときも
+ * Intent はここに届く（MainActivity）。WebView の準備がまだなら Capacitor が
+ * 取っておき、最初の受け手に 1 回だけ渡して手放す。
  */
 @CapacitorPlugin(name = "SharedText")
 public class SharedTextPlugin extends Plugin {
 
     private static final String EVENT_SHARED_TEXT = "sharedText";
-
-    /** 起動時に受け取った文面。取りに来られたら手放す */
-    private String pending;
-
-    @Override
-    public void load() {
-        pending = extractText(getActivity().getIntent());
-    }
 
     @Override
     protected void handleOnNewIntent(Intent intent) {
@@ -40,16 +29,7 @@ public class SharedTextPlugin extends Plugin {
 
         JSObject data = new JSObject();
         data.put("text", text);
-        notifyListeners(EVENT_SHARED_TEXT, data);
-    }
-
-    /** 起動時の文面を 1 回だけ渡す。2 回目以降は null */
-    @PluginMethod
-    public void consume(PluginCall call) {
-        JSObject result = new JSObject();
-        result.put("text", pending);
-        pending = null;
-        call.resolve(result);
+        notifyListeners(EVENT_SHARED_TEXT, data, true);
     }
 
     private static String extractText(Intent intent) {

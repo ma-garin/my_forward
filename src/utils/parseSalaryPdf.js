@@ -1,185 +1,75 @@
 /**
- * ブラウザ内 PDF 給与明細パーサー
- * 座標ベースの行単位マッチングで wkhtmltopdf 等のテーブル形式PDFに対応
+ * 給与明細・源泉徴収票の PDF を端末の中だけで読む。
+ *
+ * pdf.js は大きいので、このファイルは取り込むときに動的 import される
+ * （起動時の JS に入れない）。文字の読み方は salarySlip.js が持つ。
+ *
+ * legacy ビルドを使うのは、更新の止まった Android WebView でも動かすため。
  */
-import * as pdfjsLib from 'pdfjs-dist'
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.js?url'
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs'
+import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
+import { parseSlipItems } from './salarySlip'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 
-// ─── PDF → テキストアイテム抽出 ──────────────────────────────
-async function extractPage(arrayBuffer) {
-  // isEvalSupported: false は CVE-2024-4367 の緩和策。pdf.js 4.2.67 未満は
-  // フォント定義の値を無害化せず new Function に渡すため、細工された PDF を
-  // 開くと任意の JS が実行される。ここはテキスト抽出しかせず、グリフ描画に
-  // 使う経路なので、切っても表示・解析結果は変わらない。
-  const doc = await pdfjsLib.getDocument({ data: arrayBuffer, isEvalSupported: false }).promise
-  const page = await doc.getPage(1)
-  const content = await page.getTextContent()
-  const viewport = page.getViewport({ scale: 1.0 })
+// 日本語の文字コード表（CMap）。フォントを埋め込んでいない PDF
+// （「ＭＳ ゴシック」を名前だけで指定する帳票ソフトのもの）は、これが無いと
+// 1 文字も読めない。外から取りに行かず、日本語の分だけアプリに入れる。
+const CMAPS = import.meta.glob([
+  '/node_modules/pdfjs-dist/cmaps/{H,V,EUC-*,RKSJ-*,78*,83pv-*,90*,Add-*,Ext-*}.bcmap',
+  '/node_modules/pdfjs-dist/cmaps/{Adobe-Japan1-*,UniJIS-UCS2-*,UniJIS-UTF16-*,UniJIS2004-UTF16-*}.bcmap',
+], { query: '?url', import: 'default', eager: true })
 
-  const items = content.items
-    .filter(i => i.str.trim())
-    .map(i => {
-      const [,, , , tx, ty] = i.transform
-      return { text: i.str.trim(), x0: tx, top: viewport.height - ty }
-    })
-
-  // テキスト連結（正規表現フォールバック用）
-  const fullText = content.items.map(i => i.str).join(' ')
-
-  return { items, fullText }
-}
-
-// ─── 座標ベースの行グループ化 ────────────────────────────────
-// 同じ行（Y座標が近い）のアイテムをグループ化し、行内はX順にソート
-function buildRows(items) {
-  const rows = []
-  for (const item of items) {
-    const row = rows.find(r => Math.abs(r.top - item.top) < 6)
-    if (row) row.items.push(item)
-    else rows.push({ top: item.top, items: [item] })
-  }
-  rows.forEach(r => r.items.sort((a, b) => a.x0 - b.x0))
-  rows.sort((a, b) => a.top - b.top)
-  return rows
-}
-
-// 行のテキストを結合（スペースなし）
-function rowText(row) {
-  return row.items.map(i => i.text).join('')
-}
-
-// 行内の数値を抽出（カンマ区切り数字）
-function rowNumbers(row) {
-  return row.items
-    .filter(i => /^[\d,]+$/.test(i.text.replace(/,/g, '')))
-    .map(i => parseInt(i.text.replace(/,/g, ''), 10))
-    .filter(n => n > 0)
-}
-
-// ラベルに対応する値を行から探す（複数ラベル候補を順に試す）
-function findValue(rows, ...labels) {
-  for (const label of labels) {
-    for (const row of rows) {
-      if (rowText(row).includes(label)) {
-        const nums = rowNumbers(row)
-        if (nums.length > 0) return nums[0]
-      }
-    }
-  }
-  return null
-}
-
-// ─── 二重文字の正規化（フォールバック用） ────────────────────
-function dedup(text) {
-  const result = []
-  let i = 0
-  while (i < text.length) {
-    const c = text[i]
-    if (c.charCodeAt(0) < 256 || c === ' ' || c === '\n') {
-      result.push(c); i++
-    } else {
-      if (i + 1 < text.length && text[i + 1] === c) {
-        result.push(c); i += 2
-      } else {
-        result.push(c); i++
-      }
-    }
-  }
-  return result.join('')
-}
-
-// テキスト連結版のフォールバック検索
-function getTextFallback(text, label) {
-  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const m = text.match(new RegExp(escaped + '\\s*([\\d,]+)'))
-  return m ? parseInt(m[1].replace(/,/g, ''), 10) : null
-}
-
-// ─── 給与明細・賞与明細パーサー ──────────────────────────────
-function parseSalaryText(fullText, rows, fileName) {
-  const t = dedup(fullText)
-  const isBonus = fileName.includes('賞与')
-
-  // 年月: ファイル名優先、次にPDFテキストから
-  const yM = fileName.match(/(\d{4})年/) || t.match(/(\d{4})年/)
-  const mM = fileName.match(/(\d+)月/)   || t.match(/(\d{1,2})月/)
-
-  // 時間外勤務時間: 行内の小数を探す
-  const otRow = rows.find(r => rowText(r).includes('時間外勤務'))
-  const otH = otRow
-    ? otRow.items.find(i => /^[\d.]+$/.test(i.text) && i.text.includes('.'))?.text
-    : t.match(/時間外勤務\s*([\d.]+)/)?.[1]
-
-  const get = (...labels) =>
-    findValue(rows, ...labels) ?? getTextFallback(t, labels[0])
-
-  return {
-    year:          yM ? parseInt(yM[1], 10) : null,
-    month:         mM ? parseInt(mM[1], 10) : null,
-    type:          isBonus ? 'bonus' : 'salary',
-    takeHome:      get('差引支給額', '差引支給', '差引'),
-    totalPay:      get('支給額合計', '支給合計'),
-    totalDed:      get('控除額合計', '控除合計'),
-    overtime:      get('時間外手当', '時間外'),
-    overtimeHours: otH ? parseFloat(otH) : null,
-    basePay:       get('基本給', '職能給', '基本'),
-    health:        get('健康保険'),
-    pension:       get('厚生年金保険', '厚生年金'),
-    employment:    get('雇用保険'),
-    income:        get('所得税'),
-    resident:      get('住民税'),
-    union:         get('組合費'),
-    workDays:      get('勤務日数'),
+/** pdf.js が付属データを求めてきたときの窓口。同梱した CMap だけを返す */
+class BundledDataFactory {
+  async fetch({ kind, filename }) {
+    const url = kind === 'cMapUrl' && CMAPS[`/node_modules/pdfjs-dist/cmaps/${filename}`]
+    if (!url) throw new Error(`同梱していないデータです: ${filename}`)
+    const res = await fetch(url)
+    if (!res.ok) throw new Error(`読み込めませんでした: ${filename}`)
+    return new Uint8Array(await res.arrayBuffer())
   }
 }
 
-// ─── 源泉徴収票パーサー（座標ベース）────────────────────────
-function parseWithholdingData(fullText, items, fileName) {
-  const t = dedup(fullText)
-
-  const reiwa = t.match(/令和(\d+)年/)
-  let year = reiwa ? 2018 + parseInt(reiwa[1], 10) : null
-  if (!year) {
-    const yM = fileName.match(/(\d{4})年/) || t.match(/(\d{4})年/)
-    year = yM ? parseInt(yM[1], 10) : null
-  }
-
-  const numRe = /^[\d,]+$/
-  const pickRow = (minTop, maxTop) =>
-    items
-      .filter(w => w.top >= minTop && w.top <= maxTop && numRe.test(w.text.replace(/,/g, '')))
-      .sort((a, b) => a.x0 - b.x0)
-      .map(w => parseInt(w.text.replace(/,/g, ''), 10))
-
-  const vals187 = pickRow(180, 200)
-  const vals287 = pickRow(278, 300)
-
-  return {
-    year,
-    totalPay:        vals187[0] ?? null,
-    afterDeduction:  vals187[1] ?? null,
-    deductionTotal:  vals187[2] ?? null,
-    incomeTax:       vals187[3] ?? null,
-    socialInsurance: vals287[0] ?? null,
+async function extractItems(data) {
+  const task = pdfjsLib.getDocument({
+    data,
+    BinaryDataFactory: BundledDataFactory,
+    cMapPacked: true,
+    useWorkerFetch: false,
+    // 文字を取り出すだけで描かないので、フォントは登録しない
+    disableFontFace: true,
+  })
+  try {
+    const doc = await task.promise
+    const page = await doc.getPage(1)
+    const { height } = page.getViewport({ scale: 1 })
+    const { items } = await page.getTextContent()
+    return items
+      .filter((i) => i.str?.trim())
+      .map((i) => ({
+        text: i.str,
+        x0: i.transform[4],
+        top: height - i.transform[5],
+        width: i.width,
+        height: i.height,
+      }))
+  } finally {
+    await task.destroy()
   }
 }
 
-// ─── 公開 API ─────────────────────────────────────────────
+function reasonOf(e) {
+  if (e?.name === 'PasswordException') return 'パスワード付きのPDFです。パスワードを外してから取り込んでください'
+  if (e?.name === 'InvalidPDFException') return 'PDFとして開けませんでした'
+  return e?.message ?? '読めませんでした'
+}
+
 export async function parseSalaryPdf(file) {
-  const buf = await file.arrayBuffer()
-  const { items, fullText } = await extractPage(buf)
-  const name = file.name
-
-  if (name.includes('源泉徴収票')) {
-    return { type: 'withholding', data: parseWithholdingData(fullText, items, name) }
-  }
-
-  const rows = buildRows(items)
-  return { type: 'salary', data: parseSalaryText(fullText, rows, name) }
+  return parseSlipItems(await extractItems(await file.arrayBuffer()), file.name)
 }
 
+/** @returns {Promise<{ salaries: object[], withholding: object[], errors: string[] }>} */
 export async function parseMultiplePdfs(files) {
   const salaries = []
   const withholding = []
@@ -187,19 +77,14 @@ export async function parseMultiplePdfs(files) {
 
   for (const file of files) {
     try {
-      const result = await parseSalaryPdf(file)
-      if (result.type === 'withholding') {
-        withholding.push(result.data)
-      } else {
-        salaries.push(result.data)
-      }
+      const { type, data } = await parseSalaryPdf(file)
+      ;(type === 'withholding' ? withholding : salaries).push(data)
     } catch (e) {
-      errors.push(`${file.name}: ${e.message}`)
+      errors.push(`${file.name}: ${reasonOf(e)}`)
     }
   }
 
-  salaries.sort((a, b) => (a.year || 0) - (b.year || 0) || (a.month || 0) - (b.month || 0))
-  withholding.sort((a, b) => (a.year || 0) - (b.year || 0))
-
+  salaries.sort((a, b) => a.year - b.year || a.month - b.month)
+  withholding.sort((a, b) => a.year - b.year)
   return { salaries, withholding, errors }
 }

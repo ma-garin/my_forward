@@ -73,7 +73,7 @@ export function salaryMonthFor(ym) {
   const b = salaryBreakdown(data, ym)
   return {
     source: 'sim',
-    totalPay: b.totalPay + b.customPay,
+    totalPay: b.gross,
     takeHome: b.takeHome,
     health: b.kenkouhoken,
     pension: b.kouseinenkin,

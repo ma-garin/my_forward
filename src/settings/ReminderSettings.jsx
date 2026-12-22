@@ -9,7 +9,7 @@ function fmtWhen(date) {
 }
 
 export default function ReminderSettings() {
-  const { enabled, granted, schedule, toggle } = useReminderSettings()
+  const { enabled, blocked, schedule, toggle } = useReminderSettings()
 
   return (
     <Box sx={{ p: 2 }}>
@@ -21,6 +21,13 @@ export default function ReminderSettings() {
         </Alert>
       )}
 
+      {blocked && (
+        <Alert severity="warning" sx={{ mb: 2, fontSize: 12 }}>
+          端末の通知が許可されていないため、{enabled ? 'オンにしていても届きません' : 'オンにできません'}。
+          端末の設定 → アプリ → 資産管理 → 通知 から許可してください。
+        </Alert>
+      )}
+
       <Box sx={{ border: '1px solid var(--divider)', borderRadius: 2, px: 2 }}>
         <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ py: 1.5 }}>
           <Stack direction="row" alignItems="center" gap={1.5} sx={{ minWidth: 0 }}>
@@ -28,7 +35,8 @@ export default function ReminderSettings() {
             <Box>
               <Typography fontSize={14} fontWeight={500}>締め日・支払日を知らせる</Typography>
               <Typography variant="caption" color="text.secondary">
-                締め日は当日の朝 9:00、引き落としは前日の 20:00
+                締め日は当日の朝 9:00、引き落としは前日の 20:00。
+                口座残高が足りないときは不足額も添えます
               </Typography>
             </Box>
           </Stack>
@@ -36,16 +44,10 @@ export default function ReminderSettings() {
             checked={enabled}
             disabled={!isRemindersAvailable()}
             onChange={(e) => toggle(e.target.checked)}
-            inputProps={{ 'aria-label': '締め日・支払日を知らせる' }}
+            slotProps={{ input: { 'aria-label': '締め日・支払日を知らせる' } }}
           />
         </Stack>
       </Box>
-
-      {!granted && (
-        <Alert severity="warning" sx={{ mt: 1, fontSize: 12 }}>
-          端末の通知が許可されていません。設定 → アプリ → 資産管理 → 通知 から許可してください。
-        </Alert>
-      )}
 
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2, mb: 0.5 }} fontWeight={700}>
         これから届く予定

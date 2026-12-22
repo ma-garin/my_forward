@@ -28,7 +28,11 @@ export function useStickyState(key, initial) {
     if (store.has(key)) return store.get(key)
     return typeof initial === 'function' ? initial() : initial
   })
-  useEffect(() => { store.set(key, value) }, [key, value])
+  useEffect(() => {
+    // 日付をまたいで開いたままの画面で選び直した値を、前の日のものとして捨てない
+    forgetIfNewDay()
+    store.set(key, value)
+  }, [key, value])
   return [value, setValue]
 }
 

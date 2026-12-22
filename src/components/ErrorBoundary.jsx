@@ -1,6 +1,6 @@
 import { Component } from 'react'
 import { Box, Button, Card, CardContent, Stack, Typography } from '@mui/material'
-import { createExportData, getAllKeys } from '../utils/backup'
+import { createBackup, markExported } from '../utils/backup'
 import { saveFile } from '../utils/saveFile'
 import { todayStr } from '../utils/date'
 import { toast } from '../utils/toast'
@@ -25,12 +25,18 @@ export default class ErrorBoundary extends Component {
     console.error(`画面を表示できませんでした: ${this.props.name}`, error, info?.componentStack)
   }
 
-  retry = () => this.setState({ error: null })
+  retry = () => {
+    // 部品を読み込めなかったとき（版が入れ替わって古い部品が消えた等）は、
+    // 描き直しても同じ失敗を返すだけなので、アプリごと読み直す
+    if (this.state.error?.name === 'ScreenLoadError') window.location.reload()
+    else this.setState({ error: null })
+  }
 
   exportData = async () => {
     try {
-      const json = JSON.stringify(createExportData(getAllKeys()), null, 2)
-      await saveFile(new Blob([json], { type: 'application/json' }), `backup_${todayStr()}.json`)
+      const json = JSON.stringify(createBackup(), null, 2)
+      const saved = await saveFile(new Blob([json], { type: 'application/json' }), `myforward_backup_${todayStr()}.json`)
+      if (saved !== 'cancelled') markExported()
     } catch (e) {
       console.error('書き出しに失敗しました', e)
       toast('書き出せませんでした', { severity: 'error' })

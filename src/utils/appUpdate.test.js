@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { checkForUpdate, buildNumber } from './appUpdate'
+import { Capacitor } from '@capacitor/core'
+import { checkForUpdate, buildNumber, isUpdateCheckDue, lastUpdateCheckAt } from './appUpdate'
+import { isBackupKey } from './backup'
 
 // GitHub のレスポンスを模す
 const release = (tag) => ({
@@ -14,6 +16,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('buildNumber', () => {
@@ -68,5 +71,39 @@ describe('checkForUpdate', () => {
   it('エラー応答のときは状態コードを添えて投げる', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 403 })))
     await expect(checkForUpdate()).rejects.toThrow('403')
+  })
+})
+
+describe('前に確認した日時', () => {
+  const now = new Date('2026-12-22T09:00:00+09:00')
+  const checkedAt = (iso) => localStorage.setItem('app_update_checked_at', JSON.stringify(iso))
+
+  it('答えが返ってきたときだけ残す', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    await expect(checkForUpdate()).rejects.toThrow()
+    expect(lastUpdateCheckAt()).toBeNull()
+
+    vi.stubGlobal('fetch', vi.fn(async () => release('android-10')))
+    await checkForUpdate()
+    expect(Date.now() - lastUpdateCheckAt().getTime()).toBeLessThan(5000)
+  })
+
+  it('アプリ版は、未確認か 7 日以上たっていれば促す', () => {
+    vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true)
+    expect(isUpdateCheckDue(now)).toBe(true)
+    checkedAt('2026-12-15T09:00:00+09:00')
+    expect(isUpdateCheckDue(now)).toBe(true)
+    checkedAt('2026-12-15T09:01:00+09:00')
+    expect(isUpdateCheckDue(now)).toBe(false)
+    checkedAt('壊れた値')
+    expect(isUpdateCheckDue(now)).toBe(true)
+  })
+
+  it('Web 版では促さない', () => {
+    expect(isUpdateCheckDue(now)).toBe(false)
+  })
+
+  it('端末ごとの記録なのでバックアップに入れない', () => {
+    expect(isBackupKey('app_update_checked_at')).toBe(false)
   })
 })

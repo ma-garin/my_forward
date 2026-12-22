@@ -36,6 +36,21 @@ describe('見出しの取り出し', () => {
     expect(parseExpenseText('¥620\nスターバックス').name).toBe('スターバックス')
   })
 
+  it.each([
+    ['セブンイレブン ¥1,234', 'セブンイレブン'],
+    ['￥980 スーパー', 'スーパー'],
+    ['コメダ珈琲：1,480円', 'コメダ珈琲'],
+    ['スターバックス（¥620）', 'スターバックス'],
+    ['300円ショップ ¥880', '300円ショップ'],
+    ['セブン-イレブン 1234 円', 'セブン-イレブン'],
+  ])('同じ行の金額は項目名に入れない: %s', (text, name) => {
+    expect(parseExpenseText(text).name).toBe(name)
+  })
+
+  it('金額の見出しだけの行は飛ばす', () => {
+    expect(parseExpenseText('ご利用金額：¥620\nスターバックス').name).toBe('スターバックス')
+  })
+
   it('長い行は切り詰める', () => {
     const long = 'あ'.repeat(50)
     const { name } = parseExpenseText(long)

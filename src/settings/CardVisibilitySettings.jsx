@@ -1,6 +1,9 @@
 import { useState } from 'react'
-import { Box, Typography, Stack, Switch } from '@mui/material'
+import { Box, FormControlLabel, Switch, Typography } from '@mui/material'
 import { HIDEABLE_CARDS, loadHiddenCards, setCardVisible } from '../utils/cardVisibility'
+
+// 行のどこを押しても切り替わる。小さなスイッチだけを狙わせない
+const ROW_SX = { display: 'flex', justifyContent: 'space-between', m: 0, minHeight: 44 }
 
 /**
  * 画面のカードの表示 / 非表示。
@@ -29,16 +32,17 @@ export default function CardVisibilitySettings() {
           </Typography>
           <Box sx={{ border: '1px solid var(--divider)', borderRadius: 2, px: 1.5 }}>
             {group.items.map((item, i) => (
-              <Stack key={item.id} direction="row" alignItems="center" justifyContent="space-between"
-                sx={{ py: 0.5, borderTop: i > 0 ? '1px solid var(--surface-line)' : 'none' }}>
-                <Typography fontSize={13}>{item.label}</Typography>
-                <Switch
-                  size="small"
-                  checked={!hidden.includes(item.id)}
-                  onChange={(e) => toggle(item.id, e.target.checked)}
-                  slotProps={{ input: { 'aria-label': item.label } }}
-                />
-              </Stack>
+              <FormControlLabel
+                key={item.id}
+                labelPlacement="start"
+                label={item.label}
+                slotProps={{ typography: { fontSize: 13 } }}
+                sx={{ ...ROW_SX, borderTop: i > 0 ? '1px solid var(--surface-line)' : 'none' }}
+                control={
+                  <Switch size="small" checked={!hidden.includes(item.id)}
+                    onChange={(e) => toggle(item.id, e.target.checked)} />
+                }
+              />
             ))}
           </Box>
         </Box>

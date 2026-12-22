@@ -54,14 +54,16 @@ export function removeItem(key, { bump = true } = {}) {
   if (bump) bumpDataVersion()
 }
 
-/** 壊れた値・無い値は fallback。配列を期待するなら fallback に [] を渡す */
+/** 壊れた値・無い値・fallback と種類（配列 / オブジェクト）の違う値は fallback */
 export function readJson(key, fallback) {
   try {
     const raw = localStorage.getItem(key)
     if (raw == null) return fallback
     const v = JSON.parse(raw)
-    if (Array.isArray(fallback) && !Array.isArray(v)) return fallback
-    return v ?? fallback
+    if (v == null) return fallback
+    if (Array.isArray(fallback)) return Array.isArray(v) ? v : fallback
+    if (typeof fallback === 'object' && fallback && (typeof v !== 'object' || Array.isArray(v))) return fallback
+    return v
   } catch {
     return fallback
   }

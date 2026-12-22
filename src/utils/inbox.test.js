@@ -1,6 +1,15 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { ingestNotifications, loadInbox, acceptDraft, dismissDraft } from './inbox'
-import { loadVar } from './ccStorage'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { ingestNotifications, loadInbox, acceptDraft, dismissDraft, draftDefaults } from './inbox'
+import { getDataVersion, loadVar, saveVar } from './ccStorage'
+import { todayStr } from './date'
+import { parseCardNotification } from './parseCardNotification'
+import { SaveFailedError } from './storage'
+
+// 中身は本物のまま、何回読み取ったかだけ数える
+vi.mock('./parseCardNotification', async (original) => {
+  const real = await original()
+  return { ...real, parseCardNotification: vi.fn(real.parseCardNotification) }
+})
 
 beforeEach(() => localStorage.clear())
 
@@ -165,32 +174,120 @@ describe('振替（チャージ）の判定', () => {
   })
 })
 
-describe('振替（チャージ）の判定', () => {
-  const suicaCharge = () => ingestNotifications([{
-    packageName: 'jp.co.smbc.vpass',
-    postTime: at(12, 0),
-    text: '◇ご利用カード：三井住友ゴールドＶＩＳＡ ◇日時：2026/08/14 12:00 ◇利用先：モバイルSuica ◇金額：3,000円',
-  }])
-
-  it('モバイルSuica へのチャージは振替として登録する', () => {
-    suicaCharge()
-    const { item } = acceptDraft(loadInbox()[0].id)
-    expect(item.transfer).toBe(true)
+describe('登録の確認', () => {
+  it('同じ日・同じ金額・同じ支払い元の記録があれば、登録したうえで知らせる', () => {
+    const typed = { id: 'typed', name: '服', payee: 'UNIQLO', amount: 2990, category: '衣類', spendType: '消費', date: '2026-08-14' }
+    saveVar('smbc', '2026-08', [typed])
+    ingestNotifications([vpass(2990, 'ユニクロ', 10, 54)])
+    const res = acceptDraft(loadInbox()[0].id)
+    expect(res.duplicate).toEqual(typed)
+    expect(loadVar('smbc', '2026-08')).toHaveLength(2)
   })
 
-  it('ふつうの買い物には付けない', () => {
-    ingestNotifications([{
-      packageName: 'jp.co.smbc.vpass',
-      postTime: at(12, 0),
-      text: '◇ご利用カード：三井住友ゴールドＶＩＳＡ ◇日時：2026/08/14 12:00 ◇利用先：ユニクロ ◇金額：2,990円',
-    }])
-    const { item } = acceptDraft(loadInbox()[0].id)
+  it('重なる記録が無ければ duplicate は null', () => {
+    saveVar('jcb', '2026-07', [{ id: 'other', amount: 2990, date: '2026-08-14' }]) // 支払い元が違う
+    ingestNotifications([vpass(2990, 'ユニクロ', 10, 54)])
+    expect(acceptDraft(loadInbox()[0].id).duplicate).toBeNull()
+  })
+
+  it('返金として登録できる', () => {
+    ingestNotifications([vpass(2990, 'ユニクロ', 10, 54)])
+    acceptDraft(loadInbox()[0].id, { sign: 1 })
+    expect(loadVar('smbc', '2026-08')[0].sign).toBe(1)
+  })
+
+  it('日付を消して保存しても、通知の日付の請求月に入る', () => {
+    ingestNotifications([vpass(2990, 'ユニクロ', 10, 54)])
+    expect(acceptDraft(loadInbox()[0].id, { date: '' }).ym).toBe('2026-08')
+  })
+
+  it('画面で振替を外したら（undefined で届いても）自動判定で戻さない', () => {
+    ingestNotifications([vpass(3000, 'モバイルSuica', 12, 0)])
+    const { item } = acceptDraft(loadInbox()[0].id, { transfer: undefined })
     expect(item.transfer).toBeUndefined()
   })
 
-  it('画面で外せる', () => {
-    suicaCharge()
-    const { item } = acceptDraft(loadInbox()[0].id, { transfer: false })
-    expect(item.transfer).toBeUndefined()
+  it('分類を選んでいなければ、確認ダイアログと同じ初期値になる', () => {
+    ingestNotifications([vpass(2990, 'ユニクロ', 10, 54)])
+    const draft = loadInbox()[0]
+    const { category } = draftDefaults(draft)
+    expect(category).toBe('食費')
+    expect(acceptDraft(draft.id).item.category).toBe(category)
+  })
+
+  it('前に同じ支払先で登録した分類を引き継ぐ', () => {
+    const date = todayStr()
+    saveVar('smbc', date.slice(0, 7), [
+      { id: 'p', name: '普段着', payee: 'ユニクロ', amount: 1, category: '衣類', spendType: '浪費', date },
+    ])
+    expect(draftDefaults({ payee: 'ﾕﾆｸﾛ' })).toEqual({
+      name: '普段着', category: '衣類', spendType: '浪費', transfer: false, recalled: true,
+    })
+  })
+
+  it('項目名を省いた記録（カテゴリ名が入っている）からは、項目名を引き継がない', () => {
+    const date = todayStr()
+    saveVar('smbc', date.slice(0, 7), [{ id: 'p', name: '衣類', payee: 'ユニクロ', amount: 1, category: '衣類', date }])
+    expect(draftDefaults({ payee: 'ユニクロ' }).name).toBe('')
+  })
+})
+
+describe('保存できないとき', () => {
+  // 指定したキーへの書き込みだけ失敗させる（容量不足）
+  const failOn = (prefix) => {
+    const real = Storage.prototype.setItem
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (key, value) {
+      if (key.startsWith(prefix)) throw new DOMException('full', 'QuotaExceededError')
+      return real.call(this, key, value)
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  }
+  afterEach(() => vi.restoreAllMocks())
+
+  it('変動費に書けなければ、下書きは残る', () => {
+    ingestNotifications([vpass(2990, 'ユニクロ', 10, 54)])
+    const before = loadInbox()
+    failOn('cc_var_')
+    expect(() => acceptDraft(before[0].id)).toThrow(SaveFailedError)
+    expect(loadInbox()).toEqual(before)
+  })
+
+  it('下書きを消せなければ、変動費にも残さない（二重登録になる）', () => {
+    ingestNotifications([vpass(2990, 'ユニクロ', 10, 54)])
+    const before = loadInbox()
+    failOn('cc_inbox_handled')
+    expect(() => acceptDraft(before[0].id)).toThrow(SaveFailedError)
+    expect(loadInbox()).toEqual(before)
+    expect(loadVar('smbc', '2026-08')).toEqual([])
+  })
+})
+
+describe('無視の取り消し', () => {
+  it('元の位置に戻り、もう一度無視・登録できる', () => {
+    ingestNotifications([vpass(500, 'A', 9, 0), vpass(600, 'B', 10, 0), vpass(700, 'C', 11, 0)])
+    const before = loadInbox()
+    const { undo } = dismissDraft(before[1].id)
+    expect(loadInbox()).toHaveLength(2)
+    undo()
+    expect(loadInbox()).toEqual(before)
+    expect(JSON.parse(localStorage.getItem('cc_inbox_handled'))).toEqual([])
+  })
+})
+
+describe('読み直し', () => {
+  it('何も変わっていなければ保存しない（版数が上がると全部のタブが作り直される）', () => {
+    const records = [vpass(1320, 'スシロー', 12, 12), gpay(1320, 12, 14, '三井住友ゴールドVISA(NL)'), mail()]
+    ingestNotifications(records)
+    const version = getDataVersion()
+    expect(ingestNotifications(records)).toMatchObject({ added: 0, changed: false })
+    expect(getDataVersion()).toBe(version)
+  })
+
+  it('同じ記録を読み取り直さない', () => {
+    const records = [vpass(1111, '初めての店', 7, 1), mail()]
+    ingestNotifications(records)
+    parseCardNotification.mockClear()
+    ingestNotifications([vpass(2222, '次の店', 7, 40), ...records])
+    expect(parseCardNotification).toHaveBeenCalledTimes(1)
   })
 })

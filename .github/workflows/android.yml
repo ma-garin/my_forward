@@ -1,10 +1,11 @@
 name: Build Android APK
 
-# 自動では走らせない。push や PR のたびには回さない。
+# 自動では走らせない。push や PR のたびには回さない
+# （PR で組み立てられるかの確認は ci.yml）。
 #
 # APK が要るときだけ、claude/apk-* ブランチに main の内容を push して回す。
 # Actions の画面を開いてボタンを押す手間をなくすため（git だけで完結する）。
-#   git push origin origin/main:refs/heads/claude/apk-1
+#   git push origin origin/main:refs/heads/claude/apk-<PR番号>
 #
 # このブランチは APK を作るためだけのもので、開発では使わない。
 on:
@@ -30,7 +31,7 @@ jobs:
     steps:
       # 変更履歴をコミットから作るので、全履歴が要る（既定の浅いクローンだと
       # 直近 1 コミットしか見えず、履歴が 1 件しか出ない）
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
           # ビルドごとの変更履歴はタグ（android-N）の間のコミットで区切る。
@@ -38,13 +39,13 @@ jobs:
           fetch-tags: true
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           # Capacitor 8 の CLI は Node >= 22 を要求する
           node-version: '22'
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '21'
@@ -76,7 +77,7 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::warning::ANDROID_KEYSTORE_BASE64 が未設定です。ビルドごとに署名鍵が変わるため、上書きインストールできません（入れ直しが必要になります）。"
+            echo "::warning::ANDROID_KEYSTORE_BASE64 が未設定です。配布済みのアプリに上書きできない APK になるため、リリースには公開しません。"
             exit 0
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/ci-debug.keystore"
@@ -85,13 +86,14 @@ jobs:
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/ci-debug.keystore" >> "$GITHUB_ENV"
           echo "固定の署名鍵を使います"
 
-      - name: Build debug APK
+      # debug ビルドは配らない。USB でつなげばデータを取り出せる（debuggable=true）
+      - name: Build release APK
         working-directory: android
         env:
           # versionCode を上げて、OS に「更新」として扱わせる（既定の 1 のままだと
           # 何を入れても同じ版に見える）。手元ビルドは 1 のまま
           ANDROID_VERSION_CODE: ${{ github.run_number }}
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew :app:testReleaseUnitTest :app:assembleRelease --no-daemon
 
       # 出来上がった APK の署名を実測して、固定鍵と一致しなければ落とす。
       # 「鍵を置いたつもり」が黙って無視されると、更新できない APK を
@@ -104,7 +106,7 @@ jobs:
         run: |
           APKSIGNER="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
           ACTUAL=$("$APKSIGNER" verify --print-certs \
-            android/app/build/outputs/apk/debug/app-debug.apk \
+            android/app/build/outputs/apk/release/app-release.apk \
             | grep 'certificate SHA-256' | head -1 | awk '{print $NF}')
           echo "expected: $EXPECTED_CERT_SHA256"
           echo "actual:   $ACTUAL"
@@ -114,23 +116,44 @@ jobs:
           fi
           echo "署名OK: 固定鍵で署名されています"
 
-      # PR では成果物として置くだけ（zip 展開が要るがビルド確認用なので十分）
+      # release で作ったつもりでも、設定の取り違えで debuggable が付くことはありうる
+      - name: Verify APK is not debuggable
+        run: |
+          AAPT2="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt2"
+          BADGING=$("$AAPT2" dump badging android/app/build/outputs/apk/release/app-release.apk)
+          grep '^package:' <<< "$BADGING"
+          if grep -q '^application-debuggable' <<< "$BADGING"; then
+            echo "::error::APK が debuggable です。端末をつなぐとデータを取り出せるため配布してはいけない"
+            exit 1
+          fi
+
+      # 中身は release でも、公開する名前は app-debug.apk のまま変えない。
+      # 配布済みのアプリは releases/latest/download/app-debug.apk を取りに来る
+      # （src/utils/appUpdate.js の APK_URL）。名前を変えると更新できなくなる。
+      - name: Name APK for distribution
+        run: |
+          mkdir -p dist-apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist-apk/app-debug.apk
+
+      # リリースに出せなかったとき（鍵が無いなど）でも、出来たものを確かめられるように置く
       - name: Upload APK (artifact)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: my-forward-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: my-forward-apk
+          path: dist-apk/app-debug.apk
           if-no-files-found: error
 
       # Release に APK そのものを置く。
       # 成果物の zip と違い、スマホのブラウザから直接タップしてインストールできる。
       # 常に下のURLが最新を指す:
       #   https://github.com/ma-garin/my_forward/releases/latest/download/app-debug.apk
+      # 固定鍵で署名できなかったものは出さない（最新として配ると、更新が全部失敗する）
       - name: Publish APK (release)
+        if: env.ANDROID_KEYSTORE_PATH != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "android-${{ github.run_number }}" \
-            android/app/build/outputs/apk/debug/app-debug.apk \
+            dist-apk/app-debug.apk \
             --title "Android APK #${{ github.run_number }}" \
-            --notes "main の最新ビルド（デバッグ版）。スマホのブラウザから app-debug.apk をタップしてインストールできます。"
+            --notes "main の最新ビルド。スマホのブラウザから app-debug.apk をタップしてインストールできます（ファイル名は更新の都合で以前のまま。中身は配布用のビルドです）。"

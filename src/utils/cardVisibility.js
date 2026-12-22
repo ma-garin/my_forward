@@ -64,6 +64,7 @@ export const HIDEABLE_CARDS = [
     items: [
       { id: 'sal.result',    label: '手取りサマリー' },
       { id: 'sal.shaho',     label: '9月からの社会保険料' },
+      { id: 'sal.bonus',     label: '賞与' },
       { id: 'sal.overtime',  label: '残業時間' },
       { id: 'sal.pay',       label: '支給項目' },
       { id: 'sal.residentTax', label: '6月からの住民税' },

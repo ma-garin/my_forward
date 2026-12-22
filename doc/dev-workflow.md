@@ -4,7 +4,7 @@
 
 - マージ先: `main`
 - マージ方法: squash merge
-- `main` への push で GitHub Pages へ自動デプロイされる（`.github/workflows/deploy.yml`）
+- **`main` への push では何も公開されない。** 配り方は「CI（GitHub Actions）」を参照
 
 ```bash
 git add <files>
@@ -13,8 +13,9 @@ git push -u origin <作業ブランチ>
 # → GitHub MCP で PR 作成 → merge_pull_request でマージ
 ```
 
-CI は自動で走らないので、**マージ前の確認は手元で済ませる**
-（`npx vite build` / `npm test` / `npm run lint`）。
+PR を出すと CI（`ci.yml`）が lint・テスト・ビルドを自動で確かめる。
+**マージは CI が通ってから。** 手元でも push の前に同じもの
+（`npm run lint` / `npm test` / `npx vite build`）を通しておくと往復が減る。
 
 作業ブランチ名は都度指示されたものを使う。
 
@@ -57,13 +58,20 @@ git checkout -B <作業ブランチ> origin/main
 3. **ブランチは `git switch -c <名前> origin/main` で origin から切る。**
    ローカル `main` を土台にしない
 4. **完了報告は「利用者が触れる場所に届いた」時点でのみ行う。**
-   手元の `npx vite build` 成功は完了ではない。CI は自動で走らないため、
-   Actions を手で回すまで配布物は更新されない（次節）
+   手元の `npx vite build` 成功も、PR の CI が通ったことも完了ではない。
+   配布用のワークフローを回すまで配布物は更新されない（次節）
 
 ## CI（GitHub Actions）
 
-**push や PR では走らない。** APK ビルド（`android.yml`）も Pages デプロイ
-（`deploy.yml`）も、回すと決めたときだけ動く。
+| ワークフロー | 走るとき | すること |
+|---|---|---|
+| `ci.yml` | PR（自動）・手動 | lint・テスト・ビルド。Android に関わる変更があれば release APK も組み立てる。公開はしない |
+| `android.yml` | `claude/apk-*` への push・手動 | テスト → release APK → 署名の照合 → リリース公開 |
+| `deploy.yml` | `claude/pages-*` への push・手動 | テスト → ビルド → Web 版（GitHub Pages）の公開 |
+
+**確認は自動、公開は回すと決めたときだけ。** `main` への push ではどれも走らない。
+アクションはコミットの SHA で固定する（タグは後から付け替えられる）。上げるときは
+SHA と後ろのコメントの版を一緒に直す。
 
 ### APK を配る手順
 
@@ -76,6 +84,19 @@ git push origin origin/main:refs/heads/claude/apk-<PR番号>
 ので、通常はこちらを使う。**API の `workflow_dispatch` は権限が無く 403 に
 なる**ので試さない。回すと `android-<run_number>` のリリースが公開される。
 
+配るのは **release ビルド**。debug ビルドは `debuggable=true` で、USB でつなげば
+アプリのデータを取り出せるため配らない（CI が APK を見て、付いていれば落とす）。
+**公開するファイル名は `app-debug.apk` のまま変えない。** 配布済みのアプリが
+`releases/latest/download/app-debug.apk` を取りに来るので、変えると更新できなくなる。
+
+### Web 版（Pages）を配る手順
+
+```bash
+git push origin origin/main:refs/heads/claude/pages-<PR番号>
+```
+
+APK と同じ形。APK を回しても Web 版は変わらず、逆も同じ。
+
 ### リリースの公開は「届いた」ではない
 
 アプリの更新確認は `settings/AppInfo.jsx` の**「更新を確認」ボタンを押した
@@ -83,9 +104,6 @@ git push origin origin/main:refs/heads/claude/apk-<PR番号>
 利用者の画面には何も出ない。完了を伝えるときは「押せば入る状態になった」と
 言い、届いたと言わない。リリースの `download_count` が 0 なら、まだ誰も
 取りにいっていない。
-
-Pages（Web 版）は `deploy.yml` を回すまで更新されない。APK を回しても
-Web 版は変わらない。
 
 ### 着手前に `on:` を読む
 
@@ -97,9 +115,9 @@ Web 版は変わらない。
 ## ビルド・確認
 
 ```bash
-npm install        # 初回 or 依存追加後
+npm ci             # 初回（依存を足す・上げるときだけ npm install）
 npx vite build     # ビルド確認（必須）
-npm run lint       # ESLint（既存エラーがあるので「増えていないこと」を見る）
+npm run lint       # ESLint（エラー 0。残っていると CI が落ちる）
 npm test           # Vitest
 npm run preview    # ビルド結果の確認
 ```
@@ -142,7 +160,8 @@ chore: その他
   変更が反映されない
 - 行の見せ方は `ExpenseRow` に一本化する。画面ごとに行を書かない
 - 編集フォームは `ExpenseDialog` に一本化する
-- デフォルト表示月はJCB締め日（15日）基準（`CreditCard.jsx` / `Kakeibo.jsx`）
+- デフォルト表示月は、クレカタブが選んでいるカードの締め日、家計タブが
+  `primaryCutoffDay()` 基準。`jcb` や 15 日を直書きしない
 
 ## レイアウトの落とし穴
 
@@ -165,7 +184,7 @@ chore: その他
 
 鍵はリポジトリシークレット `ANDROID_KEYSTORE_BASE64` に入れて固定し、CI が
 ファイルに書き出して `ANDROID_KEYSTORE_PATH` で `build.gradle` の
-signingConfig（ciDebug）に**明示的に**渡す。AGP 既定の
+signingConfig（ciDebug。release ビルドもこれで署名する）に**明示的に**渡す。AGP 既定の
 `~/.android/debug.keystore` に置いて任せる方式は、ランナーでは参照先がずれて
 使われず、毎回別の鍵が生成されていた（ビルド 28〜39 が全部別署名だった実害）。
 
@@ -174,14 +193,38 @@ signingConfig（ciDebug）に**明示的に**渡す。AGP 既定の
 変わっても、壊れた APK は配布まで到達しない。
 
 - 別名 `androiddebugkey` / パスワード `android` / PKCS12
-- シークレットが未設定でもビルドは通る（警告のみ・署名検証はスキップ）。
-  ただし出来た APK は上書きインストールできない
+- 鍵が無いとき（手元・PR の CI・シークレット未設定）は、その場で作る debug 鍵で署名する。
+  ビルドは通るが配布済みのアプリには上書きできないので、`android.yml` は公開を飛ばす
 - 鍵を作り直すと、既に入っているアプリには**上書きできなくなる**（入れ直しが要る）
 
 `versionCode` は CI が `ANDROID_VERSION_CODE`（run_number）で渡す。1 に固定
 していると OS からは常に同じ版に見え、更新として扱われない。
 
+## Android のネイティブ側を直すとき
+
+- Java のテストは `android/app/src/test/` に置く。CI は
+  `./gradlew :app:testReleaseUnitTest :app:assembleRelease` を回す。Android の部品に触らない
+  クラスに決まりを切り出すと端末なしで確かめられる（例: `NotificationRetention`）
+- 起動 Intent（ショートカット・共有シート）は `MainActivity` が 1 回だけ流す。
+  プラグインから `getActivity().getIntent()` を読まない（中身は空にしてある）
+- Capacitor を上げたら `android/variables.gradle`・AGP・Gradle の版を
+  `node_modules/@capacitor/android/capacitor/build.gradle` と見比べる
+
 ## バックアップ
 
 設定画面（右上の歯車 → データ管理）から全データの一括エクスポート/インポートが可能。
 localStorage がクリアされるとデータが消えるため、定期的なバックアップを推奨。
+
+アプリ版は Android の自動バックアップ（Google アカウント）と機種変更の移行にも載る。
+
+| | クラウド | 機種変更（端末間の移行） |
+|---|---|---|
+| 家計データ（WebView の localStorage） | 端末で暗号化できるときだけ | 含める |
+| 取り込んだ通知（`notification_capture`） | 含めない | 含めない |
+
+- 範囲は `res/xml/data_extraction_rules.xml`（Android 12 以上）と
+  `res/xml/full_backup_content.xml`（9〜11）の 2 つ。**片方だけ直さない**
+- Android 8.1 以下は暗号化を条件にできないので、自動バックアップごと止めている
+  （`res/values/bools.xml`）。機種変更は一括エクスポートで移す
+- 取り込んだ通知は 30 日・300 件まで。数字を含まない通知は本文を保存しない
+  （`NotificationRetention`）。通知から家計に登録した内容は家計データなので残る

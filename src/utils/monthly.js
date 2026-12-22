@@ -48,19 +48,23 @@ export const livingSpentFor = (ym) =>
 /**
  * その請求月の収支。
  *
- * 生活費は「予算のうち、まだ記録に出てきていない残り」だけを足す。食費や
- * 日用品をカードで払うとカードの合計に入るので、予算をまるごと足すと同じ
- * お金を 2 回数えてしまう（使うほど支出が膨らんでいた）。
+ * 生活費は「これから出ていくぶん」だけを足す。食費や日用品をカードで払うと
+ * カードの合計に入るので、予算をまるごと足すと同じお金を 2 回数えてしまう
+ * （使うほど支出が膨らんでいた）。締め日を過ぎた月にはもう出ていくお金が
+ * 無いので、使い残した予算は足さない（貯まったお金を使ったことにしない）。
  *
+ * @param {string} ym
+ * @param {Date} [now]
  * @returns {{
  *   salary: number, isActual: boolean, bonus: number, other: number, income: number,
  *   cards: number, fixed: number,
  *   living: number, livingBudget: number, livingSpent: number,
- *   expense: number, balance: number, savingRate: number,
+ *   expense: number, balance: number, savingRate: number, closed: boolean,
  * }}
- *   salary は月の手取り（賞与を含まない）。living は生活費予算の残り
+ *   salary は月の手取り（賞与を含まない）。living は支出に見込む生活費予算の残り。
+ *   closed はその月の締め日を過ぎたか
  */
-export function monthlyBalance(ym) {
+export function monthlyBalance(ym, now = new Date()) {
   const takeHome = takeHomeFor(ym)
   const bonus  = getSalaryBonusTakeHome(ym)
   const other  = parseFloat(loadOtherIncome(ym)) || 0
@@ -70,7 +74,8 @@ export function monthlyBalance(ym) {
   const fixed  = loadSummaryFixed().reduce((s, x) => s + x.amount, 0)
   const livingBudget = livingBudgetFor(ym)
   const livingSpent  = livingSpentFor(ym)
-  const living  = Math.max(0, livingBudget - livingSpent)
+  const closed  = ym < currentBillingYm(primaryCutoffDay(), now)
+  const living  = closed ? 0 : Math.max(0, livingBudget - livingSpent)
   const expense = cards + fixed + living
 
   const balance = income - expense
@@ -78,6 +83,7 @@ export function monthlyBalance(ym) {
     salary: takeHome.amount, isActual: takeHome.isActual, bonus, other, income,
     cards, fixed, living, livingBudget, livingSpent, expense, balance,
     savingRate: income > 0 ? Math.round((balance / income) * 100) : 0,
+    closed,
   }
 }
 
@@ -100,7 +106,7 @@ export function yearlyBalance(year, now = new Date()) {
   const months = []
   for (let m = 1; m <= 12; m++) {
     const ym = `${year}-${String(m).padStart(2, '0')}`
-    const b = monthlyBalance(ym)
+    const b = monthlyBalance(ym, now)
     months.push({ ym, month: m, ...b, empty: ym > latestYm || !hasRecords(ym, b) })
   }
 

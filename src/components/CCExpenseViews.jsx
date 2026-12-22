@@ -4,34 +4,37 @@ import EditIcon from '@mui/icons-material/Edit'
 import DeleteIcon from '@mui/icons-material/Delete'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import SwipeRow from './SwipeRow'
-import { fmt, signedAmount, countsAsSpending } from '../utils/finance'
+import { fmt, signedAmount } from '../utils/finance'
 import { CATEGORY_COLORS, BORDER_LIGHT, SPEND_TYPE_COLORS, byDate as byDateAsc } from '../utils/ccStorage'
+import { todayStr } from '../utils/date'
+import { yen } from '../utils/expenseTotals'
 
 // ─── 共通スタイル ─────────────────────────────────────────
 // レンダーごとに新しいオブジェクトを作らないよう、モジュール定数として持つ。
 
 const GROUP_HEAD_SX  = { px: 2, py: 0.5, bgcolor: 'var(--surface-line)', borderBottom: '1px solid var(--divider)' }
 const GROUP_LABEL_SX = { fontSize: 11, fontWeight: 700, color: 'text.secondary' }
-const GROUP_TOTAL_SX = { fontSize: 10, color: 'text.disabled', ml: 1, fontVariantNumeric: 'tabular-nums' }
+const GROUP_TOTAL_SX = { fontSize: 11, color: 'text.secondary', ml: 1, fontVariantNumeric: 'tabular-nums' }
 
 // 状態で変わるものだけ 2 種類用意する
-const ROW_SX        = { px: 2, py: 1, borderBottom: BORDER_LIGHT, opacity: 1, '&:hover': { bgcolor: '#f9fbe7' } }
+const ROW_SX        = { px: 2, py: 1, borderBottom: BORDER_LIGHT, opacity: 1, '&:hover': { bgcolor: 'action.hover' } }
 const ROW_SX_BILLED = { ...ROW_SX, opacity: 0.55 }
 
 const CHECKBOX_SX = {
-  p: 0.75, ml: -1, flexShrink: 0, color: '#bdbdbd', '&.Mui-checked': { color: '#43a047' },
+  p: 0.75, ml: -1, flexShrink: 0, color: 'text.disabled', '&.Mui-checked': { color: 'success.main' },
   '& .MuiSvgIcon-root': { fontSize: 20 },
 }
 
 // 1 行目はカテゴリ＋支払先。色ドットは固定サイズなので、カテゴリ名が何文字でも
 // 文字の開始位置は動かない。1 行に流して溢れは省略する（折り返すと行高が変わる）。
 const HEAD_LINE_SX        = { fontSize: 13.5, fontWeight: 500, lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
-const HEAD_LINE_BILLED_SX = { ...HEAD_LINE_SX, textDecoration: 'line-through', color: '#9e9e9e' }
+const HEAD_LINE_BILLED_SX = { ...HEAD_LINE_SX, textDecoration: 'line-through', color: 'text.secondary' }
 
-const DOT_SX  = { width: 7, height: 7, borderRadius: '50%', flexShrink: 0 }
+// カテゴリの色は淡いので、明るい地でも見えるように縁を付ける
+const DOT_SX  = { width: 8, height: 8, borderRadius: '50%', flexShrink: 0, border: '1px solid', borderColor: 'text.disabled' }
 // 補足行はドット幅＋隙間だけ字下げして、見出しの文字と開始位置を合わせる
 const META_SX = {
-  fontSize: 10.5, color: 'text.secondary', lineHeight: 1.25, minWidth: 0, pl: '11px',
+  fontSize: 11, color: 'text.secondary', lineHeight: 1.25, minWidth: 0, pl: '12px',
   overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
 }
 
@@ -42,21 +45,36 @@ const SPEND_SLOT_SX = { width: 34, flexShrink: 0, display: 'flex', justifyConten
 
 // チップは枠いっぱいに広げる。消費/投資/浪費で見た目の幅が変わらない。
 const SPEND_CHIP_BASE_SX = {
-  height: 15, fontSize: 8, width: '100%',
+  height: 18, fontSize: 11, width: '100%', cursor: 'inherit',
   '& .MuiChip-label': { px: 0, width: '100%', textAlign: 'center' },
 }
-const SPEND_CHIP_FALLBACK_SX = { ...SPEND_CHIP_BASE_SX, bgcolor: '#eceff1', color: '#fff' }
-// 振替は消費分類を持たない。分類の枠に「振替」を出して、支出でないと分かるようにする
-const TRANSFER_CHIP_SX = { ...SPEND_CHIP_BASE_SX, bgcolor: '#546e7a', color: '#fff' }
+const SPEND_CHIP_FALLBACK_SX = { ...SPEND_CHIP_BASE_SX, bgcolor: 'var(--surface-muted)', color: 'text.secondary' }
 const SPEND_CHIP_SX = Object.fromEntries(
   Object.entries(SPEND_TYPE_COLORS).map(([type, color]) => [
     type, { ...SPEND_CHIP_BASE_SX, bgcolor: color, color: '#fff' },
   ]),
 )
 
-const AMOUNT_SX   = { fontSize: 13, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }
-const SUBTOTAL_SX = { fontSize: 9, color: 'text.disabled', fontVariantNumeric: 'tabular-nums' }
+/**
+ * 分類の枠に出す文字。振替と返金は合計への効き方が違うので、分類より先に出す。
+ * 「固定」は変動費と同じ一覧に並べるとき（_type を持つ行）だけ付く。
+ */
+const slotLabel = ({ transfer, sign, spendType, _type }) => {
+  if (transfer) return '振替'
+  if (sign === 1) return '返金'
+  return _type === 'fixed' ? '固定' : spendType
+}
+
+const AMOUNT_SX          = { fontSize: 13, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }
+const TRANSFER_AMOUNT_SX = { ...AMOUNT_SX, color: 'text.disabled', fontWeight: 500 }
+const REFUND_AMOUNT_SX   = { ...AMOUNT_SX, color: 'success.main' }
+const SUBTOTAL_SX = { fontSize: 11, color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }
 const CHEVRON_SX  = { fontSize: 20, color: 'text.disabled', flexShrink: 0, ml: 0.25 }
+
+const amountSx = ({ transfer, sign }) => {
+  if (transfer) return TRANSFER_AMOUNT_SX
+  return sign === 1 ? REFUND_AMOUNT_SX : AMOUNT_SX
+}
 
 const LEFT_STACK_SX  = { flex: 1, minWidth: 0 }
 const RIGHT_STACK_SX = { flexShrink: 0 }
@@ -74,14 +92,16 @@ const MIN0_SX        = { minWidth: 0 }
  * 金額順なら日付と構成比）ので、行側では意味を決めない。
  *
  * ハンドラは item / id を引数で受ける形にしてある（行ごとにクロージャを作らない
- * ので、呼び出し側が参照を固定していれば memo が効く）。
+ * ので、呼び出し側が参照を固定していれば memo が効く）。onDelete には id に続けて
+ * item も渡す（カードをまたぐ一覧は、id だけでは消す場所が決まらない）。
  */
 export const ExpenseRow = memo(function ExpenseRow({
   item, sub, notes, billed = false, onToggleBilled, onEdit, onDelete, onContextMenu,
 }) {
-  const { category, spendType, sign, name, payee, amount, transfer } = item
+  const { category, sign, name, payee, amount } = item
+  const slot = slotLabel(item)
   return (
-    <SwipeRow onDelete={() => onDelete(item.id)} onClick={() => onEdit(item)}>
+    <SwipeRow onDelete={() => onDelete(item.id, item)} onClick={() => onEdit(item)}>
       <Box
         onContextMenu={onContextMenu ? (e) => onContextMenu(e, item) : undefined}
         sx={billed ? ROW_SX_BILLED : ROW_SX}
@@ -96,19 +116,14 @@ export const ExpenseRow = memo(function ExpenseRow({
                 sx={CHECKBOX_SX}
               />
             ) : (
-              // 返金は分類を出さないが、枠は空のまま残して見出しの開始位置を揃える
+              // 出すものが無くても枠は残して、見出しの開始位置を揃える
               <Box sx={SPEND_SLOT_SX}>
-                {transfer ? (
-                  <Chip label="振替" size="small" sx={TRANSFER_CHIP_SX} />
-                ) : spendType && sign !== 1 && (
-                  <Chip label={spendType} size="small"
-                    sx={SPEND_CHIP_SX[spendType] ?? SPEND_CHIP_FALLBACK_SX} />
-                )}
+                {slot && <Chip label={slot} size="small" sx={SPEND_CHIP_SX[slot] ?? SPEND_CHIP_FALLBACK_SX} />}
               </Box>
             )}
             <Box sx={MIN0_SX}>
               <Stack direction="row" alignItems="center" gap={0.5} sx={MIN0_SX}>
-                <Box sx={{ ...DOT_SX, bgcolor: CATEGORY_COLORS[category] ?? '#cfd8dc' }} />
+                <Box sx={{ ...DOT_SX, bgcolor: CATEGORY_COLORS[category] ?? 'var(--surface-muted)' }} />
                 <Typography sx={billed ? HEAD_LINE_BILLED_SX : HEAD_LINE_SX}>
                   {[category, payee].filter(Boolean).join(' · ')}
                 </Typography>
@@ -120,9 +135,9 @@ export const ExpenseRow = memo(function ExpenseRow({
           </Stack>
           <Stack alignItems="center" direction="row" gap={0.25} sx={RIGHT_STACK_SX}>
             <Stack alignItems="flex-end">
-              <Typography variant="body2"
-                sx={transfer ? { ...AMOUNT_SX, color: 'text.disabled', fontWeight: 500 } : AMOUNT_SX}>
-                ¥{fmt(amount)}
+              {/* 返金はマイナスで見せる。支出と同じ見た目だと、足したように読める */}
+              <Typography variant="body2" sx={amountSx(item)}>
+                {yen(sign === 1 ? -amount : amount)}
               </Typography>
               {sub && <Typography variant="caption" sx={SUBTOTAL_SX}>{sub}</Typography>}
             </Stack>
@@ -140,7 +155,7 @@ export function ExpenseGroupHeader({ label, total }) {
     <Box sx={GROUP_HEAD_SX}>
       <Typography variant="caption" sx={GROUP_LABEL_SX}>
         {label}
-        <Typography component="span" variant="caption" sx={GROUP_TOTAL_SX}>¥{fmt(total)}</Typography>
+        <Typography component="span" variant="caption" sx={GROUP_TOTAL_SX}>{yen(total)}</Typography>
       </Typography>
     </Box>
   )
@@ -193,9 +208,9 @@ export function VarExpenseTable({ varList, sort = 'date_asc', emptyText, onEdit,
       // 直に足すと、返金や振替を含んだ額が出て、カード上部の使用額と食い違う
       const value = signedAmount(item)
       running += value
-      const row  = { ...item, sub: `累計 ¥${fmt(running)}` }
+      const row  = { ...item, sub: `累計 ${yen(running)}` }
       const last = out[out.length - 1]
-      const d    = item.date ?? '—'
+      const d    = item.date || '—'
       if (last && last.date === d) { last.items.push(row); last.total += value }
       else out.push({ date: d, header: d, items: [row], total: value })
     })
@@ -211,7 +226,7 @@ export function VarExpenseTable({ varList, sort = 'date_asc', emptyText, onEdit,
   }, [])
 
   if (varList.length === 0) return (
-    <Typography variant="caption" color="text.disabled" sx={{ py: 1, display: 'block' }}>
+    <Typography variant="caption" color="text.secondary" sx={{ py: 1, display: 'block' }}>
       {emptyText ?? 'この月の変動費を追加してください'}
     </Typography>
   )
@@ -241,7 +256,7 @@ export function VarExpenseTable({ varList, sort = 'date_asc', emptyText, onEdit,
         <MenuItem onClick={() => { onEdit(ctxMenu.item); setCtxMenu(null) }}>
           <EditIcon sx={{ mr: 1, fontSize: 16 }} />編集
         </MenuItem>
-        <MenuItem onClick={() => { onDelete(ctxMenu.item.id); setCtxMenu(null) }} sx={{ color: 'error.main' }}>
+        <MenuItem onClick={() => { onDelete(ctxMenu.item.id, ctxMenu.item); setCtxMenu(null) }} sx={{ color: 'error.main' }}>
           <DeleteIcon sx={{ mr: 1, fontSize: 16 }} />削除
         </MenuItem>
       </Menu>
@@ -249,47 +264,55 @@ export function VarExpenseTable({ varList, sort = 'date_asc', emptyText, onEdit,
   )
 }
 
-export function DailyBarChart({ varList }) {
-  if (varList.length === 0) return null
+const CHART_H = 80
+const BAR_W   = 32
 
+// 棒の上のラベル。棒の幅に収めるため、1 万円以上は 0.1 万円単位にする
+const barLabel = (v) => (v >= 10000 ? `${(v / 10000).toFixed(1)}万` : fmt(v))
+
+const barColor = (isToday, isMax) => {
+  if (isToday) return 'var(--on-tint-blue)'
+  return isMax ? 'error.main' : '#90a4ae'
+}
+
+export function DailyBarChart({ varList }) {
+  // 返金は引き、振替は 0（一覧の日付ごとの合計と同じ足し方）。
+  // 返金のほうが多い日は棒で表せないので出さない
   const byDate = {}
   varList.forEach(x => {
-    if (!x.date || x.sign === 1 || !countsAsSpending(x)) return
-    byDate[x.date] = (byDate[x.date] ?? 0) + x.amount
+    if (x.date) byDate[x.date] = (byDate[x.date] ?? 0) + signedAmount(x)
   })
-  const dates = Object.keys(byDate).sort()
-  if (dates.length === 0) return null
+  const days = Object.entries(byDate).filter(([, v]) => v > 0).sort(([a], [b]) => (a < b ? -1 : 1))
+  if (days.length === 0) return null
 
-  const maxAmt   = Math.max(...Object.values(byDate))
-  const CHART_H  = 80
-  const BAR_W    = 28
-  const todayStr = new Date().toISOString().slice(0, 10)
-  const fmtAmt   = (v) => v >= 10000 ? `${Math.round(v / 1000)}k` : v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${v}`
+  const maxAmt   = Math.max(...days.map(([, v]) => v))
+  const [maxDay] = days.find(([, v]) => v === maxAmt)
+  const today    = todayStr()
 
   return (
     <Box sx={{ px: 1.5, pt: 1.5, pb: 1, borderBottom: '1px solid var(--surface-muted)' }}>
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.75 }}>
-        <Typography variant="caption" sx={{ fontSize: 10, color: 'text.secondary', fontWeight: 600 }}>日別支出</Typography>
-        <Typography variant="caption" sx={{ fontSize: 10, color: 'text.disabled' }}>最大 ¥{fmt(maxAmt)}</Typography>
+        <Typography variant="caption" sx={{ fontSize: 11, color: 'text.secondary', fontWeight: 600 }}>日別支出</Typography>
+        <Typography variant="caption" sx={{ fontSize: 11, color: 'text.secondary' }}>最大 ¥{fmt(maxAmt)}</Typography>
       </Stack>
       {/* 高さは固定しない。固定値だと最も高い棒の金額ラベルが入りきらず上で切れる。
           列の中身（ラベル + 棒 + 日付軸）で自然に高さが決まるようにする。 */}
-      <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: '4px', minHeight: CHART_H + 30, overflowX: 'auto', overflowY: 'hidden', pb: 0.5 }}>
-        {dates.map(d => {
-          const amt  = byDate[d]
-          const barH = Math.max(4, Math.round((amt / maxAmt) * CHART_H))
-          const day  = parseInt(d.slice(8))
-          const isToday = d === todayStr
+      <Box role="img"
+        aria-label={`日別支出のグラフ。支出があったのは${days.length}日、最大は${shortDate(maxDay)}の¥${fmt(maxAmt)}`}
+        sx={{ display: 'flex', alignItems: 'flex-end', gap: '4px', minHeight: CHART_H + 30, overflowX: 'auto', overflowY: 'hidden', pb: 0.5 }}>
+        {days.map(([d, amt]) => {
+          const isToday = d === today
           const isMax   = amt === maxAmt
           return (
-            <Box key={d} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, width: BAR_W }}>
-              <Typography variant="caption" sx={{ fontSize: 8, color: isMax ? '#e53935' : 'text.disabled', fontWeight: isMax ? 700 : 400, mb: 0.25, lineHeight: 1.2 }}>
-                ¥{fmtAmt(amt)}
+            <Box key={d} data-date={d} data-today={isToday || undefined}
+              sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, width: BAR_W }}>
+              <Typography variant="caption" sx={{ fontSize: 10, color: isMax ? 'error.main' : 'text.secondary', fontWeight: isMax ? 700 : 400, mb: 0.25, lineHeight: 1.2, whiteSpace: 'nowrap' }}>
+                {barLabel(amt)}
               </Typography>
-              <Box sx={{ width: BAR_W - 4, height: barH, bgcolor: isToday ? '#1976d2' : isMax ? '#e53935' : '#90a4ae', borderRadius: '3px 3px 0 0', opacity: 0.85 }} />
+              <Box sx={{ width: BAR_W - 8, height: Math.max(4, Math.round((amt / maxAmt) * CHART_H)), bgcolor: barColor(isToday, isMax), borderRadius: '3px 3px 0 0', opacity: 0.85 }} />
               <Box sx={{ width: '100%', borderTop: '1px solid var(--divider)', pt: 0.25 }}>
-                <Typography variant="caption" sx={{ fontSize: 9, color: isToday ? '#1976d2' : 'text.secondary', fontWeight: isToday ? 700 : 400, display: 'block', textAlign: 'center' }}>
-                  {day}
+                <Typography variant="caption" sx={{ fontSize: 10, color: isToday ? 'var(--on-tint-blue)' : 'text.secondary', fontWeight: isToday ? 700 : 400, display: 'block', textAlign: 'center' }}>
+                  {parseInt(d.slice(8), 10)}
                 </Typography>
               </Box>
             </Box>

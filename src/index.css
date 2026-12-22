@@ -4,6 +4,8 @@
   padding: 0;
 }
 
+/* 続けて押したときの拡大と、押してから反応するまでの待ちを無くす。
+   2 本指での拡大は残る */
 html {
   touch-action: manipulation;
 }
@@ -15,7 +17,7 @@ body {
   text-size-adjust: 100%;
 }
 
-/* iOS Safari でフォーカス時の自動ズームを防止 */
+/* iOS Safari でフォーカス時の自動ズームを防止（拡大そのものは禁じない） */
 input, select, textarea {
   font-size: 16px !important;
 }

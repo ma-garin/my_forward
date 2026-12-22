@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { forecastCycle, cycleRange } from './forecast'
+import { forecastCycle, cycleRange, dailyAllowance } from './forecast'
 import { CARDS } from './ccStorage'
 
 const JCB = CARDS.jcb      // 15日締め
@@ -117,5 +117,64 @@ describe('予測を出さない場合', () => {
     expect(f.elapsedDays).toBe(31)
     expect(f.remainingDays).toBe(0)
     expect(f.forecast).toBe(31000)
+  })
+})
+
+describe('1 日あたり使える額', () => {
+  it('上限の残りを、締め日までの残り日数で割る', () => {
+    // 上限 50,000 − 実績 20,000 = 30,000 を 8/10 時点の残り 21 日で
+    expect(dailyAllowance({ card: VISA, ym: '2026-08', varTotal: 20000, limit: 50000, now: d(2026, 8, 10) }))
+      .toEqual({ basis: 'limit', remaining: 30000, remainingDays: 21, perDay: 1429, over: false })
+  })
+
+  it('固定費を先に引く・15日締めは締め日まで数える', () => {
+    // 9/16〜10/15。上限 100,000 − 35,631 − 22,569 = 41,800 ÷ 24 日
+    const a = dailyAllowance({
+      card: JCB, ym: '2026-09', fixedTotal: 35631, varTotal: 22569, limit: 100000, now: d(2026, 9, 21),
+    })
+    expect(a).toMatchObject({ remainingDays: 24, perDay: 1742 })
+  })
+
+  it('見込みを出せないサイクルの初日でも出る', () => {
+    const p = { card: VISA, ym: '2026-08', limit: 62000, now: d(2026, 8, 1) }
+    expect(forecastCycle(p)).toBe(null)
+    expect(dailyAllowance(p)).toMatchObject({ remainingDays: 30, perDay: 2067 })
+  })
+
+  it('使い切っていれば 0 で、超えた額が分かる', () => {
+    expect(dailyAllowance({ card: VISA, ym: '2026-08', varTotal: 60000, limit: 50000, now: d(2026, 8, 10) }))
+      .toMatchObject({ perDay: 0, over: true, remaining: -10000 })
+  })
+
+  it('締め日当日は割る日数が無い', () => {
+    expect(dailyAllowance({ card: VISA, ym: '2026-08', varTotal: 40000, limit: 50000, now: d(2026, 8, 31) }))
+      .toMatchObject({ remainingDays: 0, perDay: 0, remaining: 10000 })
+  })
+
+  it('見込みの safePerDay と同じ額になる', () => {
+    const p = { card: JCB, ym: '2026-08', varTotal: 12345, fixedTotal: 6789, limit: 77777, now: d(2026, 8, 28) }
+    expect(forecastCycle(p).safePerDay).toBe(dailyAllowance(p).perDay)
+    expect(forecastCycle(p).remainingDays).toBe(dailyAllowance(p).remainingDays)
+  })
+
+  it('上限が無ければ生活費予算で出す（期間は主に使うカードの締め日）', () => {
+    // 予算 40,000 − 使った 16,000 = 24,000。8/25 から JCB の締め日 9/15 まで 21 日
+    const living = { card: JCB, budget: 40000, spent: 16000 }
+    expect(dailyAllowance({ card: VISA, ym: '2026-08', varTotal: 99999, living, now: d(2026, 8, 25) }))
+      .toEqual({ basis: 'living', remaining: 24000, remainingDays: 21, perDay: 1143, over: false })
+    // 上限があれば上限が先
+    expect(dailyAllowance({ card: VISA, ym: '2026-08', limit: 50000, living, now: d(2026, 8, 25) }).basis).toBe('limit')
+  })
+
+  it('根拠になる額が無ければ出さない', () => {
+    const p = { card: VISA, ym: '2026-08', varTotal: 20000, now: d(2026, 8, 10) }
+    expect(dailyAllowance(p)).toBe(null)
+    expect(dailyAllowance({ ...p, living: { card: JCB, budget: 0, spent: 0 } })).toBe(null)
+    expect(dailyAllowance({ ...p, living: { card: null, budget: 40000, spent: 0 } })).toBe(null)
+  })
+
+  it('今のサイクルでなければ出さない', () => {
+    expect(dailyAllowance({ card: VISA, ym: '2026-07', limit: 50000, now: d(2026, 8, 10) })).toBe(null)
+    expect(dailyAllowance({ card: VISA, ym: '2026-09', limit: 50000, now: d(2026, 8, 10) })).toBe(null)
   })
 })
