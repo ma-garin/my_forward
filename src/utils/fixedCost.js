@@ -66,6 +66,20 @@ export function firstYmOf(item) {
   return (item.recurrence === 'interval' ? item.baseYm : item.startYm) || undefined
 }
 
+const YM_FIELDS = ['startYm', 'endYm', 'baseYm', 'targetYm']
+
+/** 持っている年月（いつから・いつまで・基準月・対象月・前の金額）をまとめて n ヶ月ずらす */
+export function shiftFixed(item, n) {
+  const moved = YM_FIELDS.filter((k) => item[k]).map((k) => [k, addMonth(item[k], n)])
+  return {
+    ...item,
+    ...Object.fromEntries(moved),
+    ...(item.amountHistory && {
+      amountHistory: item.amountHistory.map((h) => ({ ...h, until: addMonth(h.until, n) })),
+    }),
+  }
+}
+
 /** 途中の月で分けた固定費をまとめる印。分けていなければ自分の id */
 export const seriesOf = (item) => item.seriesId ?? item.id
 

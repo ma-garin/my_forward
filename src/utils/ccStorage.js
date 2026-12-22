@@ -2,7 +2,7 @@ import { currentBillingYm, newId, signedAmount } from './finance'
 import { addMonth, toDateStr } from './date'
 import {
   activeFixed, applyFixedEdit, carryFixedEdit, endFixedAt, firstYmOf, fitPeriods, isLaterPart, isUnscheduled,
-  mergeFixedEdit, startsBefore, tidyFixed,
+  mergeFixedEdit, shiftFixed, startsBefore, tidyFixed,
 } from './fixedCost'
 import { readRows } from './rows'
 import { SaveFailedError, readJson, removeItem, writeItem, writeJson } from './storage'
@@ -797,11 +797,18 @@ function shiftOneMonth(prefix) {
   }
 }
 
+/** 固定費の年月（この月だけ・◯月から・前の金額など）を 1 ヶ月先へずらす */
+function shiftFixedMonths(cardId) {
+  const list = loadFixed(cardId)
+  if (list.length && !saveFixed(cardId, list.map((x) => shiftFixed(x, 1)))) throw new SaveFailedError()
+}
+
 /**
  * 29〜31 日締めは月によって存在しない日になり、31 日締めはどの日付も前の
  * 請求月に入ってしまう（以前の設定画面で選べた）。月末締めとして扱い直す。
- * 記録が 1 ヶ月先の請求月へ移るので、入れてある請求額と引き落とし済みの印も
- * 一緒に動かす（残すと、突合の差がまるごと出る）。
+ * 記録が 1 ヶ月先の請求月へ移るので、入れてある請求額と引き落とし済みの印、
+ * 固定費の年月（この月だけ・◯月から など）も一緒に動かす（残すと、突合の差が
+ * まるごと出る）。
  *
  * 1 枚ずつ、締め日の保存まで済ませる。まとめて最後に保存すると、2 枚目で
  * 止まったときに 1 枚目の控えが起動のたびに 1 ヶ月ずつずれていく。
@@ -810,6 +817,7 @@ function normalizeCutoffs() {
   for (const { id } of CARD_LIST.filter((c) => c.cutoffDay >= 29)) {
     try {
       rebucketVar(id, 0)
+      shiftFixedMonths(id)
       shiftOneMonth(`cc_statement_${id}_`)
       shiftOneMonth(`cc_billed_${id}_`)
       saveCards(CARD_LIST.map((c) => (c.id === id ? { ...c, cutoffDay: 0 } : c)))
@@ -818,6 +826,25 @@ function normalizeCutoffs() {
     }
   }
 }
+
+/**
+ * 家計タブの見出しを請求月に合わせたことの知らせ。前の版では「12月」の画面に 1 つ前の
+ * 請求月（11 月）の中身が出ていた。値は動かしていないので、前に入れた手取りは 1 つ前の
+ * 月に出る。知らせないと、消えたと思って入れ直してしまう。
+ *
+ * 前の版から上げたかは、置き直しの印（VAR_PLACED_KEY）がまだ無いことで見分けるので、
+ * placeVarByDate より先に調べる。
+ */
+const MONTH_LABEL_NOTE_KEY = 'cc_month_label_note'
+
+function noteMonthLabelChange() {
+  if (localStorage.getItem(MONTH_LABEL_NOTE_KEY) !== null) return
+  const upgraded = localStorage.getItem(VAR_PLACED_KEY) === null && CARD_LIST.some((c) => cardHasRecords(c.id))
+  writeItem(MONTH_LABEL_NOTE_KEY, upgraded ? '1' : '0', READ_ONLY)
+}
+
+export const monthLabelNoteNeeded = () => localStorage.getItem(MONTH_LABEL_NOTE_KEY) === '1'
+export const dismissMonthLabelNote = () => writeItem(MONTH_LABEL_NOTE_KEY, '0')
 
 /**
  * 日付と請求月がずれたままの記録を、正しい請求月へ置き直す（最初の 1 回だけ）。
@@ -840,6 +867,7 @@ function placeVarByDate() {
 }
 
 noteDroppedSummaryFixed()
+noteMonthLabelChange()
 normalizeCutoffs()
 
 /** この起動で請求月を直した記録の件数。黙って合計が変わらないよう、画面で知らせる */

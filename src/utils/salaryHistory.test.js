@@ -21,6 +21,16 @@ describe('取り込んだ給与明細', () => {
     expect(loadExtra()).toHaveLength(1)
   })
 
+  it('あとから取り込んだほうで読めなかった項目は、前からある金額で埋める', () => {
+    putBase([slip({ totalPay: 300000 }), slip({ type: 'bonus', month: 12, takeHome: 480000 })])
+    saveExtra([slip({ totalPay: 350000, takeHome: null }), slip({ type: 'bonus', month: 12, takeHome: null, totalPay: 600000 })])
+    expect(actualSalaryFor(2026, 11)).toMatchObject({ totalPay: 350000, takeHome: 270000 })
+    expect(actualBonusesFor(2026)).toMatchObject([{ totalPay: 600000, takeHome: 480000 }])
+    localStorage.setItem('salary_base_withholding', JSON.stringify([{ year: 2025, totalPay: 5000000, incomeTax: 90000 }]))
+    saveExtraWH([{ year: 2025, totalPay: 5100000, incomeTax: null }])
+    expect(withholdingFor(2025)).toMatchObject({ totalPay: 5100000, incomeTax: 90000 })
+  })
+
   it('同じ月の賞与明細を給与と取り違えない', () => {
     putBase([slip({ type: 'bonus', month: 12, totalPay: 600000 })])
     expect(actualSalaryFor(2026, 12)).toBe(null)

@@ -1,5 +1,6 @@
 import { Box } from '@mui/material'
 import MonthNav from '../components/MonthNav'
+import MonthLabelNote from '../components/MonthLabelNote'
 import CombinedSummary from '../components/CombinedSummary'
 import PayabilityCard from '../components/PayabilityCard'
 import NetWorthCard from '../components/NetWorthCard'
@@ -47,6 +48,8 @@ export default function Kakeibo() {
 
       <MonthNav year={year} month={month} currentYm={nowYm} caption={`${cyclePeriodFor(ym).label} の利用分`}
         onStep={(n) => setYm((prev) => addMonth(prev, n))} onJump={(y, m) => setYm(ymStr(y, m))} />
+
+      <MonthLabelNote onClosed={refresh} />
 
       {isCardVisible('kk.income') && (
         <IncomeSummaryCard ym={ym} isCurrentMonth={isCurrentMonth} onChanged={refresh} />
