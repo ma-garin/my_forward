@@ -321,6 +321,14 @@ export function getSalaryBonusTakeHome(ym) {
   return isNaN(fallback) ? 0 : fallback
 }
 
+/** 入れてある賞与の手取り（収入に数える月ごと・古い順） */
+export function savedBonuses() {
+  const targets = Object.keys(readMonthlySalaryStore().months)
+    .map((ym) => getBonusCycleInfo(ym)?.targetYm).filter(Boolean)
+  return [...new Set(targets)].sort()
+    .map((ym) => ({ ym, amount: getSalaryBonusTakeHome(ym) })).filter((x) => x.amount > 0)
+}
+
 // ─── クレジットカードストレージ ─────────────────────────────
 
 /**

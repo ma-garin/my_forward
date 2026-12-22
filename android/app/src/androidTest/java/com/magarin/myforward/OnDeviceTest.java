@@ -14,6 +14,8 @@ import org.junit.Test;
 import org.junit.rules.TestRule;
 import org.junit.runner.RunWith;
 
+import java.io.IOException;
+
 /** Android とのつなぎ目（戻るボタン・共有・通知）。ブラウザのテストでは本物が無いところ */
 @RunWith(AndroidJUnit4.class)
 public class OnDeviceTest {
@@ -99,6 +101,25 @@ public class OnDeviceTest {
         postCardUse("開いている間の店", "3,450");
         app.waitForText("開いている間の店");
         app.screenshot("6-inbox-live");
+    }
+
+    /** 厳密な時刻の許可（アラームとリマインダー）は既定で下りない。求めると、開くたびに端末の設定画面が前に出る */
+    @Test
+    public void 締め日の知らせをオンにしても_端末の設定画面は開かず_予定は登録される() throws Exception {
+        app.shell("pm grant com.magarin.myforward android.permission.POST_NOTIFICATIONS");
+        app.start("cc_reminders_enabled", "1");
+        app.waitUntil("予定が登録される", () -> alarms().contains("TimedNotificationPublisher"));
+        SystemClock.sleep(2000);
+        assertTrue("アプリが前に出たまま", app.current() != null);
+        app.screenshot("9-reminders");
+    }
+
+    private String alarms() {
+        try {
+            return app.shell("dumpsys alarm");
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
     }
 
     /** GitHub の API は回線ごとに回数の上限があり、使い切られていると 403 を返す。リリースの画面は実物を見にいく */

@@ -71,7 +71,7 @@ jobs:
           # package.json は Capacitor の版とアプリのバージョンの出どころ。
           # vite.config.js・scripts/・index.html・public/ は build:android の材料。
           # src は、端末の機能（「ファイル」・通知・アプリの更新）を使うところ
-          if grep -qE '^(android/|capacitor\.config\.|package(-lock)?\.json$|vite\.config\.js$|scripts/|index\.html$|public/|\.github/workflows/(ci|android)\.yml$|src/utils/(saveFile|exportBackup|backup|autoBackup|restoreFlow|notificationCapture|useInbox|appUpdate)\.js$|src/settings/(DataSettings|AppInfo)\.jsx$)' <<< "$FILES"; then
+          if grep -qE '^(android/|capacitor\.config\.|package(-lock)?\.json$|vite\.config\.js$|scripts/|index\.html$|public/|\.github/workflows/(ci|android)\.yml$|src/utils/(saveFile|exportBackup|backup|autoBackup|restoreFlow|notificationCapture|useInbox|useReminders|appUpdate)\.js$|src/settings/(DataSettings|AppInfo)\.jsx$)' <<< "$FILES"; then
             echo "android=true" >> "$GITHUB_OUTPUT"
           else
             echo "android=false" >> "$GITHUB_OUTPUT"

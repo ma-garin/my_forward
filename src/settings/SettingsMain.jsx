@@ -21,7 +21,7 @@ import { currentBillingYm, fmt } from '../utils/finance'
 import { takeHomeFor } from '../utils/income'
 import { isNativeApp, isPermissionGranted } from '../utils/notificationCapture'
 import { loadRemindersEnabled } from '../utils/reminders'
-import { loadBase, loadExtra } from '../utils/salaryHistory'
+import { isDated, loadBase, loadExtra } from '../utils/salaryHistory'
 import { loadThemeMode, THEME_MODE_LABELS } from '../utils/useColorMode'
 
 // ─── 今の状態 ───────────────────────────────────────────
@@ -42,7 +42,7 @@ function cardStatus() {
 }
 
 function salaryHistoryStatus() {
-  const slips = [...loadBase(), ...loadExtra()].filter((s) => s.year && s.month)
+  const slips = [...loadBase(), ...loadExtra()].filter(isDated)
   if (slips.length === 0) return 'まだ取り込んでいません'
   const latest = slips.reduce((a, b) => (b.year * 100 + b.month > a.year * 100 + a.month ? b : a))
   return `最新 ${latest.year}年${latest.month}月分`

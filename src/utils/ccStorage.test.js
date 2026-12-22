@@ -7,6 +7,7 @@ import {
   saveSalaryOverride, saveSummaryFixed, saveVar, sumLiving, sumLivingByCategory, summaryFixedForYm, unscheduledFixed,
   upsertFixedItem, upsertSummaryItem, upsertVarItem, varMonths,
 } from './ccStorage'
+import { ymOfDate } from './date'
 import { getDataVersion } from './dataVersion'
 import { getCCTotal } from './finance'
 import { SaveFailedError } from './storage'
@@ -476,9 +477,57 @@ describe('29〜31 日締めの読み替え', () => {
     expect(m.loadBilled('x', '2026-11')).toEqual(['f1'])
   })
 
-  it('1 枚だけ直せないときも、直せたカードの請求額は起動のたびにずれない', async () => {
+  it('固定費の年月も、記録と一緒に動く', async () => {
+    localStorage.setItem('cc_cards', JSON.stringify([card31, { ...card31, id: 'jcb', cutoffDay: 15 }]))
+    const fixed = [
+      { id: 'every', name: '毎月', amount: 100 },
+      { id: 'since', name: '途中から', amount: 300, startYm: '2026-03', endYm: '2026-12',
+        amountHistory: [{ until: '2026-05', amount: 200 }] },
+      { id: 'yearly', name: '年払い', amount: 5000, recurrence: 'interval', intervalMonths: 12, baseYm: '2025-12' },
+      { id: 'once', name: '今回だけ', amount: 6400, recurrence: 'once', targetYm: '2026-10' },
+    ]
+    saveFixed('x', fixed)
+    saveFixed('jcb', fixed)
+    saveVar('x', '2026-10', [buy('a', '2026-11-20')])
+    const m = await load()
+    expect(m.loadFixed('x')).toEqual([
+      fixed[0],
+      { ...fixed[1], startYm: '2026-04', endYm: '2027-01', amountHistory: [{ until: '2026-06', amount: 200 }] },
+      { ...fixed[2], baseYm: '2026-01' },
+      { ...fixed[3], targetYm: '2026-11' },
+    ])
+    // 11 月の買い物と「今回だけ」の固定費は、直したあとも同じ請求月に並ぶ
+    expect(m.loadVar('x', '2026-11').map((x) => x.id)).toEqual(['a'])
+    expect(m.fixedForYm('x', '2026-11').map((x) => x.id)).toContain('once')
+    expect(m.loadFixed('jcb')).toEqual(fixed)
+    expect((await load()).loadFixed('x')[3].targetYm).toBe('2026-11')
+  })
+
+  it('固定費に読めない年月があっても、ほかは動かし、読めない値はそのまま残す', async () => {
+    localStorage.setItem('cc_cards', JSON.stringify([card31]))
+    saveFixed('x', [
+      { id: 'a', name: 'A', amount: 1, recurrence: 'once', targetYm: '2026/10' },
+      { id: 'b', name: 'B', amount: 1, startYm: 202610, amountHistory: {} },
+      { id: 'c', name: 'C', amount: 1, startYm: '2026-03', amountHistory: [{ amount: 2 }] },
+    ])
+    localStorage.setItem('cc_statement_x_2026-10', '5000')
+    const m = await load()
+    expect(m.loadFixed('x')).toMatchObject([{ targetYm: '2026/10' }, { startYm: 202610 }, { startYm: '2026-04' }])
+    expect(localStorage.getItem('cc_statement_x_2026-11')).toBe('5000')
+    expect(m.CARDS.x.cutoffDay).toBe(0)
+  })
+
+  it('固定費の無いカードに、空の一覧を作らない', async () => {
+    localStorage.setItem('cc_cards', JSON.stringify([card31]))
+    await load()
+    expect(localStorage.getItem('cc_fixed_x')).toBeNull()
+  })
+
+  it('1 枚だけ直せないときも、直せたカードの請求額と固定費は起動のたびにずれない', async () => {
     localStorage.setItem('cc_cards', JSON.stringify([card31, { ...card31, id: 'y' }]))
     saveVar('y', '2026-11', [buy('b', '2026-12-20')])
+    saveFixed('x', [{ id: 'f', name: 'F', amount: 1, startYm: '2026-10' }])
+    saveFixed('y', [{ id: 'g', name: 'G', amount: 1, startYm: '2026-10' }])
     localStorage.setItem('cc_statement_x_2026-10', '1000')
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (key, value) {
       if (key === 'cc_var_y_2026-12') throw new DOMException('full', 'QuotaExceededError')
@@ -488,8 +537,12 @@ describe('29〜31 日締めの読み替え', () => {
     const m = await load()
     expect(localStorage.getItem('cc_statement_x_2026-11')).toBe('1000')
     expect(m.CARD_LIST.map((c) => c.cutoffDay)).toEqual([0, 31])
+    expect(m.loadFixed('x')[0].startYm).toBe('2026-11')
+    expect(m.loadFixed('y')[0].startYm).toBe('2026-10')
     vi.restoreAllMocks()
-    expect((await load()).loadVar('y', '2026-12').map((x) => x.id)).toEqual(['b'])
+    const last = await load()
+    expect(last.loadVar('y', '2026-12').map((x) => x.id)).toEqual(['b'])
+    expect(last.loadFixed('y')[0].startYm).toBe('2026-11')
   })
 
   it('途中で書けなくてもアプリは起動し、次の起動でやり直せる', async () => {
@@ -642,6 +695,42 @@ describe('読むだけでは版数が上がらない', () => {
     expect(saveSalaryOverride('271500', '2026-11')).toBe(true)
     expect(loadSalaryOverride('2026-11')).toBe('271500')
     expect(loadSalaryOverride('2026-12')).toBe('')
+  })
+})
+
+describe('月の見出しを変えたことの知らせ', () => {
+  const load = async () => { vi.resetModules(); return import('./ccStorage') }
+
+  it('前の版から上げた端末にだけ、閉じるまで出す', async () => {
+    saveVar('jcb', '2026-11', [buy('a', '2026-11-20')])
+    // 見出しを変えたあとの版（知らせはまだ無かった）を一度開いた端末にも出す
+    localStorage.setItem('cc_var_placed_v1', '1')
+    expect((await load()).monthLabelNoteYm()).toBe(ymOfDate())
+    const m = await load()
+    expect(m.monthLabelNoteYm()).toBe(ymOfDate())
+    m.dismissMonthLabelNote()
+    expect(m.monthLabelNoteYm()).toBeNull()
+    expect((await load()).monthLabelNoteYm()).toBeNull()
+  })
+
+  it('例に使う月は、上げた月のまま変わらない', async () => {
+    localStorage.setItem('cc_month_label_note', '2026-10')
+    expect((await load()).monthLabelNoteYm()).toBe('2026-10')
+  })
+
+  it.each([
+    ['手取り', 'cc_salary_override_by_ym', { '2026-11': '271500' }],
+    ['その他収入', 'cc_other_income_by_ym', { '2026-11': '3000' }],
+    ['給与タブ', 'salary_simulation_monthly', { version: 1, months: { '2026-12': { bonusTakeHome: '300000' } } }],
+  ])('カードの記録が無くても、%s を入れてあれば出す', async (_, key, value) => {
+    localStorage.setItem(key, JSON.stringify(value))
+    expect((await load()).monthLabelNoteYm()).toBe(ymOfDate())
+  })
+
+  it('新しく使い始めた端末には、記録が増えても出さない', async () => {
+    const m = await load()
+    m.saveVar('jcb', '2026-11', [buy('a', '2026-11-20')])
+    expect((await load()).monthLabelNoteYm()).toBeNull()
   })
 })
 

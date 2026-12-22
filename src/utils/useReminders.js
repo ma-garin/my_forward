@@ -51,13 +51,16 @@ export async function syncReminders() {
 
     // allowWhileIdle は「省電力中でも届ける」指定。厳密な時刻の指定
     // （SCHEDULE_EXACT_ALARM）は求めない。9 時・20 時の知らせに秒単位の正確さは
-    // 要らず、Android 13 以降その許可は既定で下りないため。
+    // 要らず、Android 13 以降その許可は既定で下りないため。プラグインの既定は
+    // 「求める」で、そのままだと許可の無い端末では、登録するたび（＝開くたび）に
+    // 端末の「アラームとリマインダー」の設定画面が前に出る
     await LocalNotifications.schedule({
       notifications: schedule.map((n) => ({
         id: n.id,
         title: n.title,
         body: n.body,
         schedule: { at: n.at, allowWhileIdle: true },
+        isExactNotification: false,
       })),
     })
     return schedule.length

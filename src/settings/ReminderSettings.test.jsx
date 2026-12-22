@@ -6,7 +6,7 @@ import { saveVar } from '../utils/ccStorage'
 import { addMonth, ymOfDate } from '../utils/date'
 import ReminderSettings from './ReminderSettings'
 
-const device = vi.hoisted(() => ({ display: 'granted' }))
+const device = vi.hoisted(() => ({ display: 'granted', schedule: null }))
 vi.mock('@capacitor/core', () => ({
   Capacitor: { isNativePlatform: () => true, isPluginAvailable: () => true, getPlatform: () => 'android' },
   registerPlugin: () => ({}),
@@ -17,13 +17,16 @@ vi.mock('@capacitor/local-notifications', () => ({
     requestPermissions: async () => ({ display: device.display }),
     getPending: async () => ({ notifications: [] }),
     cancel: async () => {},
-    schedule: async () => {},
+    schedule: (options) => device.schedule(options),
   },
 }))
 
 const toggle = () => screen.getByRole('checkbox', { name: '締め日・支払日を知らせる' })
 
-beforeEach(() => { device.display = 'granted' })
+beforeEach(() => {
+  device.display = 'granted'
+  device.schedule = vi.fn(async () => ({ notifications: [] }))
+})
 
 describe('通知の許可', () => {
   it('オンなのに許可が外れていたら、開いただけで分かる', async () => {
@@ -55,6 +58,10 @@ describe('通知の許可', () => {
     expect(loadRemindersEnabled()).toBe(true)
     expect(screen.getAllByText(/明日が引き落とし/).length).toBeGreaterThan(0)
     expect(screen.queryByText(/許可されていない/)).toBeNull()
+    // 厳密な時刻を求めると、許可の無い端末では開くたびに端末の設定画面が前に出る
+    const sent = device.schedule.mock.calls.at(-1)[0].notifications
+    expect(sent.length).toBeGreaterThan(0)
+    expect(sent.every((n) => n.isExactNotification === false)).toBe(true)
   })
 
   it('許可されていなければオンにならない', async () => {

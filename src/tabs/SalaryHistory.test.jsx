@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import SalaryHistory from './SalaryHistory'
 import { onToast } from '../utils/toast'
-import { loadExtra, saveExtra } from '../utils/salaryHistory'
+import { loadExtra, loadExtraWH, saveExtra, saveExtraWH } from '../utils/salaryHistory'
 
 const parsed = vi.hoisted(() => ({ value: null }))
 vi.mock('../utils/parseSalaryPdf', () => ({ parseMultiplePdfs: async () => parsed.value }))
@@ -22,8 +22,9 @@ beforeEach(() => {
   return onToast((t) => toasts.push(t))
 })
 
-const importPdf = (result) => {
-  parsed.value = { salaries: [], withholding: [], errors: [], ...result }
+const importPdf = ({ salaries = [], ...result }) => {
+  // いまの読み方で取り込んだ記録には reader が付く
+  parsed.value = { withholding: [], errors: [], ...result, salaries: salaries.map((r) => ({ ...r, reader: 2 })) }
   fireEvent.change(screen.getByLabelText('給与明細のPDF'), { target: { files: [new File(['x'], 'a.pdf')] } })
 }
 const pickedYear = () => screen.getByRole('button', { pressed: true, name: /^\d{4}年$/ })
@@ -110,6 +111,55 @@ describe('給与履歴', () => {
     toasts.at(-1).action.onClick()
     expect(loadExtra().map((r) => r.month).sort()).toEqual([10, 11])
     expect(await screen.findByLabelText('2026年10月の給与明細を消す')).toBeInTheDocument()
+  })
+
+  it('以前の取り込み分の金額を使った明細は、一覧にも同じ金額と、そのことを出す', () => {
+    localStorage.setItem('salary_base_data', JSON.stringify([slip(2026, 10, { takeHome: 211111 }), slip(2026, 11)]))
+    saveExtra([slip(2026, 10, { takeHome: null }), slip(2026, 12)])
+    render(<SalaryHistory />)
+    expect(screen.getAllByText('¥211,111')).not.toHaveLength(0)
+    const row = within(screen.getByText('手取り ¥211,111').closest('.MuiStack-root').parentElement)
+    expect(row.getByText('以前の取り込み分の金額を使っています')).toBeInTheDocument()
+    expect(row.queryByText(/手取りが読めませんでした/)).toBeNull()
+    expect(screen.getAllByText('以前の取り込み分の金額を使っています')).toHaveLength(1)
+    // 消すのは、取り込んだ 1 件だけ
+    fireEvent.click(screen.getByLabelText('2026年10月の給与明細を消す'))
+    expect(loadExtra()).toEqual([slip(2026, 12)])
+    act(() => toasts.at(-1).action.onClick())
+    expect(loadExtra()).toContainEqual(slip(2026, 10, { takeHome: null }))
+  })
+
+  it('年月が読めなかった明細も、分けて出して消せる', async () => {
+    saveExtra([
+      slip(2026, 10), slip(null, null, { takeHome: 123456 }), slip(2026, null, { takeHome: 234567 }),
+      slip(null, 9, { type: 'bonus', takeHome: 345678 }),
+    ])
+    saveExtraWH([{ year: null, totalPay: 4567890 }])
+    render(<SalaryHistory />)
+    expect(screen.queryByText(/null|undefined/)).toBeNull()
+    const card = within(screen.getByText('年月が分からない明細').closest('.MuiCard-root'))
+    expect(card.getByText('手取り ¥123,456')).toBeInTheDocument()
+    expect(card.getByText('手取り ¥234,567')).toBeInTheDocument()
+    expect(card.getByText('2026年 給与')).toBeInTheDocument()
+    expect(card.getByText('手取り ¥345,678')).toBeInTheDocument()
+    expect(card.getByText('支払金額 ¥4,567,890')).toBeInTheDocument()
+    // 月の合計には入れない
+    expect(within(screen.getByText('PDFから取り込んだ明細').closest('.MuiCard-root')).queryByText('手取り ¥234,567')).toBeNull()
+
+    fireEvent.click(card.getByLabelText('（年月が不明）の給与明細を消す'))
+    expect(loadExtra()).toHaveLength(3)
+    expect(toasts.at(-1).message).toBe('（年月が不明）の給与明細を消しました')
+    act(() => toasts.at(-1).action.onClick())
+    expect(await card.findByText('手取り ¥123,456')).toBeInTheDocument()
+    fireEvent.click(card.getByLabelText('何年分か不明の源泉徴収票を消す'))
+    expect(loadExtraWH()).toEqual([])
+  })
+
+  it('年月の読めない明細しか無くても、画面に出す', () => {
+    saveExtra([slip(null, null, { takeHome: 123456 })])
+    render(<SalaryHistory />)
+    expect(screen.getByText('給与明細がまだありません')).toBeInTheDocument()
+    expect(screen.getByText('手取り ¥123,456')).toBeInTheDocument()
   })
 
   it('保存できなかったときは「取り込みました」と言わない', async () => {
