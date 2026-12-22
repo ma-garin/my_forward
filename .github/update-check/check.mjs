@@ -75,6 +75,16 @@ function tap(label, match = (name) => name === label || name.startsWith(label)) 
   console.log(`${now()} 押した: ${target.name}`)
 }
 
+/** 下へ送りながら探す */
+function find(text) {
+  let scrolls = 0
+  return until(`「${text}」が見つからない`, (list) => {
+    if (shows(text)(list)) return true
+    if (scrolls++ < 8) shell('input swipe 360 1150 360 650 250')
+    return null
+  })
+}
+
 function tapId(id, pkg, what) {
   const target = until(what, (list) => list.find((n) => n.id === id && pkg.test(n.pkg) && n.enabled), 60)
   shell(`input tap ${target.x} ${target.y}`)
@@ -119,6 +129,8 @@ for (const pkg of ['com.google.android.documentsui', 'com.google.android.package
   try { shell(`cmd locale set-app-locales ${pkg} --locales ja-JP`) } catch { /* 無い端末もある */ }
 }
 shell('settings put global package_verifier_enable 0; settings put global verifier_verify_adb_installs 0')
+// キーボードが出ると、画面の下のボタンが動く
+for (const ime of shell('ime list -s').split('\n').map((s) => s.trim()).filter(Boolean)) shell(`ime disable ${ime}`)
 
 step(`前の版（${fromCode}）を入れて開く`, () => {
   adb(['install', fromApk], 180_000)
@@ -139,8 +151,15 @@ step('カード利用の通知から 1 件登録する', () => {
   waitFor('通知から追加')
   sleep(1000)
   shot('1-dialog')
-  // 確認の画面の確定ボタン。版によって文字が違う
-  tap('保存', (name) => name === '保存' || name === '登録' || name === '登録する')
+  // 前の版では、項目名が空だと保存できない
+  const save = until('「保存」が無い', (list) => list.find((n) => n.button && n.name === '保存'))
+  if (!save.enabled) {
+    const label = until('「項目名」が無い', (list) => list.find((n) => n.name === '項目名'))
+    shell(`input tap ${label.x} ${label.y}`)
+    sleep(500)
+    shell('input text lunch')
+  }
+  tap('保存')
   until('登録が終わらない', (list) =>
     shows('1,840')(list) && !shows('未確定の支出')(list) && !shows('通知から追加')(list))
   shot('2-registered')
@@ -191,10 +210,23 @@ step('更新のあとも、記録が残っている', () => {
   home()
   shell(`am force-stop ${APP}`)
   launch()
-  waitFor('テスト店', 90)
-  const list = until('金額が出ない', (l) => shows('1,840')(l) && l)
+  const list = until('使用額に出ない', (l) => shows('使用額')(l) && shows('1,840')(l) && l, 90)
   if (shows('未確定の支出')(list)) throw new Error('登録した記録が消えて、未確定に戻っている')
   shot('6-after-update')
+})
+
+step('更新のあと、4 つのタブがどれも開く', () => {
+  tap('支出一覧')
+  find('テスト店')
+  shot('6-tab-list')
+  tap('家計')
+  waitFor('収支サマリー')
+  shot('6-tab-kakeibo')
+  tap('給与')
+  waitFor('手取り')
+  shot('6-tab-salary')
+  tap('クレカ')
+  waitFor('使用額')
 })
 
 step('更新のあとも、通知の取り込みの許可が残っている', () => {
@@ -221,7 +253,8 @@ step('「書き出す」で「ファイル」が開き、保存できる', () =>
   if (!name) throw new Error('ダウンロードに無い')
   const body = adb(['exec-out', `cat '/sdcard/Download/${name}'`]).toString()
   JSON.parse(body)
-  if (!body.includes('テスト店') || !body.includes('1840')) throw new Error('前の版で登録した記録が入っていない')
+  // 受信箱の控えではなく、登録した変動費として入っていること
+  if (!/cc_var_jcb_\d{4}-\d{2}[^\]]{0,600}テスト店/.test(body)) throw new Error('前の版で登録した記録が入っていない')
   return `${name} ${Buffer.byteLength(body)} バイト。前の版で登録した記録が入っている`
 })
 
