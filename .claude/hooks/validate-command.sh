@@ -28,7 +28,8 @@ if echo "$COMMAND" | grep -qE '\|\s*(curl|wget|nc|ncat)'; then
 fi
 
 # 環境変数の出力（機密情報の漏洩）
-if echo "$COMMAND" | grep -qE '(printenv|env\b|set\b).*\|'; then
+# venv と、…set で終わる語（dataset・reset-page など）・--set は別の言葉なので止めない
+if echo "$COMMAND" | grep -qE '(printenv|(^|[^v])env\b|(^|[^[:alnum:]_-])set\b).*\|'; then
   echo "BLOCKED: 環境変数のパイプ出力が検出されました" >&2
   exit 2
 fi
