@@ -163,3 +163,16 @@ describe('自分で足した支給と残業代', () => {
     expect([20 + 20 / 60, 20.33, 20.5, 20].map(otPay)).toEqual([40666, 40666, 41000, 40000])
   })
 })
+
+describe('賞与の手取りを持てる月', () => {
+  beforeEach(() => localStorage.clear())
+
+  // ここが欠けると、その月の入力欄が消え、保存した額も空に戻る
+  it('5・6・11・12 月だけ。ほかの月に入れた額は残さない', () => {
+    const months = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`)
+    for (const ym of months) saveSalaryMonth(ym, { ...loadSalaryMonth(ym), bonusTakeHome: '500000' })
+
+    expect(months.filter((ym) => loadSalaryMonth(ym).bonusTakeHome !== ''))
+      .toEqual(['2026-05', '2026-06', '2026-11', '2026-12'])
+  })
+})

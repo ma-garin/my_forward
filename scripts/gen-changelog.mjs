@@ -12,7 +12,8 @@
  *   node scripts/gen-changelog.mjs
  *
  * まだタグの付いていないコミット（いま作っているビルド）は、CI が渡す
- * VITE_BUILD_NUMBER の番号で載せる。番号が無い手元ビルドでは「次のビルド」。
+ * VITE_BUILD_NUMBER の番号で載せる。番号の無い Web 版と手元のビルドでは「この版」
+ * （「次のビルド」と書くと、もう入っている変更がまだ入っていないように読める）。
  * タグも履歴も取れない環境では、前に作ったものをそのまま残す。
  */
 import { execSync } from 'child_process'
@@ -61,7 +62,7 @@ function build() {
   const pending = itemsIn(`${tags[tags.length - 1].tag}..HEAD`)
   if (pending.length > 0) {
     entries.push({
-      label: pendingNumber ? `ビルド ${pendingNumber}` : '次のビルド',
+      label: pendingNumber ? `ビルド ${pendingNumber}` : 'この版',
       date: dateOf('HEAD'),
       items: pending,
     })

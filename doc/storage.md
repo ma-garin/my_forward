@@ -162,7 +162,7 @@ SimData = {
   customUnit: string        // 残業単価 自由入力
   payItems: CustomItem[]    // カスタム支給項目
   dedItems: CustomItem[]    // カスタム控除項目
-  bonusTakeHome?: string    // 6月・12月の賞与手取り
+  bonusTakeHome?: string    // 賞与の手取り。5・6・11・12 月だけが持つ（`isBonusMonth`）
   own?: string[]            // その月に自分で変えた項目。前の月を直したとき、ここに
                             // ある項目には引き継がない
 }
