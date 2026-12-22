@@ -111,6 +111,13 @@ const installed = () => {
   return { code: pick(/versionCode=(\d+)/), first: pick(/firstInstallTime=(.*)/), debuggable: /DEBUGGABLE/.test(d) }
 }
 
+/** GitHub の答えを、エミュレータと同じ回線（この機械）から見る。断られているのか、つながらないだけなのかを見分ける */
+const seenFromHere = () => execFileSync(process.execPath, ['-e', `
+  fetch('https://api.github.com/repos/ma-garin/my_forward/releases/latest').then(
+    (r) => console.log(r.status, '別の場所からの読み取り=' + r.headers.get('access-control-allow-origin'),
+      '残りの回数=' + r.headers.get('x-ratelimit-remaining')),
+    (e) => console.log('例外', e.cause?.code ?? e.message))`], { timeout: 30_000 }).toString().trim()
+
 // ─── 確かめる ───
 
 const results = []
@@ -180,12 +187,20 @@ let byApp = false
 step(`アプリの「更新を確認」から ${toCode} に更新する`, () => {
   tap('設定を開く')
   tap('アプリ情報')
-  tap('更新を確認')
-  const answer = until('更新の答えが返らない', (list) =>
-    list.find((n) => n.button && n.enabled && n.name === '更新')
-      ?? list.find((n) => /できませんでした|最新です|最新版です/.test(n.name)))
-  shot('3-update-found')
-  if (answer.name !== '更新') throw new Error(answer.name)
+  // だめなら、使う人と同じように押し直す
+  const failed = []
+  let answer
+  for (let i = 0; i < 3 && answer?.name !== '更新'; i++) {
+    if (i > 0) sleep(15_000)
+    tap('更新を確認')
+    sleep(3000)
+    answer = until('更新の答えが返らない', (list) =>
+      list.find((n) => n.button && n.enabled && n.name === '更新')
+        ?? list.find((n) => /できませんでした|最新です|最新版です/.test(n.name)))
+    if (answer.name !== '更新') failed.push(`${answer.name}〔同じ回線から見ると ${seenFromHere()}〕`)
+    shot(`3-update-found-${i + 1}`)
+  }
+  if (answer.name !== '更新') throw new Error(failed.join(' → '))
   shell(`input tap ${answer.x} ${answer.y}`)
   until('インストールの画面が出ない', (list) =>
     list.some((n) => INSTALLER.test(n.pkg) && n.id === 'android:id/button1' && n.enabled), 150)
@@ -199,6 +214,7 @@ step(`アプリの「更新を確認」から ${toCode} に更新する`, () => 
   byApp = true
   sleep(1500)
   shot('5-installed')
+  return failed.length ? `${failed.length + 1} 回目で見つかった（${failed.join(' → ')}）` : ''
 })
 if (!byApp) {
   step(`${toCode} を上から入れる（アプリの中からは更新できなかった）`, () => {
