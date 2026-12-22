@@ -34,7 +34,7 @@
 | `cc_var_sort_desc` | `'0' \| '1'` | 旧形式: 日付の昇順/降順のみだった頃の並び順。`cc_var_sort` が無いときだけ読む | 自動移行 |
 | `cc_init_v4` | `string` | 初期データ投入済みフラグ | 自動管理 |
 | `cc_accounts` | `{ id, name, balance, updatedAt? }[]` | 口座残高（純資産・引き落とし予定）。`updatedAt` は残高を直した時刻（ISO） | `loadAccounts()` / `saveAccounts(list)` |
-| `cc_ic_balance_{cardId}` | `{ balance: number, at: string }` | 交通系 IC・電子マネーの今の残高と、入れた時刻（ISO）。チャージと記録の差に使う。キーが無い＝未入力で、残高 `0` 円と区別する | `loadIcBalance` / `saveIcBalance` / `clearIcBalance`（icGap.js） |
+| `cc_ic_balance_{cardId}` | `{ balance: number, at: string, chargedToday?: number }` | 交通系 IC・電子マネーの今の残高と、入れた時刻（ISO）、入れた時点で記録のあったその日のチャージの合計（あとから増えたら入れ直しを促す）。チャージと記録の差に使う。キーが無い＝未入力で、残高 `0` 円と区別する | `loadIcBalance` / `saveIcBalance` / `clearIcBalance`（icGap.js） |
 | `cc_tax_profile` | `{ otherDeductions?: number, perCapitaExtra?: number }` | 税の概算に使う本人の設定（年額）。`otherDeductions` = 源泉徴収票に出てこない所得控除（扶養・iDeCo など。ふるさと納税の上限に使う）、`perCapitaExtra` = 住民税の均等割に自治体が上乗せしている額。書くときはほかの項目を残す | `loadProfileAmount(field)` / `saveProfileAmount(field, v)`（taxProfile.js） |
 | `cc_subs_dismissed` | `string[]` | サブスク提案で「非表示」にした識別子 | `dismissSubscription` / `restoreSubscription`（subscriptions.js） |
 | `cc_reminders_enabled` | `'0' \| '1'` | 締め日・支払日通知の有効/無効 | `loadRemindersEnabled` / `saveRemindersEnabled`（reminders.js） |

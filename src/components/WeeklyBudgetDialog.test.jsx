@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import WeeklyBudgetDialog from './WeeklyBudgetDialog'
 import { loadLivingOverride, loadLivingUnit, saveLivingOverride, saveLivingUnit } from '../utils/ccStorage'
@@ -14,11 +14,16 @@ const open = () => {
 }
 beforeEach(() => { saveLivingUnit(12000) })
 
-it('案内に出した額が、保存したあとのその月の予算になる', async () => {
+it('開いたらすぐ打てる。案内に出した額が、保存したあとのその月の予算になる', async () => {
+  const user = userEvent.setup()
   open()
-  expect(screen.getByText('この月は 5週 × ¥12,000 = ¥60,000 になります')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: '保存' }))
-  expect(livingBudgetFor(YM)).toBe(60000)
+  const pad = within(screen.getByRole('dialog', { name: '週予算（円）の入力' }))
+  for (const key of ['C', '8', '00', '0']) await user.click(pad.getByRole('button', { name: key }))
+  await user.click(pad.getByRole('button', { name: '確認' }))
+
+  expect(screen.getByText('この月は 5週 × ¥8,000 = ¥40,000 になります')).toBeInTheDocument()
+  await user.click(await screen.findByRole('button', { name: '保存' }))
+  expect([loadLivingUnit(), livingBudgetFor(YM)]).toEqual([8000, 40000])
 })
 
 describe('この月だけの予算があるとき', () => {
@@ -26,6 +31,8 @@ describe('この月だけの予算があるとき', () => {
 
   it('週予算を保存しても変わらないことを、変わると書かずに伝える', async () => {
     open()
+    // 電卓を出すと案内が隠れるので、このときは出さない
+    expect(screen.queryByRole('dialog', { name: '週予算（円）の入力' })).toBeNull()
     expect(screen.queryByText(/= ¥60,000 になります/)).toBeNull()
     expect(screen.getByText(/この月だけの予算 ¥30,000 のままです/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '保存' }))

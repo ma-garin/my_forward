@@ -1,5 +1,5 @@
 import { addMonth } from './date'
-import { amountChanges } from './fixedCost'
+import { amountChanges, fixedAmountFor } from './fixedCost'
 import { readJson } from './storage'
 
 /**
@@ -29,8 +29,16 @@ export function priceChanges(items) {
   return [...own, ...legacy].sort((a, b) => (a.ym < b.ym ? 1 : a.ym > b.ym ? -1 : 0))
 }
 
-/** ym から見て最近（ym を含む 3 ヶ月）に上がったもの。新しい順。もう解約したものは出さない */
+/**
+ * ym から見て最近（ym を含む 3 ヶ月）に上がり、ym の時点でもまだ高いもの。新しい順。
+ * 元の額に戻したもの・もう解約したものは出さない。途中まで戻したものは、今の額までの差で出す。
+ */
 export function recentIncreases(items, ym) {
   const since = addMonth(ym, -(RECENT_MONTHS - 1))
-  return priceChanges(items.filter((x) => !x.endYm || x.endYm >= ym)).filter((c) => c.to > c.from && c.ym >= since && c.ym <= ym)
+  const alive = items.filter((x) => !x.endYm || x.endYm >= ym)
+  const nowOf = new Map(alive.map((x) => [x.id, fixedAmountFor(x, ym)]))
+  return priceChanges(alive)
+    .filter((c) => c.ym >= since && c.ym <= ym)
+    .map((c) => ({ ...c, to: Math.min(c.to, nowOf.get(c.id)) }))
+    .filter((c) => c.to > c.from)
 }

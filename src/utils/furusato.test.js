@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { saveVar } from './ccStorage'
 import { saveBonusCycleSettings, savePayMonthOffset, saveSalaryMonth } from './finance'
 import {
-  calcFurusatoLimit, furusatoDonated, furusatoLimit, furusatoStatus, isFurusatoDonation,
+  calcFurusatoLimit, donationCredit, furusatoDonated, furusatoLimit, furusatoStatus, isFurusatoDonation,
   limitFromLevy, loadOtherDeductions, saveOtherDeductions,
 } from './furusato'
 import { saveExtra, saveExtraWH } from './salaryHistory'
@@ -217,4 +217,22 @@ it('12 月の賞与の明細があれば、給与タブの賞与は足さない'
   saveExtra([{ type: 'bonus', year: 2026, month: 12, totalPay: 500000, takeHome: 400000, health: 0, pension: 0, employment: 0 }])
   saveSalaryMonth('2026-12', { fixed: { shokunokyuu: 300000 }, overtime: 0, bonusTakeHome: '400000' })
   expect(furusatoLimit(2026, now).income).toBe(300000 * 12 + 500000)
+})
+
+describe('寄付で減る住民税', () => {
+  it('自己負担の 2,000 円を除いた額。寄付が無い・2,000 円以下なら 0', () => {
+    seedSlips(2026)
+    expect(donationCredit(2026, AUTUMN).credit).toBe(0)
+    saveVar('smbc', '2026-08', [give(2000, '2026-08-10')])
+    expect(donationCredit(2026, AUTUMN).credit).toBe(0)
+    saveVar('smbc', '2026-08', [give(50000, '2026-08-10')])
+    expect(donationCredit(2026, AUTUMN)).toEqual({ donated: 50000, limit: 106000, credit: 48000 })
+  })
+
+  it('上限の目安を超えた分は数えない。給与が無ければ 0', () => {
+    saveVar('smbc', '2026-08', [give(150000, '2026-08-10')])
+    expect(donationCredit(2026, AUTUMN).credit).toBe(0)
+    seedSlips(2026)
+    expect(donationCredit(2026, AUTUMN)).toEqual({ donated: 150000, limit: 106000, credit: 104000 })
+  })
 })

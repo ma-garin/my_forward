@@ -44,6 +44,24 @@ describe('最近の値上げ', () => {
     expect(recentIncreases([changeAmountFrom(item('a', 1000), 900, '2026-09')], '2026-09')).toEqual([])
   })
 
+  it('元の額に戻したら、戻した月から出さない', () => {
+    const back = changeAmountFrom(raised, 1000, '2026-10')
+    expect(recentIncreases([back], '2026-09')).toHaveLength(1)
+    expect(recentIncreases([back], '2026-10')).toEqual([])
+    // もとより下げたときも同じ
+    expect(recentIncreases([changeAmountFrom(raised, 800, '2026-10')], '2026-10')).toEqual([])
+  })
+
+  it('途中まで戻したら、今の額までの差で出す', () => {
+    const partly = changeAmountFrom(raised, 1100, '2026-10')
+    expect(recentIncreases([partly], '2026-10')).toMatchObject([{ ym: '2026-09', from: 1000, to: 1100 }])
+  })
+
+  it('続けて上がったら、それぞれ出す', () => {
+    const twice = changeAmountFrom(raised, 1500, '2026-10')
+    expect(recentIncreases([twice], '2026-10').map((c) => [c.from, c.to])).toEqual([[1200, 1500], [1000, 1200]])
+  })
+
   it('解約したものは、次の月から出さない', () => {
     const ended = endFixedAt(raised, '2026-09')
     expect(recentIncreases([ended], '2026-09')).toHaveLength(1)

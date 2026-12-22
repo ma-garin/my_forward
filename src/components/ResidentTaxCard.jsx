@@ -3,14 +3,17 @@ import { Box, Button, Card, CardContent, Stack, Typography } from '@mui/material
 import CheckIcon from '@mui/icons-material/Check'
 import AmountField from './AmountField'
 import CardHeaderBar from './CardHeaderBar'
+import { getDataVersion } from '../utils/ccStorage'
 import { ymLabel } from '../utils/date'
 import { parseAmount } from '../utils/amount'
 import { fmt } from '../utils/finance'
+import { donationCredit } from '../utils/furusato'
 import {
   applyResidentTax, loadPerCapitaExtra, residentTaxPreview, savePerCapitaExtra,
 } from '../utils/residentTax'
 import { RESIDENT_TAX_EXEMPT_INCOME } from '../utils/taxTables'
 import { toastUndo } from '../utils/toast'
+import { useAfterPaint } from '../utils/useAfterPaint'
 
 const CAPTION_SX = { fontSize: 11, color: 'text.secondary' }
 const signed = (n) => (n === 0 ? '±¥0' : `${n > 0 ? '+' : '−'}¥${fmt(Math.abs(n))}`)
@@ -52,6 +55,24 @@ function TaxSummary({ from, estimate, current, next, diff }) {
   )
 }
 
+/** 寄付で減る分。申告のしかたで変わるので、見込みには入れずに別に出す */
+function DonationNote({ year }) {
+  // 全カードの 1 年ぶんを読むので、最初の描画のあとに回す
+  const data = useAfterPaint(() => donationCredit(year), [year, getDataVersion()])
+  if (!data?.credit) return null
+  const { donated, limit, credit } = data
+  return (
+    <Box sx={{ mt: 1 }}>
+      <Typography sx={{ fontSize: 13, fontWeight: 600 }}>
+        ふるさと納税の寄付分 −¥{fmt(credit)}（月およそ −¥{fmt(Math.floor(credit / 12 / 100) * 100)}）
+      </Typography>
+      <Typography sx={CAPTION_SX}>
+        {year}年の寄付 ¥{fmt(donated)}{donated > limit && `（上限の目安 ¥${fmt(limit)} まで）`}から出した額で、上の見込みには入れていません。確定申告をすると、一部は所得税で戻ります。
+      </Typography>
+    </Box>
+  )
+}
+
 /** 均等割の上乗せ。ある自治体に住む人だけが入れる */
 function PerCapitaExtraField({ onSaved }) {
   const extra = loadPerCapitaExtra()
@@ -72,7 +93,7 @@ function Result({ data, onApply, onExtraSaved }) {
   const { exempt } = estimate
   return (
     <>
-      {exempt ? <ExemptSummary {...data} /> : <TaxSummary {...data} />}
+      {exempt ? <ExemptSummary {...data} /> : <><TaxSummary {...data} /><DonationNote year={year} /></>}
       {actual && (
         <Typography sx={{ fontSize: 13, fontWeight: 600, mt: 0.5 }}>
           6月の実際 ¥{fmt(actual.amount)}（見込みとの差 {signed(actual.diff)}）

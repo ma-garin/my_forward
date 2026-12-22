@@ -210,3 +210,19 @@ export function furusatoStatus(year, now = new Date()) {
     daysLeft,
   }
 }
+
+/**
+ * その年の寄付で、翌年 6 月からの住民税が減る額（年額）。
+ *
+ * ワンストップ特例なら、自己負担の 2,000 円を除いた全額が住民税から引かれる
+ * （https://www.soumu.go.jp/main_content/001064836.pdf 確認日 2026-12-22）。確定申告なら
+ * 一部は所得税から戻るので、これより少ない。上限を超えて寄付した分は数えない。
+ *
+ * @returns {{ donated: number, limit: number, credit: number }} 寄付が無ければ credit は 0
+ */
+export function donationCredit(year, now = new Date()) {
+  const donated = furusatoDonated(year)
+  if (donated <= SELF_PAY) return { donated, limit: 0, credit: 0 }
+  const { limit } = furusatoLimit(year, now)
+  return { donated, limit, credit: Math.max(0, Math.min(donated, limit) - SELF_PAY) }
+}
