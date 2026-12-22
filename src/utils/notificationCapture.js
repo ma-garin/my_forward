@@ -45,6 +45,20 @@ export async function getRecords() {
   }
 }
 
+/**
+ * アプリを開いている間に記録が変わったら fn を呼ぶ。
+ *
+ * 開いている間に届いた通知のほか、切れていた受け取りがつながって、通知欄に残っていた
+ * 通知を拾い直したときにも来る（つながるのは開いてから少しあとで、開いた瞬間の
+ * getRecords には間に合わない）。
+ * @returns {() => void} 聞くのをやめる
+ */
+export function onRecordsChanged(fn) {
+  if (!isCaptureAvailable()) return () => {}
+  const listening = NotificationCapture.addListener('recordsChanged', fn)
+  return () => { listening.then((h) => h.remove()) }
+}
+
 export async function clearRecords() {
   if (!isCaptureAvailable()) return
   try {

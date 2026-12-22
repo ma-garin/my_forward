@@ -3,6 +3,9 @@ import { Capacitor } from '@capacitor/core'
 import { checkForUpdate, buildNumber, isUpdateCheckDue, lastUpdateCheckAt } from './appUpdate'
 import { isBackupKey } from './backup'
 
+const page = vi.hoisted(() => vi.fn())
+vi.mock('@capacitor/core', async (original) => ({ ...(await original()), CapacitorHttp: { request: page } }))
+
 // GitHub のレスポンスを模す
 const release = (tag) => ({
   ok: true,
@@ -71,6 +74,29 @@ describe('checkForUpdate', () => {
   it('エラー応答のときは状態コードを添えて投げる', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 403 })))
     await expect(checkForUpdate()).rejects.toThrow('403')
+  })
+
+  describe('API の回数の上限に当たったとき（アプリ版）', () => {
+    beforeEach(() => {
+      vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 403 })))
+      vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true)
+    })
+
+    it.each(['Location', 'location'])('リリースの画面の転送先（%s）から番号を読む', async (name) => {
+      page.mockResolvedValue({ status: 302, headers: { [name]: 'https://github.com/ma-garin/my_forward/releases/tag/android-12' } })
+      expect(await checkForUpdate()).toMatchObject({ latest: 12, hasUpdate: true, unknown: false })
+      expect(page.mock.lastCall[0]).toMatchObject({ url: 'https://github.com/ma-garin/my_forward/releases/latest', disableRedirects: true })
+      expect(lastUpdateCheckAt()).not.toBeNull()
+    })
+
+    it.each([
+      ['転送先が無い', async () => ({ status: 200, headers: {} })],
+      ['つながらない', async () => { throw new Error('x') }],
+    ])('%s ときは、元の理由で投げる', async (_, answer) => {
+      page.mockImplementation(answer)
+      await expect(checkForUpdate()).rejects.toThrow('403')
+      expect(lastUpdateCheckAt()).toBeNull()
+    })
   })
 })
 

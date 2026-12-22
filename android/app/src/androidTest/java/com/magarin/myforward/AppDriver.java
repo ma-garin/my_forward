@@ -88,8 +88,8 @@ final class AppDriver {
             shell("cmd locale set-app-locales " + pkg + " --locales ja-JP");
         }
         // 前の試験の控えが残っていると、復元の案内が画面をふさぐ
-        File[] backups = new File(context.getFilesDir(), "backups").listFiles();
-        if (backups != null) for (File f : backups) f.delete();
+        File[] old = backups().listFiles();
+        if (old != null) for (File f : old) f.delete();
 
         // 前の試験の画面が残っていると、消える前の画面を操作してしまう
         instrumentation.runOnMainSync(() -> opened(Stage.values()).forEach(Activity::finishAndRemoveTask));
@@ -97,9 +97,20 @@ final class AppDriver {
 
         bringToFront();
         waitUntil("アプリが開く", () -> isTrue("!!document.querySelector('nav')"));
-        js("window.beforeReload = true; localStorage.clear();"
+        js("localStorage.clear();"
             + "localStorage.setItem(" + JSONObject.quote(key) + "," + JSONObject.quote(value) + ");"
-            + "history.replaceState(null, ''); location.reload()");
+            + "history.replaceState(null, '')");
+        reopen();
+    }
+
+    /** 端末の中の控え（自動バックアップの一覧に出るもの） */
+    File backups() {
+        return new File(context.getFilesDir(), "backups");
+    }
+
+    /** 画面を捨てて、最初から開き直す */
+    void reopen() {
+        js("window.beforeReload = true; location.reload()");
         waitUntil("アプリが開き直す", () -> isTrue("!window.beforeReload && !!document.querySelector('nav')"));
     }
 

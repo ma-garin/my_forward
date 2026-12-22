@@ -10,7 +10,7 @@ vi.mock('../utils/saveFile', () => ({ saveFile: vi.fn(), shareFile: vi.fn(), dow
 vi.mock('@capacitor/core', async (original) => ({
   ...(await original()), Capacitor: { isNativePlatform: () => device.native },
 }))
-vi.mock('../components/AutoBackupList', () => ({ default: () => null }))
+vi.mock('../components/AutoBackupList', () => ({ default: ({ rev }) => <p>控えの一覧 {rev} 回目の読み直し</p> }))
 
 const show = () => render(<><DataSettings /><ToastHost /></>)
 const choose = (text, name = 'backup.json') =>
@@ -73,6 +73,15 @@ describe('書き出す', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: '書き出す' })).toBeEnabled())
     expect(saveFile).toHaveBeenCalledTimes(1)
     expect(localStorage.getItem('cc_last_export_at')).toBeNull()
+  })
+
+  it('書き出しが終わったら、失敗しても控えの一覧を読み直す（上書きした元の中身が残ることがある）', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    saveFile.mockRejectedValue(new Error('選んだ場所に書き込めませんでした'))
+    show()
+    expect(screen.getByText('控えの一覧 0 回目の読み直し')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '書き出す' }))
+    expect(await screen.findByText('控えの一覧 1 回目の読み直し')).toBeInTheDocument()
   })
 
   it('一部だけの書き出しは、全部を書き出した日にしない。中身が無いものは押せない', async () => {

@@ -20,8 +20,12 @@ const FOLDER = 'backups'
 const PREFIX = 'myforward_auto_'
 // 復元で置き換える前のデータ。間違えて戻したときに引き返せるようにする
 const BEFORE_PREFIX = 'myforward_before_'
-export const KEEP = 5                // 残す世代数
-const KEEP_BEFORE = 2
+// 書き出しで上書きしたファイルの、元の中身。書き込みにも書き戻しにも失敗したときだけ、
+// ネイティブ側（SaveFilePlugin）がここに残す
+const KEPT_PREFIX = 'myforward_kept_'
+export const KEEP = 5
+// 種類ごとに残す世代数
+const GENERATIONS = { [PREFIX]: KEEP, [BEFORE_PREFIX]: 2, [KEPT_PREFIX]: 2 }
 const INTERVAL_DAYS = 7
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
@@ -36,8 +40,9 @@ const stamp = (d) => `${toDateStr(d)}_${pad(d.getHours())}${pad(d.getMinutes())}
 
 export const backupFileName = (date, prefix = PREFIX) => `${prefix}${stamp(date)}.json`
 
-const isBefore = (name) => name.startsWith(BEFORE_PREFIX)
-const isBackupFile = (name) => name.startsWith(PREFIX) || isBefore(name)
+const KINDS = { [PREFIX]: 'auto', [BEFORE_PREFIX]: 'before', [KEPT_PREFIX]: 'kept' }
+/** 控えの種類（auto / before / kept）。控えでなければ undefined */
+const kindOf = (name) => name.endsWith('.json') ? KINDS[name.match(/^myforward_[a-z]+_/)?.[0]] : undefined
 const stampOf = (name) => name.replace(/^myforward_[a-z]+_/, '').replace(/\.json$/, '')
 
 /** 画面に出す日時（12/20 21:10）。日付しか持たない古い控えは日付だけ */
@@ -73,15 +78,15 @@ async function ensureFolder() {
   }
 }
 
-/** 控えの一覧。新しい順 */
+/** 控えの一覧。新しい順。kind は控えの種類（kindOf） */
 export async function listBackups() {
   if (!isAutoBackupAvailable()) return []
   try {
     const { files } = await Filesystem.readdir({ path: FOLDER, directory: DIR })
     return files
-      .filter((f) => isBackupFile(f.name))
+      .map((f) => ({ name: f.name, size: f.size ?? 0, kind: kindOf(f.name) }))
+      .filter((f) => f.kind)
       .sort((a, b) => (stampOf(a.name) < stampOf(b.name) ? 1 : -1))
-      .map((f) => ({ name: f.name, size: f.size ?? 0, beforeRestore: isBefore(f.name) }))
   } catch {
     // まだ一度も取っていなければフォルダが無い
     return []
@@ -95,8 +100,8 @@ export async function readBackup(name) {
   return data
 }
 
-/** 控えを 1 つ書き、同じ種類の古いものを片付ける。書けなければ投げる */
-async function writeBackup(prefix, keep, now) {
+/** 控えを 1 つ書き、古いものを片付ける。書けなければ投げる */
+async function writeBackup(prefix, now) {
   const name = backupFileName(now, prefix)
   await ensureFolder()
   await Filesystem.writeFile({
@@ -107,8 +112,9 @@ async function writeBackup(prefix, keep, now) {
   })
   try {
     const { files } = await Filesystem.readdir({ path: FOLDER, directory: DIR })
-    await Promise.all(pickStale(files.map((f) => f.name), keep, prefix).map((stale) =>
-      Filesystem.deleteFile({ path: `${FOLDER}/${stale}`, directory: DIR })))
+    const names = files.map((f) => f.name)
+    const stale = Object.entries(GENERATIONS).flatMap(([p, keep]) => pickStale(names, keep, p))
+    await Promise.all(stale.map((old) => Filesystem.deleteFile({ path: `${FOLDER}/${old}`, directory: DIR })))
   } catch (e) {
     // 新しい控えは取れている。片付けは次に取るときにまたやる
     console.warn('古い控えを片付けられませんでした', e)
@@ -128,7 +134,7 @@ export async function runAutoBackup(now = new Date()) {
   if (!isAutoBackupAvailable()) return null
   if (!isDue(now, localStorage.getItem(LAST_AUTO_KEY)) || hasNoData()) return null
   try {
-    const name = await writeBackup(PREFIX, KEEP, now)
+    const name = await writeBackup(PREFIX, now)
     // 記録できなくても控えは取れている（次回また取るだけ）
     writeItem(LAST_AUTO_KEY, now.toISOString(), { bump: false, quiet: true })
     return name
@@ -145,7 +151,7 @@ export async function runAutoBackup(now = new Date()) {
  */
 export async function keepCurrentData(now = new Date()) {
   if (hasNoData()) return null
-  if (isAutoBackupAvailable()) return writeBackup(BEFORE_PREFIX, KEEP_BEFORE, now)
+  if (isAutoBackupAvailable()) return writeBackup(BEFORE_PREFIX, now)
   const name = backupFileName(now, BEFORE_PREFIX)
   downloadFile(new Blob([JSON.stringify(createBackup({ now }))], { type: 'application/json' }), name)
   return name
@@ -154,9 +160,12 @@ export async function keepCurrentData(now = new Date()) {
 /**
  * 復元を勧める控え。記録の入っているいちばん新しいもの。無ければ null。
  * 新しいだけで選ぶと、消えたあとに取られた空の控えや壊れた控えを勧めてしまう。
+ * 上書きしたファイルの元の中身は、残した時刻より前のデータなので、ほかに無いときだけ勧める。
  */
 export async function findRestorable() {
-  for (const { name } of await listBackups()) {
+  const list = await listBackups()
+  const kept = (x) => x.kind === 'kept'
+  for (const { name } of [...list.filter((x) => !kept(x)), ...list.filter(kept)]) {
     try {
       const parsed = parseBackup(await readBackup(name))
       if (hasRecords(parsed.data)) return { name, parsed }

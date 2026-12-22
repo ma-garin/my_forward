@@ -6,8 +6,9 @@ import android.content.ContentResolver;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.provider.DocumentsContract;
-import android.provider.OpenableColumns;
+import android.provider.DocumentsContract.Document;
 
 import androidx.activity.result.ActivityResult;
 
@@ -23,6 +24,10 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 
 /**
  * キャッシュに書いたファイルを、利用者が選んだ場所に保存する。
@@ -42,6 +47,15 @@ public class SaveFilePlugin extends Plugin {
     private static final String NO_PICKER = "NO_PICKER";
 
     private static final String NO_SOURCE = "保存するファイルが見つかりません";
+
+    /** 書いている間だけ、渡されたファイルに付ける名前。残っていれば、途中でアプリが落とされている */
+    private static final String WRITING = ".writing";
+
+    /** 上書きする前の中身の退避先。自動バックアップの一覧（autoBackup.js）がこの名前で拾う */
+    private static final String KEPT_PREFIX = "myforward_kept_";
+
+    /** 画面が作り直されると、前の画面の書き込みがまだ続いていることがある */
+    private static final Object LOCK = new Object();
 
     @PluginMethod
     public void save(PluginCall call) {
@@ -74,23 +88,77 @@ public class SaveFilePlugin extends Plugin {
     /** target が null なら、選ばずに閉じた */
     private void finish(PluginCall call, Uri target) {
         File source = sourceOf(call);
-        try {
-            if (target != null) {
-                File shelter = new File(getContext().getCacheDir(), source.getName() + ".previous");
-                SafeWriter.write(source, new Picked(target), shelter);
-            }
-            JSObject result = new JSObject();
-            result.put("saved", target != null);
-            result.put("name", source.getName());
-            call.resolve(result);
-        } catch (SafeWriter.PreviousLostException e) {
-            call.reject("選んだ場所に書き込めず、上書きしようとしたファイルも読めなくなりました", e);
-        } catch (IOException | RuntimeException e) {
-            call.reject(source.isFile() ? "選んだ場所に書き込めませんでした" : NO_SOURCE, e);
-        } finally {
+        JSObject result = new JSObject();
+        result.put("saved", target != null);
+        result.put("name", source.getName());
+        if (target == null) {
             // 家計の中身をキャッシュに残さない
             source.delete();
+            call.resolve(result);
+            return;
         }
+        synchronized (LOCK) {
+            File writing = new File(source.getPath() + WRITING);
+            boolean found = source.renameTo(writing);
+            try {
+                result.put("verified", SafeWriter.write(writing, new Picked(target), newShelter()));
+                call.resolve(result);
+            } catch (SafeWriter.Failure e) {
+                call.reject(found ? e.getMessage() : NO_SOURCE, e);
+            } finally {
+                writing.delete();
+            }
+        }
+    }
+
+    /**
+     * 起動のたびに 1 回呼ぶ。前の書き出しが途中で止まっていれば error で知らせ、
+     * 家計の中身が入った、古い受け渡し用のファイルを消す。
+     */
+    @PluginMethod
+    public void tidy(PluginCall call) {
+        JSObject result = new JSObject();
+        long old = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1);
+        synchronized (LOCK) {
+            for (File file : filesIn(getContext().getCacheDir())) {
+                String name = file.getName();
+                if (name.endsWith(WRITING)) {
+                    result.put("error", "前の書き出しは途中で止まりました。もう一度書き出してください"
+                        + (keptSince(file.lastModified()) ? "。" + SafeWriter.KEPT : ""));
+                    file.delete();
+                } else if (name.matches("my_?forward[_-].*\\.(json|apk)") && file.lastModified() < old) {
+                    // 送った先のアプリがあとから読むことがあるので、1 日は残す
+                    file.delete();
+                }
+            }
+            for (File file : filesIn(backups())) {
+                if (file.getName().endsWith(SafeWriter.PART)) file.delete();
+            }
+        }
+        call.resolve(result);
+    }
+
+    /** 自動バックアップと同じフォルダ */
+    private File backups() {
+        return new File(getContext().getFilesDir(), "backups");
+    }
+
+    private File newShelter() {
+        File folder = backups();
+        folder.mkdirs();
+        return new File(folder, KEPT_PREFIX + new SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.US).format(new Date()) + ".json");
+    }
+
+    private boolean keptSince(long time) {
+        for (File file : filesIn(backups())) {
+            if (file.getName().startsWith(KEPT_PREFIX) && file.lastModified() >= time) return true;
+        }
+        return false;
+    }
+
+    private static File[] filesIn(File folder) {
+        File[] files = folder.listFiles();
+        return files == null ? new File[0] : files;
     }
 
     /** 利用者が選んだ場所 */
@@ -105,15 +173,9 @@ public class SaveFilePlugin extends Plugin {
 
         @Override
         public InputStream read() throws IOException {
-            try {
-                InputStream in = resolver.openInputStream(uri);
-                if (in == null) throw new FileNotFoundException(uri.toString());
-                return in;
-            } catch (IOException | RuntimeException e) {
-                // 作ったばかりで中身の無いうちは、読めない保存先がある
-                if (size() > 0) throw e;
-                return null;
-            }
+            InputStream in = resolver.openInputStream(uri);
+            if (in == null) throw new FileNotFoundException(uri.toString());
+            return in;
         }
 
         /**
@@ -142,12 +204,27 @@ public class SaveFilePlugin extends Plugin {
             }
         }
 
-        /** 分からなければ 0 */
-        private long size() {
-            try (Cursor c = resolver.query(uri, new String[] { OpenableColumns.SIZE }, null, null, null)) {
-                return c != null && c.moveToFirst() ? c.getLong(0) : 0;
+        @Override
+        public long size() {
+            return column(Document.COLUMN_SIZE);
+        }
+
+        @Override
+        public long modifiedAt() {
+            return column(Document.COLUMN_LAST_MODIFIED);
+        }
+
+        /** すぐに読める保存先は待たせない。合わせて 5 秒 */
+        @Override
+        public void settle(int attempt) {
+            SystemClock.sleep(attempt * 500L);
+        }
+
+        private long column(String name) {
+            try (Cursor c = resolver.query(uri, new String[] { name }, null, null, null)) {
+                return c != null && c.moveToFirst() && !c.isNull(0) ? c.getLong(0) : SafeWriter.UNKNOWN;
             } catch (RuntimeException e) {
-                return 0;
+                return SafeWriter.UNKNOWN;
             }
         }
     }

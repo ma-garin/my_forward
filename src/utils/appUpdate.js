@@ -1,10 +1,11 @@
-import { Capacitor, registerPlugin } from '@capacitor/core'
+import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core'
 import { Filesystem, Directory } from '@capacitor/filesystem'
 import { readJson, writeJson } from './storage'
 
 const REPO = 'ma-garin/my_forward'
 
 const LATEST_API = `https://api.github.com/repos/${REPO}/releases/latest`
+const LATEST_PAGE = `https://github.com/${REPO}/releases/latest`
 
 /** 常に最新版を指す */
 export const APK_URL = `https://github.com/${REPO}/releases/latest/download/app-debug.apk`
@@ -48,19 +49,44 @@ export function isUpdateCheckDue(now = new Date()) {
 }
 
 /**
+ * リリースの画面の転送先（…/releases/tag/android-86）から、最新のタグを読む。読めなければ空。
+ * WebView からは転送先が見えないので、アプリ版でだけ使える。
+ */
+async function tagFromPage() {
+  if (!Capacitor.isNativePlatform()) return ''
+  try {
+    const { headers } = await CapacitorHttp.request({ method: 'HEAD', url: LATEST_PAGE, disableRedirects: true })
+    const location = Object.entries(headers).find(([name]) => name.toLowerCase() === 'location')?.[1]
+    return location?.split('/releases/tag/')[1] ?? ''
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * 最新のリリース。API は同じ回線からの回数に 1 時間ごとの上限があり、ほかの人の分で
+ * 使い切られていることがある（403）。そのときはリリースの画面から読む。
+ */
+async function latestRelease() {
+  let failed
+  try {
+    const res = await fetch(LATEST_API, { headers: { Accept: 'application/vnd.github+json' } })
+    if (res.ok) return await res.json()
+    failed = `最新版を取得できませんでした（${res.status}）。時間をおいて、もう一度押してください`
+  } catch {
+    failed = '通信できませんでした。接続を確認してください'
+  }
+  const tag = await tagFromPage()
+  if (!tag) throw new Error(failed)
+  return { tag_name: tag }
+}
+
+/**
  * 最新リリースを問い合わせて、今のビルドと比べる。
  * これはユーザーが明示的に押したときだけ走る唯一の外部通信で、家計データは送らない。
  */
 export async function checkForUpdate() {
-  let res
-  try {
-    res = await fetch(LATEST_API, { headers: { Accept: 'application/vnd.github+json' } })
-  } catch {
-    throw new Error('通信できませんでした。接続を確認してください')
-  }
-  if (!res.ok) throw new Error(`最新版を取得できませんでした（${res.status}）`)
-
-  const data = await res.json()
+  const data = await latestRelease()
   const latest = tagNumber(data.tag_name)
   const current = buildNumber()
   // 答えが返ってきたときだけ。通信できなかったのを「確認した」ことにしない

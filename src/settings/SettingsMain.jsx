@@ -53,8 +53,11 @@ function backupStatus() {
   const { lastAt } = exportStatus()
   const exported = lastAt ? `最後の書き出し ${lastAt.getMonth() + 1}/${lastAt.getDate()}` : 'まだ書き出していません'
   if (!isNativeApp()) return exported
-  return listBackups().then(([newest]) =>
-    (newest ? `${exported}・端末内の控え ${backupLabel(newest.name)}` : exported))
+  return listBackups().then((list) => {
+    // 上書きしたファイルの元の中身は、残した日のデータではない
+    const newest = list.find((x) => x.kind !== 'kept')
+    return newest ? `${exported}・端末内の控え ${backupLabel(newest.name)}` : exported
+  })
 }
 
 function hiddenStatus() {

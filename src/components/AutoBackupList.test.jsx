@@ -8,6 +8,7 @@ import { saveFile } from '../utils/saveFile'
 
 const BODY = JSON.stringify({ cc_cards: '[{"id":"jcb"}]', cc_fixed_jcb: '[{"id":"a","amount":100}]' })
 const NAME = 'myforward_auto_2026-12-20_211005.json'
+const KEPT = { name: 'myforward_kept_2026-12-22_174000.json', size: 3072, kind: 'kept' }
 const device = vi.hoisted(() => ({ native: true, list: [], body: '' }))
 
 vi.mock('../utils/saveFile', () => ({ saveFile: vi.fn(async () => 'saved'), downloadFile: vi.fn(), onRestoredSave: vi.fn() }))
@@ -22,8 +23,8 @@ beforeEach(() => {
   Object.assign(device, {
     native: true, body: BODY,
     list: [
-      { name: 'myforward_before_2026-12-21_080000.json', size: 2048, beforeRestore: true },
-      { name: NAME, size: 2048, beforeRestore: false },
+      { name: 'myforward_before_2026-12-21_080000.json', size: 2048, kind: 'before' },
+      { name: NAME, size: 2048, kind: 'auto' },
     ],
   })
 })
@@ -52,6 +53,27 @@ describe('自動バックアップの一覧', () => {
     expect(saveFile.mock.calls[0][1]).toBe(NAME)
     expect(saveFile.mock.calls[0][0].size).toBe(new Blob([BODY]).size)
     expect(localStorage.getItem('cc_last_export_at')).toBeNull()
+  })
+
+  it('書き出しが元の中身を残したら、読み直して並べる。最後に取った日時には数えない', async () => {
+    const { rerender } = render(<AutoBackupList rev={0} />)
+    await screen.findByText(/残り 2 件/)
+    device.list = [KEPT, ...device.list]
+    rerender(<AutoBackupList rev={1} />)
+    expect(await screen.findByText('書き出しで上書きしたファイルの、元の中身・3 KB')).toBeInTheDocument()
+    expect(screen.getByText('自動バックアップ（最後: 12/20 21:10・残り 3 件）')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '12/22 17:40 の控えから復元' })).toBeInTheDocument()
+  })
+
+  it('この一覧からの書き出しが失敗しても、残った中身を並べる', async () => {
+    render(<><AutoBackupList /><ToastHost /></>)
+    saveFile.mockImplementationOnce(async () => {
+      device.list = [KEPT, ...device.list]
+      throw new Error('選んだ場所に書き込めませんでした')
+    })
+    fireEvent.click(await screen.findByRole('button', { name: '12/20 21:10 の控えを書き出す' }))
+    expect(await screen.findByText('書き出せませんでした: 選んだ場所に書き込めませんでした')).toBeInTheDocument()
+    expect(await screen.findByText(/元の中身/)).toBeInTheDocument()
   })
 
   it('壊れた控えは理由を出して開かない', async () => {

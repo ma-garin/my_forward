@@ -16,6 +16,7 @@ beforeEach(() => {
 describe('結果の知らせと、書き出した日', () => {
   it.each([
     ['saved', '保存しました'], ['downloaded', 'ダウンロードしました'], ['shared', '選んだアプリに渡しました'],
+    ['unverified', '保存しました。中身を読み返せない保存先なので、ファイルを開けるか確かめてください'],
   ])('%s なら「%s」と出し、書き出した日を残す', async (result, message) => {
     saveFile.mockResolvedValue(result)
     await act(async () => { expect(await exportBackup()).toBe(true) })
@@ -31,9 +32,26 @@ describe('結果の知らせと、書き出した日', () => {
     expect(localStorage.getItem(LAST)).toBeNull()
     vi.restoreAllMocks()
   })
+
+  it('読まないと困る知らせは、閉じるまで消さない。保存できた知らせは 3 秒で消える', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const shown = async (answer) => {
+      saveFile.mockImplementation(answer)
+      await act(async () => { await exportBackup() })
+      // 消えはじめてから、消えきるまで
+      for (const ms of [60_000, 1000]) await act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+      return !!screen.queryByRole('alert')
+    }
+    expect(await shown(async () => 'saved')).toBe(false)
+    expect(await shown(async () => 'unverified')).toBe(true)
+    expect(await shown(async () => { throw new Error('x') })).toBe(true)
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
 })
 
-describe('保存先を選んでいる間にアプリが落とされたとき', () => {
+describe('書き出しの間にアプリが落とされたとき', () => {
   const restore = async (r) => {
     renderHook(() => useRestoredExport())
     await act(async () => onRestoredSave.mock.lastCall[0](r))

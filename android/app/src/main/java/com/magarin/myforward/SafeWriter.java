@@ -1,89 +1,182 @@
 package com.magarin.myforward;
 
+import java.io.BufferedInputStream;
+import java.io.EOFException;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.SyncFailedException;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 利用者が選んだ場所にファイルを書く。書けなかったときに、そこに前からあった中身を失わせない。
  *
  * 前に書き出したファイルを選んで上書きすると、開いた時点で前の中身は消える。それが唯一の
- * 控えのこともあるので、先に手元へ退避し、途中で失敗したら書き戻す。
+ * 控えのこともあるので、先に手元へ退避する。**退避した中身を消すのは、新しい中身か前の中身が
+ * その場所にあると、読み返して確かめられたときだけ。** 書き戻しに失敗したときも、途中で
+ * アプリが落とされたときも、退避先に残る。
  */
 final class SafeWriter {
 
     /** 書き込む相手（端末では、選ばれた場所） */
     interface Target {
-        /** 今の中身。作ったばかりで、まだ読めない保存先では null */
+        /** 今の中身。作ったばかりで中身の無いうちは、読めない保存先がある */
         InputStream read() throws IOException;
+
+        /** 今の大きさ。分からなければ UNKNOWN */
+        long size();
+
+        /** 最後に変わった時刻。分からなければ UNKNOWN */
+        long modifiedAt();
 
         /** 前の中身を消して書き始める */
         OutputStream write() throws IOException;
 
         /** ファイルごと消す */
         void delete();
+
+        /** 読み返す前に待つ（0 回目から）。閉じたあとに書き込みを済ませる保存先がある */
+        void settle(int attempt);
     }
 
-    /** 書けず、前からあった中身も戻せなかった */
-    static final class PreviousLostException extends IOException {
-        PreviousLostException(Throwable cause) {
-            super(cause);
+    /** 書き出せなかった。getMessage() は、そのまま利用者に見せる */
+    static final class Failure extends IOException {
+        Failure(String message, Throwable cause) {
+            super(message, cause);
         }
     }
 
-    private static final long UNKNOWN = -1;
+    static final long UNKNOWN = -1;
+
+    /** 写している途中の退避先に付ける。写し終えたら外れる */
+    static final String PART = ".part";
+
+    /** 退避先に中身が残ったときに添える */
+    static final String KEPT = "上書きする前の中身は、データ管理の「自動バックアップ」に残してあります";
+
+    private static final String CANNOT_WRITE = "選んだ場所に書き込めませんでした";
+    private static final String UNTOUCHED = "上書きしようとしたファイルは、元のままです";
+    private static final String NOT_STARTED = "上書きするファイルの中身を先に控えられないので、書き込みをやめました。"
+        + "元のファイルはそのままです。別の名前か場所を選んでください";
+    private static final String DIFFERENT = "書き込んだファイルを読み返すと、中身が違っていました。別の場所に書き出してください";
+
+    private static final int CHECKS = 5;
+    /** 保存先の時計とのずれを見込む */
+    private static final long JUST_NOW = TimeUnit.MINUTES.toMillis(10);
 
     private SafeWriter() {}
 
-    /** @param shelter 前からあった中身の退避先。終われば消す */
-    static void write(File source, Target target, File shelter) throws IOException {
-        long previous = UNKNOWN;
+    /**
+     * @param shelter 前からあった中身の退避先。終わったあとに残っていれば、前の中身はそこにしか無い
+     * @return 読み返して、書いたとおりだと確かめられたか。読み返せない保存先では false
+     */
+    static boolean write(File source, Target target, File shelter) throws Failure {
+        boolean overwriting = keep(source, target, shelter);
         boolean opened = false;
-        try {
-            previous = keep(target.read(), shelter);
-            try (InputStream in = new FileInputStream(source); OutputStream out = target.write()) {
-                opened = true;
-                pump(in, out);
-            }
+        try (InputStream in = new FileInputStream(source); OutputStream out = target.write()) {
+            opened = true;
+            copy(in, out);
         } catch (IOException | RuntimeException e) {
-            if (previous > 0) {
-                if (opened) restore(shelter, target, e);
-            } else if (previous == 0 || opened) {
-                // 空のファイルや途中までのファイルを、使える控えだと思わせない
-                target.delete();
+            if (overwriting) {
+                throw new Failure(CANNOT_WRITE + "。" + (putBack(shelter, target, opened) ? UNTOUCHED : KEPT), e);
             }
-            throw e;
+            // 空のファイルや途中までのファイルを、使える控えだと思わせない
+            target.delete();
+            throw new Failure(CANNOT_WRITE, e);
+        }
+
+        Boolean same = matches(source, target);
+        if (Boolean.FALSE.equals(same)) throw new Failure(DIFFERENT + (overwriting ? "。" + KEPT : ""), null);
+        if (same != null) shelter.delete();
+        return same != null;
+    }
+
+    /** 前からあった中身を手元に写す。写したら true、残すものが無ければ false */
+    private static boolean keep(File source, Target target, File shelter) throws Failure {
+        long size = target.size();
+        // 写し終えてから退避先の名前にする。途中までのものを、使える控えに見せない
+        File part = new File(shelter.getPath() + PART);
+        try (InputStream in = openPrevious(source, target, size)) {
+            if (in == null) return false;
+            long kept;
+            try (OutputStream out = new FileOutputStream(part)) {
+                kept = copy(in, out);
+            }
+            // 聞いた大きさは古いことがある。足りないときは、もう一度読んで同じなら信じる
+            if (kept < size && (kept == 0 || !Boolean.TRUE.equals(matches(part, target)))) {
+                throw new EOFException(kept + " / " + size);
+            }
+            if (kept == 0) return false;
+            if (!part.renameTo(shelter)) throw new IOException("退避先を作れない: " + shelter);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            throw new Failure(NOT_STARTED, e);
         } finally {
-            shelter.delete();
+            part.delete();
         }
     }
 
-    /** 今の中身を手元に写し、その大きさを返す */
-    private static long keep(InputStream current, File shelter) throws IOException {
-        if (current == null) return UNKNOWN;
-        try (InputStream in = current; OutputStream out = new FileOutputStream(shelter)) {
-            return pump(in, out);
-        }
-    }
-
-    private static void restore(File shelter, Target target, Exception cause) throws PreviousLostException {
-        try (InputStream in = new FileInputStream(shelter); OutputStream out = target.write()) {
-            pump(in, out);
+    /** 前からあった中身を開く。この書き出しで作ったばかりのファイルが読めないだけなら null */
+    private static InputStream openPrevious(File source, Target target, long size) throws IOException {
+        try {
+            return target.read();
         } catch (IOException | RuntimeException e) {
-            cause.addSuppressed(e);
-            throw new PreviousLostException(cause);
+            boolean created = size == UNKNOWN && target.modifiedAt() > source.lastModified() - JUST_NOW;
+            if (size == 0 || created) return null;
+            throw e;
         }
     }
 
-    private static long pump(InputStream in, OutputStream out) throws IOException {
+    /** 前の中身が、その場所にある状態に戻す。読み返して確かめられたら退避先を消す */
+    private static boolean putBack(File shelter, Target target, boolean opened) {
+        if (opened) {
+            try (InputStream in = new FileInputStream(shelter); OutputStream out = target.write()) {
+                copy(in, out);
+            } catch (IOException | RuntimeException e) {
+                return false;
+            }
+        }
+        return Boolean.TRUE.equals(matches(shelter, target)) && shelter.delete();
+    }
+
+    /** その場所の中身が file と同じか。読めなければ null */
+    private static Boolean matches(File file, Target target) {
+        Boolean same = null;
+        for (int i = 0; i < CHECKS; i++) {
+            target.settle(i);
+            try (InputStream a = new BufferedInputStream(new FileInputStream(file));
+                 InputStream b = new BufferedInputStream(target.read())) {
+                int next;
+                do {
+                    next = a.read();
+                    same = next == b.read();
+                } while (same && next >= 0);
+                if (same) return true;
+            } catch (IOException | RuntimeException e) {
+                same = null;
+            }
+        }
+        return same;
+    }
+
+    private static long copy(InputStream in, OutputStream out) throws IOException {
         byte[] buffer = new byte[64 * 1024];
         long total = 0;
         for (int n = in.read(buffer); n >= 0; n = in.read(buffer)) {
             out.write(buffer, 0, n);
             total += n;
+        }
+        out.flush();
+        if (out instanceof FileOutputStream) {
+            try {
+                // 書き終えた直後に電源が切れても残るようにする
+                ((FileOutputStream) out).getFD().sync();
+            } catch (SyncFailedException e) {
+                // できない保存先もある。中身は読み返して確かめる
+            }
         }
         return total;
     }

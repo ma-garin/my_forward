@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
+import android.os.SystemClock;
 import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
 import android.provider.Settings;
@@ -21,8 +22,15 @@ import org.junit.Test;
 import org.junit.rules.TestRule;
 import org.junit.runner.RunWith;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -141,6 +149,55 @@ public class ExportToFilesTest {
                 return false; // 書いている途中
             }
         });
+        // 書けたので、前の中身は手元に残っていない
+        assertEquals(Collections.emptyList(), keptFiles());
+    }
+
+    /** 上書きする前の中身を手元に残したファイル */
+    private List<String> keptFiles() {
+        List<String> kept = new ArrayList<>();
+        String[] names = app.backups().list();
+        if (names != null) for (String name : names) if (name.startsWith("myforward_kept_")) kept.add(name);
+        return kept;
+    }
+
+    /** 書いている間に端末がアプリを落とした。書きかけの印と、上書きする前の中身が残っている */
+    @Test
+    public void 書いている途中で落とされたら_次に開いたときに知らせ_前の中身から戻せる() throws Exception {
+        String before = RECORD.replace("12345", "67890");
+        app.backups().mkdirs();
+        File cache = app.context.getCacheDir();
+        write(new File(cache, FILE + ".writing"), "{}");
+        write(new File(app.backups(), "myforward_kept_2026-12-22_174000.json"),
+            new JSONObject().put(KEY, before).toString());
+        write(new File(app.backups(), "myforward_kept_2026-12-22_174001.json.part"), "{");
+        // 1 日より前に、ほかのアプリへ送ったときのもの
+        File shared = new File(cache, "myforward_backup_2026-12-01.json");
+        write(shared, "{}");
+        assertTrue(shared.setLastModified(System.currentTimeMillis() - 25 * 60 * 60 * 1000L));
+
+        app.reopen();
+        app.waitForText("前の書き出しは途中で止まりました");
+        app.screenshot("7-interrupted");
+        assertFalse("家計の中身を残さない", shared.exists());
+        assertEquals(Collections.singletonList("myforward_kept_2026-12-22_174000.json"), keptFiles());
+
+        app.tap("設定を開く");
+        app.tap("データ管理");
+        app.waitForText("書き出しで上書きしたファイルの、元の中身");
+        app.tap("12/22 17:40 の控えから復元");
+        app.tap("置き換える");
+        app.waitForText("データを置き換えました");
+        assertEquals(before, app.js("localStorage.getItem('" + KEY + "')"));
+
+        // 知らせるのは 1 回だけ
+        app.reopen();
+        SystemClock.sleep(2000);
+        assertFalse(app.shows("途中で止まりました"));
+    }
+
+    private static void write(File file, String text) throws IOException {
+        Files.write(file.toPath(), text.getBytes(StandardCharsets.UTF_8));
     }
 
     /** メモリの少ない端末では、選んでいる間にアプリの画面が捨てられる */

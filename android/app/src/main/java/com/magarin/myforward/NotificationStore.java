@@ -29,10 +29,23 @@ final class NotificationStore {
     private static final String KEY_RECORDS = "records";
     private static final String KEY_ALLOWED = "allowed_packages";
 
+    /** 記録が変わったら呼ぶ相手（開いているアプリの画面）。開いていなければ null */
+    private static volatile Runnable watcher;
+
     private NotificationStore() {}
 
     private static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    /** 記録が変わるたびに onChange を呼ぶ。呼ぶ相手は 1 つだけ（あとから来たほう） */
+    static void watch(Runnable onChange) {
+        watcher = onChange;
+    }
+
+    /** onChange を呼ぶのをやめる。もう別の相手に替わっていれば何もしない */
+    static void unwatch(Runnable onChange) {
+        if (watcher == onChange) watcher = null;
     }
 
     /** 記録を新しい順で返す */
@@ -51,7 +64,11 @@ final class NotificationStore {
         String raw = prefs(context).getString(KEY_RECORDS, "[]");
         JSONArray next = NotificationRetention.merge(parse(raw), added, System.currentTimeMillis());
         String json = next.toString();
-        if (!json.equals(raw)) prefs(context).edit().putString(KEY_RECORDS, json).apply();
+        if (!json.equals(raw)) {
+            prefs(context).edit().putString(KEY_RECORDS, json).apply();
+            Runnable onChange = watcher;
+            if (onChange != null) onChange.run();
+        }
         return next;
     }
 

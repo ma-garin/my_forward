@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import NotificationCaptureSettings from './NotificationCaptureSettings'
 
 const RECORDS = [
@@ -9,11 +9,13 @@ const RECORDS = [
   { packageName: 'com.example.chat', postTime: 1, title: 'お知らせ', text: 'ポイントの期限が近づいています' },
 ]
 
+const native = vi.hoisted(() => ({ records: null, changed: null }))
 vi.mock('../utils/notificationCapture', () => ({
   isCaptureAvailable: () => true,
   isPermissionGranted: async () => true,
   openPermissionSettings: async () => {},
-  getRecords: async () => RECORDS,
+  getRecords: async () => native.records ?? RECORDS,
+  onRecordsChanged: (fn) => { native.changed = fn; return () => { native.changed = null } },
   clearRecords: async () => {},
   getAllowedPackages: async () => [],
   setAllowedPackages: async () => {},
@@ -39,5 +41,17 @@ describe('通知の取り込みの設定', () => {
     render(<NotificationCaptureSettings />)
     fireEvent.click((await screen.findAllByRole('button', { name: 'この記録をコピー' }))[0])
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(JSON.stringify(RECORDS[0], null, 2)))
+  })
+
+  it('許可したあとに受け取りがつながったら、開き直さなくても並ぶ', async () => {
+    native.records = []
+    const { unmount } = render(<NotificationCaptureSettings />)
+    await screen.findByText('通知へのアクセスは許可されています。')
+    expect(screen.queryByText(/未確定の支出へ/)).toBeNull()
+    native.records = null
+    act(() => native.changed())
+    expect(await screen.findByText(/未確定の支出へ：PayPay ¥500/)).toBeInTheDocument()
+    unmount()
+    expect(native.changed).toBeNull()
   })
 })

@@ -135,8 +135,37 @@ describe('控えを取る', () => {
   it('復元の前の控えは 2 件まで残し、自動の控えを押し出さない', async () => {
     await runAutoBackup(NOW)
     for (const day of [21, 22, 23]) await keepCurrentData(new Date(2026, 11, day))
-    expect((await listBackups()).map((x) => [backupLabel(x.name), x.beforeRestore])).toEqual([
-      ['12/23 00:00', true], ['12/22 00:00', true], ['12/20 21:10', false],
+    expect((await listBackups()).map((x) => [backupLabel(x.name), x.kind])).toEqual([
+      ['12/23 00:00', 'before'], ['12/22 00:00', 'before'], ['12/20 21:10', 'auto'],
     ])
+  })
+})
+
+// ネイティブ側（SaveFilePlugin）が、書き込みにも書き戻しにも失敗したときに残す
+describe('書き出しで上書きしたファイルの、元の中身', () => {
+  const kept = (day) => `myforward_kept_2026-12-${day}_090000.json`
+  const body = JSON.stringify({ cc_fixed_jcb: RECORD })
+
+  it('控えの一覧に並べる。写している途中のものは出さない', async () => {
+    files.set(kept(22), body)
+    files.set(`${kept(23)}.part`, body.slice(0, 5))
+    files.set('myforward_auto_2026-12-20.json', body)
+    expect((await listBackups()).map((x) => [x.name, x.kind])).toEqual([
+      [kept(22), 'kept'], ['myforward_auto_2026-12-20.json', 'auto'],
+    ])
+  })
+
+  it('復元は、もっと古くても自動の控えを先に勧める。ほかに無ければこれを勧める', async () => {
+    files.set(kept(22), body)
+    expect((await findRestorable()).name).toBe(kept(22))
+    files.set('myforward_auto_2026-12-13.json', body)
+    expect((await findRestorable()).name).toBe('myforward_auto_2026-12-13.json')
+  })
+
+  it('次に控えを取るときに、新しい 2 件だけ残して片付ける', async () => {
+    localStorage.setItem('cc_fixed_jcb', RECORD)
+    for (const day of ['17', '18', '19']) files.set(kept(day), body)
+    await runAutoBackup(NOW)
+    expect([...files.keys()].sort()).toEqual(['myforward_auto_2026-12-20_211005.json', kept(18), kept(19)])
   })
 })

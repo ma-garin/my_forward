@@ -9,7 +9,7 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import CheckIcon from '@mui/icons-material/Check'
 import {
   isCaptureAvailable, isPermissionGranted, openPermissionSettings,
-  getRecords, clearRecords, getAllowedPackages, setAllowedPackages,
+  getRecords, onRecordsChanged, clearRecords, getAllowedPackages, setAllowedPackages,
 } from '../utils/notificationCapture'
 import { explainCardNotification } from '../utils/parseCardNotification'
 import { CARDS } from '../utils/ccStorage'
@@ -85,11 +85,16 @@ export default function NotificationCaptureSettings() {
     return () => { alive = false }
   }, [reloadKey])
 
-  // 端末の設定で許可して戻ってきたときに、表示が「未許可」のまま残らないように
+  // 端末の設定で許可して戻ってきたときに、表示が「未許可」のまま残らないように。
+  // 受け取りがつながるのはそのあとなので、記録が増えたときにも読み直す
   useEffect(() => {
-    const onVisible = () => { if (document.visibilityState === 'visible') reload() }
-    document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
+    const reloadIfVisible = () => { if (document.visibilityState === 'visible') reload() }
+    document.addEventListener('visibilitychange', reloadIfVisible)
+    const stop = onRecordsChanged(reloadIfVisible)
+    return () => {
+      document.removeEventListener('visibilitychange', reloadIfVisible)
+      stop()
+    }
   }, [reload])
 
   // 読み取りは重いので、絞り込みの 1 文字ごとにやり直さない

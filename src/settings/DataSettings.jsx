@@ -19,7 +19,8 @@ function lastExportText({ lastAt, days }) {
   return `最後に書き出した日: ${toDateStr(lastAt).replaceAll('-', '/')}${days > 0 ? `（${days} 日前）` : ''}`
 }
 
-function ExportSection() {
+/** onDone は、書き出しが終わるたびに呼ぶ（失敗しても） */
+function ExportSection({ onDone }) {
   const native = Capacitor.isNativePlatform()
   const [status, setStatus] = useState(() => exportStatus())
   // 記録が無いうちは急がせない
@@ -33,6 +34,7 @@ function ExportSection() {
     setBusy(true)
     if (await exportBackup(opts)) setStatus(exportStatus())
     setBusy(false)
+    onDone()
   }
 
   return (
@@ -124,11 +126,12 @@ function ImportSection() {
 }
 
 export default function DataSettings() {
+  const [exports, setExports] = useState(0)
   return (
     <Stack sx={{ p: 2 }} gap={2} divider={<Divider />}>
-      <ExportSection />
+      <ExportSection onDone={() => setExports((n) => n + 1)} />
       <ImportSection />
-      <AutoBackupList />
+      <AutoBackupList rev={exports} />
     </Stack>
   )
 }
