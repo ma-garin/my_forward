@@ -3,13 +3,15 @@ package com.magarin.myforward;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
 
+import android.os.storage.StorageManager;
+import android.os.storage.StorageVolume;
 import android.provider.Settings;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.BySelector;
-import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
 
 import org.json.JSONObject;
@@ -70,10 +72,10 @@ public class ExportToFilesTest {
     @Test
     public void 保存先を選ぶ画面が開き_保存を押すとファイルができる() throws Exception {
         app.tap("書き出す");
-        UiObject2 save = app.inFiles(SAVE);
+        app.inFiles(SAVE);
         assertEquals(FILE, app.inFiles(FILE_NAME).getText());
         app.screenshot("1-picker");
-        save.click();
+        app.tapInFiles(SAVE);
         app.waitForText("保存しました");
         app.screenshot("3-saved");
         assertTrue(app.shows("最後に書き出した日"));
@@ -85,15 +87,36 @@ public class ExportToFilesTest {
         app.tap("書き出す");
         app.inFiles(SAVE);
         app.openPlaces();
-        String phone = Settings.Global.getString(app.context.getContentResolver(), "device_name");
-        UiObject2 storage = app.inFiles(By.text(phone));
+        BySelector phone = By.text(Settings.Global.getString(app.context.getContentResolver(), "device_name"));
+        app.inFiles(phone);
         app.screenshot("2-places");
-        storage.click();
-        app.inFiles(By.text("Documents")).click();
-        app.inFiles(SAVE).click();
+        app.tapInFiles(phone);
+        app.tapInFiles(By.text("Documents"));
+        app.tapInFiles(SAVE);
         app.waitForText("保存しました");
         assertEquals(RECORD, recordIn(savedIn("Documents")));
         assertFalse(savedIn("Download").contains("e2e"));
+    }
+
+    @Test
+    public void SDカードを選んで保存できる() throws Exception {
+        StorageVolume card = null;
+        for (StorageVolume v : app.context.getSystemService(StorageManager.class).getStorageVolumes()) {
+            if (v.isRemovable()) card = v;
+        }
+        assumeTrue("SD カードの無い端末", card != null);
+        String file = "/storage/" + card.getUuid() + "/" + FILE;
+        app.shell("rm -f " + file);
+
+        app.tap("書き出す");
+        app.inFiles(SAVE);
+        app.openPlaces();
+        app.tapInFiles(By.text(card.getDescription(app.context)));
+        app.waitUntil("一覧が閉じる", () -> !app.device.hasObject(By.text("次に保存:")));
+        app.screenshot("2-sd-card");
+        app.tapInFiles(SAVE);
+        app.waitForText("保存しました");
+        assertEquals(RECORD, recordIn(app.shell("cat " + file)));
     }
 
     @Test
@@ -101,15 +124,15 @@ public class ExportToFilesTest {
         String longer = RECORD.replace("電気", new String(new char[5000]).replace("\0", "電"));
         app.js("localStorage.setItem('" + KEY + "'," + JSONObject.quote(longer) + ")");
         app.tap("書き出す");
-        app.inFiles(SAVE).click();
+        app.tapInFiles(SAVE);
         app.waitForText("保存しました");
         assertEquals(longer, recordIn(savedIn("Download")));
 
         app.js("localStorage.setItem('" + KEY + "'," + JSONObject.quote(RECORD) + ")");
         app.tap("書き出す");
-        app.inFiles(SAVED_FILE).click();
-        app.inFiles(SAVE).click();
-        app.inFiles(By.text("OK")).click();
+        app.tapInFiles(SAVED_FILE);
+        app.tapInFiles(SAVE);
+        app.tapInFiles(By.text("OK"));
         app.waitUntil("短くなる", () -> {
             try {
                 String file = savedIn("Download");
@@ -127,7 +150,7 @@ public class ExportToFilesTest {
         app.tap("書き出す");
         app.inFiles(SAVE);
         app.instrumentation.runOnMainSync(before::recreate);
-        app.inFiles(SAVE).click();
+        app.tapInFiles(SAVE);
         app.waitForText("保存しました");
         assertEquals(RECORD, recordIn(savedIn("Download")));
         assertTrue(app.isTrue("!!localStorage.getItem('cc_last_export_at')"));
@@ -149,7 +172,7 @@ public class ExportToFilesTest {
     @Test
     public void 保存したファイルを選んで_元に戻せる() throws Exception {
         app.tap("書き出す");
-        app.inFiles(SAVE).click();
+        app.tapInFiles(SAVE);
         app.waitForText("保存しました");
         app.js("localStorage.setItem('" + KEY + "', '[]')");
 
@@ -157,10 +180,10 @@ public class ExportToFilesTest {
         app.inFiles(By.depth(0));
         if (app.device.wait(Until.findObject(SAVED_FILE), 5000) == null) {
             app.openPlaces();
-            app.inFiles(By.text(Pattern.compile("Downloads|ダウンロード"))).click();
+            app.tapInFiles(By.text(Pattern.compile("Downloads|ダウンロード")));
         }
         app.screenshot("4-import");
-        app.inFiles(SAVED_FILE).click();
+        app.tapInFiles(SAVED_FILE);
         app.tap("置き換える");
         app.waitForText("データを置き換えました");
         assertEquals(RECORD, app.js("localStorage.getItem('" + KEY + "')"));

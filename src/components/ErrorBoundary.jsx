@@ -10,6 +10,7 @@ import { exportBackup } from '../utils/exportBackup'
  * データは端末にしか無いので、ここから必ず書き出せるようにする。
  *
  * @param {string} name どこで起きたか（「家計」など。画面に出す）
+ * @param {import('react').ReactNode} [toasts] 知らせを出す部品ごと落ちる場所で、代わりに出すもの
  */
 export default class ErrorBoundary extends Component {
   state = { error: null }
@@ -48,6 +49,7 @@ export default class ErrorBoundary extends Component {
             </Stack>
           </CardContent>
         </Card>
+        {this.props.toasts}
       </Box>
     )
   }

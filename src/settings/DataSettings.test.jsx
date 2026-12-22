@@ -2,10 +2,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import DataSettings from './DataSettings'
 import ToastHost from '../components/ToastHost'
-import { saveFile } from '../utils/saveFile'
+import { downloadFile, saveFile, shareFile } from '../utils/saveFile'
 import { createBackup } from '../utils/backup'
 
-vi.mock('../utils/saveFile', () => ({ saveFile: vi.fn() }))
+const device = vi.hoisted(() => ({ native: false }))
+vi.mock('../utils/saveFile', () => ({ saveFile: vi.fn(), shareFile: vi.fn(), downloadFile: vi.fn() }))
+vi.mock('@capacitor/core', async (original) => ({
+  ...(await original()), Capacitor: { isNativePlatform: () => device.native },
+}))
+vi.mock('../components/AutoBackupList', () => ({ default: () => null }))
 
 const show = () => render(<><DataSettings /><ToastHost /></>)
 const choose = (text, name = 'backup.json') =>
@@ -13,8 +18,9 @@ const choose = (text, name = 'backup.json') =>
 const fixed = (n) => JSON.stringify(Array.from({ length: n }, (_, i) => ({ id: `f${i}`, amount: 100 })))
 
 beforeEach(() => {
-  saveFile.mockReset()
-  saveFile.mockResolvedValue('saved')
+  device.native = false
+  for (const fn of [saveFile, shareFile, downloadFile]) fn.mockReset()
+  saveFile.mockResolvedValue('downloaded')
   // 日付だけ止める（画面の待ちに使うタイマーは動かす）
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 22, 5) })
 })
@@ -38,7 +44,29 @@ describe('書き出す', () => {
     expect(screen.queryByText(/自動の控えがありません/)).toBeNull()
   })
 
-  it('共有をやめたときは書き出した日にしない', async () => {
+  it('アプリ版では、保存先を「ファイル」で選ぶことと、ほかのアプリへ送る道を出す', async () => {
+    device.native = true
+    saveFile.mockResolvedValue('saved')
+    shareFile.mockResolvedValue('shared')
+    localStorage.setItem('cc_fixed_jcb', fixed(1))
+    show()
+    expect(screen.getByText(/スマホの「ファイル」の画面で選びます/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '書き出す' }))
+    expect(await screen.findByText('保存しました')).toBeInTheDocument()
+    expect(shareFile).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'ほかのアプリに送る' }))
+    expect(await screen.findByText('選んだアプリに渡しました')).toBeInTheDocument()
+    expect(shareFile.mock.calls[0][1]).toBe('myforward_backup_2026-12-22.json')
+    expect(saveFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('Web 版には、使えない「ほかのアプリに送る」を出さない', () => {
+    show()
+    expect(screen.queryByRole('button', { name: 'ほかのアプリに送る' })).toBeNull()
+  })
+
+  it('保存先を選ばずに閉じたときは書き出した日にしない', async () => {
     saveFile.mockResolvedValue('cancelled')
     show()
     fireEvent.click(screen.getByRole('button', { name: '書き出す' }))
@@ -81,7 +109,9 @@ describe('読み込む', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '置き換える' }))
     expect(await screen.findByText(/データを置き換えました/)).toBeInTheDocument()
-    expect(saveFile.mock.calls[0][1]).toMatch(/^myforward_before_2026-12-22_/)
+    // 置き換える前の控えは、保存先を聞かずに残す
+    expect(downloadFile.mock.calls[0][1]).toMatch(/^myforward_before_2026-12-22_/)
+    expect(saveFile).not.toHaveBeenCalled()
     expect(localStorage.getItem('cc_fixed_now')).toBeNull()
     expect(JSON.parse(localStorage.getItem('cc_fixed_a'))).toHaveLength(3)
   })
@@ -90,7 +120,7 @@ describe('読み込む', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const text = file()
     localStorage.setItem('cc_fixed_now', fixed(1))
-    saveFile.mockRejectedValue(new Error('no space'))
+    downloadFile.mockImplementation(() => { throw new Error('no space') })
     show()
     choose(text)
     fireEvent.click(await screen.findByRole('button', { name: '置き換える' }))

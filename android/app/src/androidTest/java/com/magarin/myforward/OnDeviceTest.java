@@ -62,8 +62,8 @@ public class OnDeviceTest {
     public void カードの利用通知が_未確定の支出になる() throws Exception {
         app.shell("cmd notification allow_listener com.magarin.myforward/com.magarin.myforward.NotificationCaptureService");
         app.shell("cmd notification post -t MyJCB e2e 【カード名称】JCB【利用金額】1,840円【利用先】テスト店");
-        app.device.pressHome();
-        app.waitUntil("アプリが後ろに回る", () -> app.current() == null);
+        app.waitUntil("通知が記録される", () -> NotificationStore.getRecords(app.context).toString().contains("1,840"));
+        app.goHome();
         app.bringToFront();
         app.waitForText("未確定の支出");
         app.waitForText("1,840");

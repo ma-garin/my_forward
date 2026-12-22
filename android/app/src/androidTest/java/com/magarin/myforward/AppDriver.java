@@ -13,6 +13,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry;
 import androidx.test.runner.lifecycle.Stage;
 import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.BySelector;
+import androidx.test.uiautomator.StaleObjectException;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
@@ -88,11 +89,7 @@ final class AppDriver {
 
         // 前の試験の画面が残っていると、消える前の画面を操作してしまう
         instrumentation.runOnMainSync(() -> opened(Stage.values()).forEach(Activity::finishAndRemoveTask));
-        waitUntil("前の画面が閉じる", () -> {
-            boolean[] closed = new boolean[1];
-            instrumentation.runOnMainSync(() -> closed[0] = opened(Stage.values()).isEmpty());
-            return closed[0];
-        });
+        waitUntil("前の画面が閉じる", () -> !isIn(Stage.values()));
 
         bringToFront();
         waitUntil("アプリが開く", () -> isTrue("!!document.querySelector('nav')"));
@@ -108,11 +105,23 @@ final class AppDriver {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
+    /** ホームに戻る。見えなくなるまで待たないと、アプリは後ろに回ったと気づかない */
+    void goHome() {
+        device.pressHome();
+        waitUntil("アプリが後ろに回る", () -> isIn(Stage.STOPPED));
+    }
+
     /** 前面にあるアプリの画面。出ていなければ null */
     MainActivity current() {
         AtomicReference<MainActivity> found = new AtomicReference<>();
         instrumentation.runOnMainSync(() -> opened(Stage.RESUMED).forEach(found::set));
         return found.get();
+    }
+
+    private boolean isIn(Stage... stages) {
+        boolean[] found = new boolean[1];
+        instrumentation.runOnMainSync(() -> found[0] = !opened(stages).isEmpty());
+        return found[0];
     }
 
     /** その段階にあるアプリの画面（画面のスレッドで呼ぶ） */
@@ -193,9 +202,23 @@ final class AppDriver {
         return found;
     }
 
+    /** 端末の「ファイル」の画面にあるものを押す。読み込みで並べ直されたら、探し直して押す */
+    void tapInFiles(BySelector selector) {
+        waitUntil("「ファイル」の画面で押せる: " + selector, () -> {
+            UiObject2 found = device.findObject(By.copy(selector).pkg(FILES_APP));
+            if (found == null) return false;
+            try {
+                found.click();
+                return true;
+            } catch (StaleObjectException e) {
+                return false;
+            }
+        });
+    }
+
     /** 「ファイル」の左の一覧（ダウンロード・端末の中・SD カード・ドライブ）を開く */
     void openPlaces() {
-        inFiles(By.desc(Pattern.compile(".*(Show roots|ルートを表示).*"))).click();
+        tapInFiles(By.desc(Pattern.compile(".*(Show roots|ルートを表示).*")));
     }
 
     /** 戻るを押して、アプリの画面まで戻る（キーボードを閉じるだけの 1 回がありうる） */

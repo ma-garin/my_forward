@@ -94,12 +94,25 @@ async function saveOnDevice(blob, fileName) {
   }
 }
 
+let choosing = false
+
 /**
  * 保存先を選んでもらって保存する。
- * @returns {Promise<'saved'|'downloaded'|'shared'|'cancelled'>} cancelled = 選ばずに閉じた
+ *
+ * 選んでもらっている間にもう一度呼ばれても、何もしない。選ぶ画面が 2 枚重なると、
+ * 書くものが 1 つしか無いので、あとの 1 枚で空のファイルができる。
+ *
+ * @returns {Promise<'saved'|'downloaded'|'shared'|'cancelled'>} cancelled = 保存していない
  */
-export const saveFile = (blob, fileName) =>
-  (Capacitor.isNativePlatform() ? saveOnDevice : saveInBrowser)(blob, fileName)
+export async function saveFile(blob, fileName) {
+  if (choosing) return 'cancelled'
+  choosing = true
+  try {
+    return await (Capacitor.isNativePlatform() ? saveOnDevice : saveInBrowser)(blob, fileName)
+  } finally {
+    choosing = false
+  }
+}
 
 /** ほかのアプリに渡す。結果は 'shared' か 'cancelled' */
 export const shareFile = async (blob, fileName) => share(await writeToCache(blob, fileName), fileName)

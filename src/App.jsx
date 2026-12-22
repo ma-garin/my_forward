@@ -76,8 +76,9 @@ const SHOW = { display: 'block' }
 const HIDE = { display: 'none' }
 
 export default function App() {
-  // タブの外側で落ちても白い画面のままにせず、データの書き出しだけはできるようにする
-  return <ErrorBoundary name="アプリ"><AppInner /></ErrorBoundary>
+  // タブの外側で落ちても白い画面のままにせず、データの書き出しだけはできるようにする。
+  // 知らせを出す部品も一緒に外れるので、書き出せたかを知らせる分を受け皿に持たせる
+  return <ErrorBoundary name="アプリ" toasts={<ToastHost />}><AppInner /></ErrorBoundary>
 }
 
 const CLOSED = { open: false, page: null }

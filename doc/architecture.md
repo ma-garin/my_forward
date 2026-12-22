@@ -184,6 +184,9 @@ SettingsMain.jsx → SalarySettings.jsx / CardSettings.jsx / DataSettings.jsx
 - `src/utils/payability.js` — 引き落とし予定・未払いの合計・通知に添える不足額（どれもここから取る）
 - `src/utils/amount.js` — 金額の文字列と電卓の計算
 - `src/utils/ccStorage.js` — クレカ・生活費・サマリー用ストレージ関数
+- `src/utils/exportBackup.js` — データの書き出し。結果の知らせと「最後に書き出した日」もここだけ
+- `src/utils/saveFile.js` — ファイルの渡し方。保存先を選ぶ（`saveFile`）・ほかのアプリに送る
+  （`shareFile`）・聞かずに残す（`downloadFile`。Web 版で復元の前に取る控え）
 - `src/utils/salaryHistory.js` — 取り込んだ給与明細と源泉徴収票の読み書き
 - `src/utils/parseSalaryPdf.js` — 給与明細 PDF を開いて文字と座標を取り出す（SalaryHistory から動的 import）
 - `src/utils/salarySlip.js` — 文字と座標から値を読む。読めない項目は null にして画面で知らせる

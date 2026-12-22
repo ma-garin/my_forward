@@ -104,7 +104,7 @@ jobs:
         working-directory: android
         run: ./gradlew :app:testReleaseUnitTest :app:assembleRelease :app:assembleReleaseAndroidTest --no-daemon
 
-      # 360dp 幅の小さめのスマホ。KVM が使えないと起動に 10 分以上かかる
+      # 360dp 幅の小さめのスマホ（SD カード入り）。KVM が使えないと起動に 10 分以上かかる
       - name: Start emulator
         env:
           ANDROID_AVD_HOME: ${{ runner.temp }}/avd
@@ -116,7 +116,7 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           TOOLS="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$TOOLS/sdkmanager" --install emulator platform-tools "$IMAGE" > /dev/null
-          echo no | "$TOOLS/avdmanager" create avd --force --name phone --package "$IMAGE" --device pixel_6
+          echo no | "$TOOLS/avdmanager" create avd --force --name phone --package "$IMAGE" --device pixel_6 --sdcard 512M
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           ADB="$ANDROID_HOME/platform-tools/adb"
