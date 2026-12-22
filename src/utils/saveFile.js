@@ -82,11 +82,16 @@ async function share(url, fileName) {
   }
 }
 
+/** ネイティブ側の答え。verified = 書いたあとに読み返して、同じ中身だと確かめた */
+const resultOf = ({ saved, verified }) => {
+  if (!saved) return 'cancelled'
+  return verified ? 'saved' : 'unverified'
+}
+
 async function saveOnDevice(blob, fileName) {
   const url = await writeToCache(blob, fileName)
   try {
-    const { saved } = await SaveFile.save({ name: fileName })
-    return saved ? 'saved' : 'cancelled'
+    return resultOf(await SaveFile.save({ name: fileName }))
   } catch (e) {
     // 保存先を選ぶ画面の無い端末では、受け取れるアプリに渡す
     if (e?.code === 'NO_PICKER') return share(url, fileName)
@@ -102,7 +107,8 @@ let choosing = false
  * 選んでもらっている間にもう一度呼ばれても、何もしない。選ぶ画面が 2 枚重なると、
  * 書くものが 1 つしか無いので、あとの 1 枚で空のファイルができる。
  *
- * @returns {Promise<'saved'|'downloaded'|'shared'|'cancelled'>} cancelled = 保存していない
+ * @returns {Promise<'saved'|'unverified'|'downloaded'|'shared'|'cancelled'>}
+ *   unverified = 書き終えたが、読み返して確かめられなかった / cancelled = 保存していない
  */
 export async function saveFile(blob, fileName) {
   if (choosing) return 'cancelled'
@@ -118,10 +124,11 @@ export async function saveFile(blob, fileName) {
 export const shareFile = async (blob, fileName) => share(await writeToCache(blob, fileName), fileName)
 
 /**
- * 保存先を選んでいる間に、端末がこのアプリを落としたときの結果を受け取る。
+ * 書き出しの間に、端末がこのアプリを落としたときの結果を受け取る。
  *
- * 書き込みはネイティブ側が続きをやる。待っていた画面はもう無いので、結果は
- * アプリが開き直したあとに 1 回だけ、別の知らせとして届く。
+ * 保存先を選んでいる間なら、書き込みはネイティブ側が続きをやる。待っていた画面はもう
+ * 無いので、結果はアプリが開き直したあとに 1 回だけ、別の知らせとして届く。
+ * 書いている間なら続きは無いので、途中で止まったことを次に開いたときに聞く（tidy）。
  *
  * @param {(r: { result?: string, fileName?: string, error?: string }) => void} fn
  * @returns {() => void} 聞くのをやめる
@@ -130,8 +137,9 @@ export function onRestoredSave(fn) {
   if (!Capacitor.isNativePlatform()) return () => {}
   const listening = App.addListener('appRestoredResult', ({ pluginId, success, data, error }) => {
     if (pluginId !== PLUGIN) return
-    if (success) fn({ result: data.saved ? 'saved' : 'cancelled', fileName: data.name })
+    if (success) fn({ result: resultOf(data), fileName: data.name })
     else fn({ error: error?.message ?? '' })
   })
+  SaveFile.tidy().then(({ error }) => { if (error) fn({ error }) }, (e) => console.warn('書き出しの後片付けに失敗しました', e))
   return () => { listening.then((h) => h.remove()) }
 }

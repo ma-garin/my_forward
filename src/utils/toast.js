@@ -15,10 +15,10 @@ let seq = 0
  * @param {'success'|'info'|'warning'|'error'} [opts.severity]
  * @param {{ label: string, onClick: () => void, undo?: boolean }} [opts.action] 「見る」など。
  *   消したものを戻すときは toastUndo を使う
- * @param {number} [opts.duration] ミリ秒。既定は 3 秒（action があれば 6 秒）
+ * @param {number|null} [opts.duration] ミリ秒。既定は 3 秒（action があれば 6 秒）。null は閉じるまで出す
  */
-export function toast(message, { severity = 'success', action, duration } = {}) {
-  const t = { id: ++seq, message, severity, action, duration: duration ?? (action ? 6000 : 3000) }
+export function toast(message, { severity = 'success', action, duration = action ? 6000 : 3000 } = {}) {
+  const t = { id: ++seq, message, severity, action, duration }
   listeners.forEach((fn) => fn(t))
   return t.id
 }

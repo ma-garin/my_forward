@@ -10,7 +10,10 @@ const row = (name) => screen.getByText(name, { selector: '.MuiListItemText-prima
 
 vi.mock('../utils/autoBackup', async (original) => ({
   ...(await original()),
-  listBackups: async () => [{ name: 'myforward_auto_2026-12-20.json' }, { name: 'myforward_auto_2026-12-13.json' }],
+  listBackups: async () => [
+    { name: 'myforward_kept_2026-12-22_090000.json', kind: 'kept' },
+    { name: 'myforward_auto_2026-12-20.json', kind: 'auto' }, { name: 'myforward_auto_2026-12-13.json', kind: 'auto' },
+  ],
 }))
 
 afterEach(() => vi.restoreAllMocks())

@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { readBackup } from './autoBackup'
 import { createBackup, markExported } from './backup'
 import { toDateStr } from './date'
 import { onRestoredSave, saveFile } from './saveFile'
@@ -17,31 +18,28 @@ const FILE_NAMES = {
 const MESSAGES = {
   saved: '保存しました', downloaded: 'ダウンロードしました', shared: '選んだアプリに渡しました',
 }
+const UNVERIFIED = '書き込みは終わりましたが、中身を読み返して確かめられませんでした。保存先に、今の時刻のファイルが'
+  + 'あるか見てください。上書きした場合、前の中身はデータ管理の「自動バックアップ」に残してあります'
 
 /** 結果を知らせる。途中でやめたときは何も出さず false */
-export function reportSaved(result, fileName, now = new Date()) {
-  if (!MESSAGES[result]) return false
-  toast(MESSAGES[result])
+function reportSaved(result, fileName, now = new Date()) {
+  if (result === 'unverified') toast(UNVERIFIED, { severity: 'warning', duration: null })
+  else if (MESSAGES[result]) toast(MESSAGES[result])
+  else return false
   // 一部だけの書き出しでは全部は戻せないので、書き出した日に数えない
   if (fileName.startsWith(FILE_NAMES.all)) markExported(now)
   return true
 }
 
-const reportFailed = (message) => toast(`書き出せませんでした: ${message ?? ''}`, { severity: 'error' })
+// 上書きしたファイルの中身がどこに残っているかまで書いてあることがある。読み終わる前に消さない
+const reportFailed = (message) =>
+  toast(`書き出せませんでした: ${message ?? ''}`, { severity: 'error', duration: null })
 
-/**
- * 書き出して、結果を知らせる。
- * @param {object} [opts]
- * @param {string} [opts.group] 一部だけ書き出すときのまとまり
- * @param {typeof saveFile} [opts.send] 渡し方。既定は保存先を選んでもらう
- * @returns {Promise<boolean>} 書き出せたか
- */
-export async function exportBackup({ group, send = saveFile } = {}) {
+/** 書き出して、結果を知らせる。書き出せたかを返す */
+async function deliver(fileName, makeText, { send = saveFile, now } = {}) {
   try {
-    const now = new Date()
-    const fileName = `${FILE_NAMES[group ?? 'all']}_${toDateStr(now)}.json`
-    const body = JSON.stringify(createBackup({ groups: group && [group], now }), null, 2)
-    return reportSaved(await send(new Blob([body], { type: 'application/json' }), fileName), fileName, now)
+    const blob = new Blob([await makeText()], { type: 'application/json' })
+    return reportSaved(await send(blob, fileName), fileName, now)
   } catch (e) {
     console.error('書き出しに失敗しました', e)
     reportFailed(e?.message)
@@ -49,7 +47,23 @@ export async function exportBackup({ group, send = saveFile } = {}) {
   }
 }
 
-/** 保存先を選んでいる間に端末がアプリを落としても、開き直したあとに結果を知らせる */
+/**
+ * 今のデータを書き出す。
+ * @param {object} [opts]
+ * @param {string} [opts.group] 一部だけ書き出すときのまとまり
+ * @param {typeof saveFile} [opts.send] 渡し方。既定は保存先を選んでもらう
+ * @returns {Promise<boolean>} 書き出せたか
+ */
+export function exportBackup({ group, send } = {}) {
+  const now = new Date()
+  const makeText = () => JSON.stringify(createBackup({ groups: group && [group], now }), null, 2)
+  return deliver(`${FILE_NAMES[group ?? 'all']}_${toDateStr(now)}.json`, makeText, { send, now })
+}
+
+/** アプリの中に取ってある控えを 1 つ、そのまま書き出す */
+export const exportKeptBackup = (name) => deliver(name, () => readBackup(name))
+
+/** 書き出しの間に端末がアプリを落としても、開き直したあとに結果を知らせる */
 export function useRestoredExport() {
   useEffect(() => onRestoredSave(({ result, fileName, error }) => {
     if (error !== undefined) reportFailed(error)

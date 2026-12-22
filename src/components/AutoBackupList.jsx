@@ -4,15 +4,17 @@ import RestoreIcon from '@mui/icons-material/Restore'
 import DownloadIcon from '@mui/icons-material/Download'
 import { KEEP, backupLabel, isAutoBackupAvailable, listBackups, readBackup } from '../utils/autoBackup'
 import { parseBackup } from '../utils/backup'
-import { reportSaved } from '../utils/exportBackup'
-import { saveFile } from '../utils/saveFile'
+import { exportKeptBackup } from '../utils/exportBackup'
+import { backupTitle } from '../utils/restoreFlow'
 import { toast } from '../utils/toast'
 import RestoreDialog from './RestoreDialog'
 
 const fmtSize = (bytes) => `${Math.max(1, Math.round(bytes / 1024))} KB`
 
+const KIND_LABELS = { before: '置き換える前の控え・', kept: 'この日時に上書きしたファイルの、元の中身・' }
+
 function headingOf(items) {
-  const newest = items.find((x) => !x.beforeRestore)
+  const newest = items.find((x) => x.kind === 'auto')
   return newest
     ? `自動バックアップ（最後: ${backupLabel(newest.name)}・残り ${items.length} 件）`
     : '自動バックアップ'
@@ -23,20 +25,23 @@ function headingOf(items) {
  *
  * 端末内の控えなので、端末ごと失う事故には効かない。外へ出したいときのために
  * 各行からも書き出せるようにしてある。
+ *
+ * @param {{ rev?: number }} props rev = 変わったら読み直す（書き出しが控えを残すことがある）
  */
-export default function AutoBackupList() {
+export default function AutoBackupList({ rev = 0 }) {
   const available = isAutoBackupAvailable()
   // null = まだ読んでいない。先に「ありません」と出さない
   const [items, setItems] = useState(null)
   const [busy, setBusy] = useState(false)
   const [target, setTarget] = useState(null)
+  const [exports, setExports] = useState(0)
 
   useEffect(() => {
     if (!available) return
     let cancelled = false
     listBackups().then((list) => { if (!cancelled) setItems(list) })
     return () => { cancelled = true }
-  }, [available])
+  }, [available, rev, exports])
 
   if (!available) {
     return (
@@ -49,25 +54,23 @@ export default function AutoBackupList() {
     )
   }
 
-  const run = async (failed, fn) => {
+  const openRestore = async (name) => {
     setBusy(true)
     try {
-      await fn()
+      const parsed = parseBackup(await readBackup(name))
+      setTarget({ parsed, title: backupTitle(name, parsed) })
     } catch (e) {
-      toast(`${failed}: ${e.message ?? ''}`, { severity: 'error' })
-    } finally {
-      setBusy(false)
+      toast(`控えを読めませんでした: ${e.message ?? ''}`, { severity: 'error' })
     }
+    setBusy(false)
   }
 
-  const openRestore = (name) => run('控えを読めませんでした', async () => {
-    setTarget({ parsed: parseBackup(await readBackup(name)), title: `${backupLabel(name)} の控え` })
-  })
-
-  const exportOne = (name) => run('書き出せませんでした', async () => {
-    const blob = new Blob([await readBackup(name)], { type: 'application/json' })
-    reportSaved(await saveFile(blob, name), name)
-  })
+  const exportOne = async (name) => {
+    setBusy(true)
+    await exportKeptBackup(name)
+    setBusy(false)
+    setExports((n) => n + 1)
+  }
 
   return (
     <Box>
@@ -92,7 +95,7 @@ export default function AutoBackupList() {
                   <Box sx={{ minWidth: 0 }}>
                     <Typography fontSize={13} fontWeight={500}>{label}</Typography>
                     <Typography variant="caption" color="text.secondary">
-                      {item.beforeRestore ? '置き換える前の控え・' : ''}{fmtSize(item.size)}
+                      {KIND_LABELS[item.kind]}{fmtSize(item.size)}
                     </Typography>
                   </Box>
                   <Stack direction="row" gap={0.5} sx={{ flexShrink: 0 }}>

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const device = vi.hoisted(() => ({ native: true, cache: {}, save: null, share: null, heard: {}, removed: 0 }))
+const device = vi.hoisted(() => ({ native: true, cache: {}, save: null, tidy: null, share: null, heard: {}, removed: 0 }))
 
 vi.mock('@capacitor/core', () => ({
   Capacitor: { isNativePlatform: () => device.native },
-  registerPlugin: () => ({ save: (opts) => device.save(opts) }),
+  registerPlugin: () => ({ save: (opts) => device.save(opts), tidy: () => device.tidy() }),
 }))
 vi.mock('@capacitor/filesystem', () => ({
   Directory: { Cache: 'CACHE' },
@@ -25,11 +25,12 @@ const { onRestoredSave, saveFile, shareFile } = await import('./saveFile')
 const NAME = 'myforward_backup_2026-12-22.json'
 const blob = () => new Blob(['{"a":1}'], { type: 'application/json' })
 const failWith = (name, props) => Object.assign(new Error(name), { name, ...props })
+const SAVED = { saved: true, verified: true }
 
 beforeEach(() => {
   Object.assign(device, {
     native: true, cache: {}, heard: {}, removed: 0,
-    save: vi.fn(async () => ({ saved: true })), share: vi.fn(async () => ({})),
+    save: vi.fn(async () => SAVED), tidy: vi.fn(async () => ({})), share: vi.fn(async () => ({})),
   })
 })
 
@@ -47,18 +48,23 @@ describe('アプリ版', () => {
     expect(await saveFile(blob(), NAME)).toBe('cancelled')
   })
 
+  it('読み返して確かめられなかったら unverified', async () => {
+    device.save.mockResolvedValue({ saved: true, verified: false })
+    expect(await saveFile(blob(), NAME)).toBe('unverified')
+  })
+
   it('続けて 2 回押しても、選ぶ画面は 1 枚だけ。閉じたあとは、また開ける', async () => {
     let choose
     device.save.mockImplementation(() => new Promise((resolve) => { choose = resolve }))
     const first = saveFile(blob(), NAME)
     expect(await saveFile(blob(), NAME)).toBe('cancelled')
     await vi.waitFor(() => expect(device.save).toHaveBeenCalledTimes(1))
-    choose({ saved: true })
+    choose(SAVED)
     expect(await first).toBe('saved')
 
     device.save.mockRejectedValueOnce(new Error('選んだ場所に書き込めませんでした'))
     await expect(saveFile(blob(), NAME)).rejects.toThrow()
-    device.save.mockResolvedValueOnce({ saved: true })
+    device.save.mockResolvedValueOnce(SAVED)
     expect(await saveFile(blob(), NAME)).toBe('saved')
   })
 
@@ -82,12 +88,12 @@ describe('アプリ版', () => {
   })
 })
 
-describe('選んでいる間にアプリが落とされたときの続き', () => {
+describe('書き出しの間にアプリが落とされたときの続き', () => {
   it('保存できたか・選ばなかったか・失敗したかを受け取る。ほかの部品の結果は無視する', async () => {
     const got = []
     const stop = onRestoredSave((r) => got.push(r))
     const tell = device.heard.appRestoredResult
-    tell({ pluginId: 'SaveFile', success: true, data: { saved: true, name: NAME } })
+    tell({ pluginId: 'SaveFile', success: true, data: { ...SAVED, name: NAME } })
     tell({ pluginId: 'SaveFile', success: true, data: { saved: false, name: NAME } })
     tell({ pluginId: 'SaveFile', success: false, error: { message: '書けない' } })
     tell({ pluginId: 'Share', success: true, data: {} })
@@ -98,10 +104,30 @@ describe('選んでいる間にアプリが落とされたときの続き', () =
     await vi.waitFor(() => expect(device.removed).toBe(1))
   })
 
+  it('書いている途中で止まっていたら、開いたときに理由を受け取る', async () => {
+    const got = []
+    device.tidy.mockResolvedValue({ error: '前の書き出しは途中で止まりました' })
+    onRestoredSave((r) => got.push(r))
+    await vi.waitFor(() => expect(got).toEqual([{ error: '前の書き出しは途中で止まりました' }]))
+  })
+
+  it('止まっていなければ何も知らせない。後片付けに失敗しても落ちない', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fn = vi.fn()
+    onRestoredSave(fn)
+    device.tidy.mockRejectedValue(new Error('x'))
+    onRestoredSave(fn)
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1))
+    expect(device.tidy).toHaveBeenCalledTimes(2)
+    expect(fn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
   it('Web 版では聞かない', () => {
     device.native = false
     onRestoredSave(() => {})()
     expect(device.heard).toEqual({})
+    expect(device.tidy).not.toHaveBeenCalled()
   })
 })
 

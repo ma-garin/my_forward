@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
+import android.os.SystemClock;
 import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
 import android.provider.Settings;
@@ -21,8 +22,15 @@ import org.junit.Test;
 import org.junit.rules.TestRule;
 import org.junit.runner.RunWith;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -38,8 +46,7 @@ public class ExportToFilesTest {
     private static final String KEY = "cc_fixed_jcb";
     private static final String RECORD =
         "[{\"id\":\"e2e\",\"name\":\"電気\",\"amount\":12345,\"category\":\"光熱費\",\"day\":10}]";
-    private static final String FILE =
-        "myforward_backup_" + new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + ".json";
+    private static final String FILE = "myforward_backup_" + today("yyyy-MM-dd") + ".json";
 
     private static final BySelector SAVE = By.res("android:id/button1");
     private static final BySelector FILE_NAME = By.clazz("android.widget.EditText");
@@ -58,6 +65,10 @@ public class ExportToFilesTest {
         app.tap("設定を開く");
         app.tap("データ管理");
         app.waitForText("まだ書き出していません");
+    }
+
+    private static String today(String pattern) {
+        return new SimpleDateFormat(pattern, Locale.US).format(new Date());
     }
 
     /** 選んだ場所にできたファイル。無ければ空 */
@@ -141,6 +152,58 @@ public class ExportToFilesTest {
                 return false; // 書いている途中
             }
         });
+        // 書けたと確かめたら、前の中身を手元から消す
+        app.waitUntil("退避した中身が消える", () -> keptFiles().isEmpty());
+    }
+
+    /** 上書きする前の中身を手元に残したファイル */
+    private List<String> keptFiles() {
+        List<String> kept = new ArrayList<>();
+        String[] names = app.backups().list();
+        if (names != null) for (String name : names) if (name.startsWith("myforward_kept_")) kept.add(name);
+        return kept;
+    }
+
+    /** 書いている間に端末がアプリを落とした。書きかけの印と、上書きする前の中身が残っている */
+    @Test
+    public void 書いている途中で落とされたら_次に開いたときに知らせ_前の中身から戻せる() throws Exception {
+        String before = RECORD.replace("12345", "67890");
+        // 90 日たつと片付けられるので、決まった日付にしない
+        String kept = "myforward_kept_" + today("yyyy-MM-dd") + "_174000.json";
+        String at = today("M/d") + " 17:40";
+        app.backups().mkdirs();
+        File cache = app.context.getCacheDir();
+        write(new File(cache, FILE + ".writing"), "{}");
+        write(new File(app.backups(), kept), new JSONObject().put(KEY, before).toString());
+        write(new File(app.backups(), kept.replace("174000", "174001") + SafeWriter.PART), "{");
+        // 1 日より前に、ほかのアプリへ送ったときのもの
+        File shared = new File(cache, "myforward_backup_2026-12-01.json");
+        write(shared, "{}");
+        assertTrue(shared.setLastModified(System.currentTimeMillis() - 25 * 60 * 60 * 1000L));
+
+        app.reopen();
+        app.waitForText("前の書き出しは途中で止まりました");
+        app.screenshot("7-interrupted");
+        assertFalse("家計の中身を残さない", shared.exists());
+        assertEquals(Collections.singletonList(kept), keptFiles());
+
+        app.tap("設定を開く");
+        app.tap("データ管理");
+        app.waitForText("この日時に上書きしたファイルの、元の中身");
+        app.tap(at + " の控えから復元");
+        app.waitForText(at + " に上書きしたファイルの、元の中身");
+        app.tap("置き換える");
+        app.waitForText("データを置き換えました");
+        assertEquals(before, app.js("localStorage.getItem('" + KEY + "')"));
+
+        // 知らせるのは 1 回だけ
+        app.reopen();
+        SystemClock.sleep(2000);
+        assertFalse(app.shows("途中で止まりました"));
+    }
+
+    private static void write(File file, String text) throws IOException {
+        Files.write(file.toPath(), text.getBytes(StandardCharsets.UTF_8));
     }
 
     /** メモリの少ない端末では、選んでいる間にアプリの画面が捨てられる */

@@ -16,6 +16,10 @@ const TOP = {
   sx: { top: 'calc(60px + env(safe-area-inset-top)) !important', maxWidth: 600, mx: 'auto' },
 }
 
+// 閉じるまで残る知らせは、ダイアログや全画面の下に敷く（設定よりは上）。上に重ねると、知らせに
+// 書いてあるとおり控えから戻そうとしたときに、「置き換える」をふさぐ
+const UNDER_DIALOGS = { zIndex: (theme) => theme.zIndex.modal - 1 }
+
 // 1 回の操作で複数のキーを書くので、失敗の知らせは続けて出さない
 const SAVE_FAILED_QUIET_MS = 3000
 
@@ -80,9 +84,10 @@ export default function ToastHost({ place, onAction = press }) {
       {/* 追加画面を開くと位置が変わる。作り直して、開いた画面より後に置き直す（先に出ていた
           ものは、開いた画面の後ろとして読み上げの対象から外される） */}
       <Snackbar key={`${id}-${origin.vertical}`} open={open} autoHideDuration={duration} onClose={close}
-        anchorOrigin={origin} sx={sx}>
+        anchorOrigin={origin} sx={duration === null ? { ...sx, ...UNDER_DIALOGS } : sx}>
         <Alert
           severity={severity} variant="filled" onClose={action ? undefined : close}
+          closeText="閉じる" slotProps={{ closeButton: { sx: { width: 40, height: 40 } } }}
           sx={{ width: '100%', alignItems: 'center' }}
           action={action && (
             <Button color="inherit" size="small" sx={{ fontWeight: 700, minHeight: 40 }}

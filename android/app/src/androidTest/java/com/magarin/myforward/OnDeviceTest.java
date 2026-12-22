@@ -1,8 +1,10 @@
 package com.magarin.myforward;
 
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Intent;
+import android.os.SystemClock;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 
@@ -58,15 +60,55 @@ public class OnDeviceTest {
         app.waitForText("2,990");
     }
 
+    private void allowListener(boolean allow) throws Exception {
+        app.shell("cmd notification " + (allow ? "allow" : "disallow")
+            + "_listener com.magarin.myforward/com.magarin.myforward.NotificationCaptureService");
+    }
+
+    private void postCardUse(String shop, String amount) throws Exception {
+        app.shell("cmd notification post -t MyJCB " + shop + " 【カード名称】JCB【利用金額】" + amount + "円【利用先】" + shop);
+    }
+
+    private void waitUntilCaptured(String amount) {
+        app.waitUntil("通知が記録される", () -> NotificationStore.getRecords(app.context).toString().contains(amount));
+    }
+
     @Test
     public void カードの利用通知が_未確定の支出になる() throws Exception {
-        app.shell("cmd notification allow_listener com.magarin.myforward/com.magarin.myforward.NotificationCaptureService");
-        app.shell("cmd notification post -t MyJCB e2e 【カード名称】JCB【利用金額】1,840円【利用先】テスト店");
-        app.waitUntil("通知が記録される", () -> NotificationStore.getRecords(app.context).toString().contains("1,840"));
+        allowListener(true);
+        postCardUse("テスト店", "1,840");
+        waitUntilCaptured("1,840");
         app.goHome();
         app.bringToFront();
         app.waitForText("未確定の支出");
         app.waitForText("1,840");
         app.screenshot("5-inbox");
+    }
+
+    /** 省電力などで受け取りが切れていると、つながって拾い直せるのは、アプリを開いたあとになる */
+    @Test
+    public void 受け取りが切れていた間の通知も_つながれば開いたまま出る() throws Exception {
+        allowListener(false);
+        postCardUse("切れていた間の店", "2,340");
+        SystemClock.sleep(2000);
+        assertFalse(app.shows("2,340"));
+        allowListener(true);
+        app.waitForText("切れていた間の店");
+
+        // つながっている間に届いた分も、開いたまま出る
+        postCardUse("開いている間の店", "3,450");
+        app.waitForText("開いている間の店");
+        app.screenshot("6-inbox-live");
+    }
+
+    /** GitHub の API は回線ごとに回数の上限があり、使い切られていると 403 を返す。リリースの画面は実物を見にいく */
+    @Test
+    public void 更新の確認は_APIに断られても_リリースの画面から番号を読む() throws Exception {
+        app.js("window.fetch = () => Promise.resolve(new Response('', { status: 403 }))");
+        app.tap("設定を開く");
+        app.tap("アプリ情報");
+        app.tap("更新を確認");
+        app.waitForText("最新: android-");
+        app.screenshot("8-update-check");
     }
 }
