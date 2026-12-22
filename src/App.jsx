@@ -20,6 +20,7 @@ import { useColorMode } from './utils/useColorMode'
 import { ReloadContext, createReloadSignal } from './utils/reload'
 import { writeItem } from './utils/storage'
 import { toast } from './utils/toast'
+import { useRestoredExport } from './utils/exportBackup'
 import ErrorBoundary from './components/ErrorBoundary'
 import { lazyScreen, preloadWhenIdle } from './components/lazyScreen'
 import RestoreOffer from './components/RestoreOffer'
@@ -97,6 +98,7 @@ function AppInner() {
   useKeyboardInset()
   useReminderSync()
   useWidgetSync()
+  useRestoredExport()
   const { offer: restoreOffer, dismiss: dismissRestore } = useAutoBackup()
 
   // 日付と違う請求月に入っていた記録を、起動時に置き直したとき。過去の月の合計が

@@ -1,9 +1,6 @@
 import { Component } from 'react'
 import { Box, Button, Card, CardContent, Stack, Typography } from '@mui/material'
-import { createBackup, markExported } from '../utils/backup'
-import { saveFile } from '../utils/saveFile'
-import { todayStr } from '../utils/date'
-import { toast } from '../utils/toast'
+import { exportBackup } from '../utils/exportBackup'
 
 /**
  * 画面が描けなかったときの受け皿。
@@ -32,17 +29,6 @@ export default class ErrorBoundary extends Component {
     else this.setState({ error: null })
   }
 
-  exportData = async () => {
-    try {
-      const json = JSON.stringify(createBackup(), null, 2)
-      const saved = await saveFile(new Blob([json], { type: 'application/json' }), `myforward_backup_${todayStr()}.json`)
-      if (saved !== 'cancelled') markExported()
-    } catch (e) {
-      console.error('書き出しに失敗しました', e)
-      toast('書き出せませんでした', { severity: 'error' })
-    }
-  }
-
   render() {
     if (!this.state.error) return this.props.children
     return (
@@ -58,7 +44,7 @@ export default class ErrorBoundary extends Component {
             </Typography>
             <Stack direction="row" gap={1}>
               <Button variant="contained" disableElevation onClick={this.retry}>もう一度開く</Button>
-              <Button variant="outlined" onClick={this.exportData}>データを書き出す</Button>
+              <Button variant="outlined" onClick={() => exportBackup()}>データを書き出す</Button>
             </Stack>
           </CardContent>
         </Card>

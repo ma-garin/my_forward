@@ -1,0 +1,168 @@
+package com.magarin.myforward;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import android.provider.Settings;
+
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.BySelector;
+import androidx.test.uiautomator.UiObject2;
+import androidx.test.uiautomator.Until;
+
+import org.json.JSONObject;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TestRule;
+import org.junit.runner.RunWith;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+/**
+ * データの書き出し先に、スマホの「ファイル」を選べること。
+ *
+ * 保存先を選ぶのはアプリの外の画面なので、ブラウザのテストでは「呼んだ」ところまでしか
+ * 見えない。端末に入れて押し、保存されたファイルの中身と、読み込んで戻るところまで確かめる。
+ */
+@RunWith(AndroidJUnit4.class)
+public class ExportToFilesTest {
+
+    private static final String KEY = "cc_fixed_jcb";
+    private static final String RECORD =
+        "[{\"id\":\"e2e\",\"name\":\"電気\",\"amount\":12345,\"category\":\"光熱費\",\"day\":10}]";
+    private static final String FILE =
+        "myforward_backup_" + new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + ".json";
+
+    private static final BySelector SAVE = By.res("android:id/button1");
+    private static final BySelector FILE_NAME = By.clazz("android.widget.EditText");
+    private static final BySelector SAVED_FILE = By.text(FILE).clazz("android.widget.TextView");
+
+    private final AppDriver app = new AppDriver();
+
+    @Rule
+    public final TestRule keepScreen = app.keepScreenOnFailure();
+
+    @Before
+    public void データ管理を開く() throws Exception {
+        app.shell("mkdir -p /sdcard/Documents");
+        app.shell("find /sdcard/Download /sdcard/Documents -name myforward_* -delete");
+        app.start(KEY, RECORD);
+        app.tap("設定を開く");
+        app.tap("データ管理");
+        app.waitForText("まだ書き出していません");
+    }
+
+    /** 選んだ場所にできたファイル。無ければ空 */
+    private String savedIn(String folder) throws Exception {
+        return app.shell("cat /sdcard/" + folder + "/" + FILE);
+    }
+
+    private static String recordIn(String file) throws Exception {
+        return new JSONObject(file).getJSONObject("data").getString(KEY);
+    }
+
+    @Test
+    public void 保存先を選ぶ画面が開き_保存を押すとファイルができる() throws Exception {
+        app.tap("書き出す");
+        UiObject2 save = app.inFiles(SAVE);
+        assertEquals(FILE, app.inFiles(FILE_NAME).getText());
+        app.screenshot("1-picker");
+        save.click();
+        app.waitForText("保存しました");
+        app.screenshot("3-saved");
+        assertTrue(app.shows("最後に書き出した日"));
+        assertEquals(RECORD, recordIn(savedIn("Download")));
+    }
+
+    @Test
+    public void 端末の中のフォルダを選んで保存できる() throws Exception {
+        app.tap("書き出す");
+        app.inFiles(SAVE);
+        app.openPlaces();
+        String phone = Settings.Global.getString(app.context.getContentResolver(), "device_name");
+        UiObject2 storage = app.inFiles(By.text(phone));
+        app.screenshot("2-places");
+        storage.click();
+        app.inFiles(By.text("Documents")).click();
+        app.inFiles(SAVE).click();
+        app.waitForText("保存しました");
+        assertEquals(RECORD, recordIn(savedIn("Documents")));
+        assertFalse(savedIn("Download").contains("e2e"));
+    }
+
+    @Test
+    public void 前のファイルを選んで上書きすると_前の中身は残らない() throws Exception {
+        String longer = RECORD.replace("電気", new String(new char[5000]).replace("\0", "電"));
+        app.js("localStorage.setItem('" + KEY + "'," + JSONObject.quote(longer) + ")");
+        app.tap("書き出す");
+        app.inFiles(SAVE).click();
+        app.waitForText("保存しました");
+        assertEquals(longer, recordIn(savedIn("Download")));
+
+        app.js("localStorage.setItem('" + KEY + "'," + JSONObject.quote(RECORD) + ")");
+        app.tap("書き出す");
+        app.inFiles(SAVED_FILE).click();
+        app.inFiles(SAVE).click();
+        app.inFiles(By.text("OK")).click();
+        app.waitUntil("短くなる", () -> {
+            try {
+                String file = savedIn("Download");
+                return file.length() < 5000 && RECORD.equals(recordIn(file));
+            } catch (Exception e) {
+                return false; // 書いている途中
+            }
+        });
+    }
+
+    /** メモリの少ない端末では、選んでいる間にアプリの画面が捨てられる */
+    @Test
+    public void 選んでいる間に画面が作り直されても_保存して知らせる() throws Exception {
+        MainActivity before = app.current();
+        app.tap("書き出す");
+        app.inFiles(SAVE);
+        app.instrumentation.runOnMainSync(before::recreate);
+        app.inFiles(SAVE).click();
+        app.waitForText("保存しました");
+        assertEquals(RECORD, recordIn(savedIn("Download")));
+        assertTrue(app.isTrue("!!localStorage.getItem('cc_last_export_at')"));
+    }
+
+    @Test
+    public void 選ばずに戻ったら_書き出したことにしない() throws Exception {
+        app.tap("書き出す");
+        app.inFiles(SAVE);
+        app.backToApp();
+        assertTrue(app.shows("まだ書き出していません"));
+        assertFalse(app.shows("保存しました"));
+        // もう一度押せる
+        app.tap("書き出す");
+        app.inFiles(SAVE);
+        assertFalse(savedIn("Download").contains("e2e"));
+    }
+
+    @Test
+    public void 保存したファイルを選んで_元に戻せる() throws Exception {
+        app.tap("書き出す");
+        app.inFiles(SAVE).click();
+        app.waitForText("保存しました");
+        app.js("localStorage.setItem('" + KEY + "', '[]')");
+
+        app.tap("ファイルを選ぶ");
+        app.inFiles(By.depth(0));
+        if (app.device.wait(Until.findObject(SAVED_FILE), 5000) == null) {
+            app.openPlaces();
+            app.inFiles(By.text(Pattern.compile("Downloads|ダウンロード"))).click();
+        }
+        app.screenshot("4-import");
+        app.inFiles(SAVED_FILE).click();
+        app.tap("置き換える");
+        app.waitForText("データを置き換えました");
+        assertEquals(RECORD, app.js("localStorage.getItem('" + KEY + "')"));
+    }
+}

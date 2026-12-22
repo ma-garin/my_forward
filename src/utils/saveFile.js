@@ -1,17 +1,23 @@
-import { Capacitor } from '@capacitor/core'
+import { App } from '@capacitor/app'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { Filesystem, Directory } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
 
 /**
  * ファイルの書き出し。
  *
- * Web はリンクのダウンロードで済むが、アプリ版はこれが効かない。Capacitor の
- * WebView は DownloadListener を持たず、<a download> を押しても無反応になる。
- * つまりアプリ版ではバックアップが取れていなかった。
+ * - saveFile     … 保存先を選んでもらって保存する。アプリ版は Android の「ファイル」が開き、
+ *                  端末の中・SD カード・Google ドライブなどから選べる（SaveFilePlugin）
+ * - shareFile    … メールや LINE など、ほかのアプリに渡す（アプリ版だけ）
+ * - downloadFile … 何も聞かずに残す（Web 版だけ）
  *
- * アプリ版は一旦キャッシュに書いてから共有シートに渡す。保存先（ドライブ・
- * ファイル・メールなど）はユーザーが選ぶ。キャッシュは FileProvider の対象。
+ * アプリ版が共有だけだったときは、端末に保存する道が無かった。Android の共有シートに
+ * 「ファイルに保存」は無く、並ぶのは受け取れるアプリだけ。Web のダウンロードも、
+ * Capacitor の WebView には受け口が無く、押しても何も起きない。
  */
+
+const PLUGIN = 'SaveFile'
+const SaveFile = registerPlugin(PLUGIN)
 
 const blobToBase64 = (blob) => new Promise((resolve, reject) => {
   const reader = new FileReader()
@@ -21,7 +27,7 @@ const blobToBase64 = (blob) => new Promise((resolve, reject) => {
   reader.readAsDataURL(blob)
 })
 
-function downloadInBrowser(blob, fileName) {
+export function downloadFile(blob, fileName) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -32,28 +38,87 @@ function downloadInBrowser(blob, fileName) {
   setTimeout(() => URL.revokeObjectURL(url), 100)
 }
 
-/**
- * 保存する。結果は 'saved'（Web のダウンロード）・'shared'（共有した）・
- * 'cancelled'（共有をやめた）のいずれか。
- */
-export async function saveFile(blob, fileName) {
-  if (!Capacitor.isNativePlatform()) {
-    downloadInBrowser(blob, fileName)
-    return 'saved'
+/** 保存先を選ぶ画面を出せるブラウザ（Chrome・Edge など）では選んでもらい、無ければダウンロードする */
+async function saveInBrowser(blob, fileName) {
+  let handle
+  try {
+    handle = await window.showSaveFilePicker?.({
+      suggestedName: fileName,
+      types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }],
+    })
+    if (handle) {
+      const out = await handle.createWritable()
+      await out.write(blob)
+      await out.close()
+      return 'saved'
+    }
+  } catch (e) {
+    // 選ばずに閉じた
+    if (!handle && e?.name === 'AbortError') return 'cancelled'
+    console.warn('選んだ場所に保存できないので、ダウンロードで残します', e)
   }
+  downloadFile(blob, fileName)
+  return 'downloaded'
+}
 
+/** ネイティブ側に渡すファイルをキャッシュに書く。戻り値は共有に使う場所 */
+async function writeToCache(blob, fileName) {
   const { uri } = await Filesystem.writeFile({
     path: fileName,
     data: await blobToBase64(blob),
     directory: Directory.Cache,
   })
+  return uri
+}
 
+async function share(url, fileName) {
   try {
-    await Share.share({ title: fileName, url: uri })
+    await Share.share({ title: fileName, url })
     return 'shared'
   } catch (e) {
     // 共有シートを閉じただけならエラー扱いにしない
     if (/cancel/i.test(e?.message ?? '')) return 'cancelled'
     throw e
   }
+}
+
+async function saveOnDevice(blob, fileName) {
+  const url = await writeToCache(blob, fileName)
+  try {
+    const { saved } = await SaveFile.save({ name: fileName })
+    return saved ? 'saved' : 'cancelled'
+  } catch (e) {
+    // 保存先を選ぶ画面の無い端末では、受け取れるアプリに渡す
+    if (e?.code === 'NO_PICKER') return share(url, fileName)
+    throw e
+  }
+}
+
+/**
+ * 保存先を選んでもらって保存する。
+ * @returns {Promise<'saved'|'downloaded'|'shared'|'cancelled'>} cancelled = 選ばずに閉じた
+ */
+export const saveFile = (blob, fileName) =>
+  (Capacitor.isNativePlatform() ? saveOnDevice : saveInBrowser)(blob, fileName)
+
+/** ほかのアプリに渡す。結果は 'shared' か 'cancelled' */
+export const shareFile = async (blob, fileName) => share(await writeToCache(blob, fileName), fileName)
+
+/**
+ * 保存先を選んでいる間に、端末がこのアプリを落としたときの結果を受け取る。
+ *
+ * 書き込みはネイティブ側が続きをやる。待っていた画面はもう無いので、結果は
+ * アプリが開き直したあとに 1 回だけ、別の知らせとして届く。
+ *
+ * @param {(r: { result?: string, fileName?: string, error?: string }) => void} fn
+ * @returns {() => void} 聞くのをやめる
+ */
+export function onRestoredSave(fn) {
+  if (!Capacitor.isNativePlatform()) return () => {}
+  const listening = App.addListener('appRestoredResult', ({ pluginId, success, data, error }) => {
+    if (pluginId !== PLUGIN) return
+    if (success) fn({ result: data.saved ? 'saved' : 'cancelled', fileName: data.name })
+    else fn({ error: error?.message ?? '' })
+  })
+  return () => { listening.then((h) => h.remove()) }
 }
