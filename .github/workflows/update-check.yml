@@ -20,9 +20,9 @@ jobs:
         # どれも配布された APK を、アプリの中の「更新を確認」から入れる。
         #   a … 1 つ前の版から / b … 12/22 より前の最後の版から / data … 同じく、保存されうる全種類の架空データで
         include:
-          - { name: a, from: 87, to: 88, seed: '', ref: '' }
-          - { name: b, from: 83, to: 88, seed: '', ref: '' }
-          - { name: data, from: 83, to: 88, seed: '.github/update-check/seed.json', ref: '' }
+        # a・b は 1 回目で確かめ終えた。data は、更新の前にエミュレータが落ちたので 2 台でやり直す
+          - { name: data1, from: 83, to: 88, seed: '.github/update-check/seed.json', ref: '' }
+          - { name: data2, from: 83, to: 88, seed: '.github/update-check/seed.json', ref: '' }
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -103,6 +103,14 @@ jobs:
 
       - name: Update and look
         run: node .github/update-check/check.mjs "${{ matrix.from }}.apk" "${{ matrix.from }}" "$TO.apk" "$TO" ${{ matrix.seed }}
+
+      # エミュレータが途中で落ちたときに、理由（異常終了・メモリ不足）を見られるようにする
+      - name: Print the emulator log
+        if: failure()
+        run: |
+          tail -80 "$RUNNER_TEMP/emulator.log" || true
+          echo '--- kernel'; sudo dmesg | grep -iE 'oom|killed process|segfault|qemu|emulator' | tail -20 || true
+          echo '--- memory'; free -m; pgrep -a qemu || echo 'エミュレータは動いていない'
 
       - name: Print screenshots
         if: ${{ !cancelled() }}
