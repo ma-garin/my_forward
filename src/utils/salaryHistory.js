@@ -46,7 +46,8 @@ export function combine(keyOf, base, extra) {
   return replaceBy(keyOf, base, extra.map((r) => {
     const b = older.get(keyOf(r))
     if (!b) return r
-    return r.reader ? { ...b, ...filled(r) } : { ...r, ...filled(b) }
+    // 内訳の検算（mismatch）は extra の金額で調べたもの。base の金額を使うなら当てはまらない
+    return r.reader ? { ...b, ...filled(r) } : { ...r, mismatch: undefined, ...filled(b) }
   }))
 }
 
