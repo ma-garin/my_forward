@@ -1,0 +1,116 @@
+# 確認用（main には入れない）。配った APK そのものを、前の版から更新して確かめる
+name: 配った APK の確認
+
+on:
+  push:
+    branches: ["claude/update-check-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  update:
+    strategy:
+      fail-fast: false
+      matrix:
+        # どれも配布された APK を、アプリの中の「更新を確認」から入れる。
+        #   a … 1 つ前の版から / b … 12/22 より前の最後の版から / data … 同じく、保存されうる全種類の架空データで
+        include:
+          - { name: a, from: 87, to: 88, seed: '', ref: '' }
+          - { name: b, from: 83, to: 88, seed: '', ref: '' }
+          - { name: data, from: 83, to: 88, seed: '.github/update-check/seed.json', ref: '' }
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TO: ${{ matrix.to }}
+      NOT_PUBLISHED: ${{ matrix.ref && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '22'
+
+      - name: Download the published APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 公開と並べて走らせるので、公開が終わるまで待つ
+          [ "$NOT_PUBLISHED" = 1 ] || timeout 600 bash -c 'until gh release view "android-$TO" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; do sleep 8; done'
+          for n in ${{ matrix.from }} "$TO"; do
+            [ "$n" = "$TO" ] && [ "$NOT_PUBLISHED" = 1 ] && continue
+            gh release download "android-$n" -R "$GITHUB_REPOSITORY" -p app-debug.apk -O "$n.apk"
+          done
+          sha256sum ./*.apk
+
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        if: matrix.ref
+        with:
+          ref: ${{ matrix.ref }}
+          path: next
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        if: matrix.ref
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # 配る版の鍵は使わない。その場で作った鍵で前の版と新しい版の両方を署名し直し、上から入れられるようにする
+      - name: Build the next APK and sign both with a throwaway key
+        if: matrix.ref
+        env:
+          VITE_BUILD_NUMBER: ${{ matrix.to }}
+          ANDROID_VERSION_CODE: ${{ matrix.to }}
+        run: |
+          (cd next && npm ci && npm run build:android && cd android && ./gradlew :app:assembleRelease --no-daemon -q)
+          cp next/android/app/build/outputs/apk/release/app-release.apk "$TO.apk"
+          keytool -genkeypair -keystore throwaway.p12 -storetype PKCS12 -storepass throwaway -alias t \
+            -dname CN=check -keyalg RSA -keysize 2048 -validity 30
+          SIGNER="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
+          for n in ${{ matrix.from }} "$TO"; do
+            "$SIGNER" sign --ks throwaway.p12 --ks-pass pass:throwaway --min-sdk-version 24 "$n.apk"
+          done
+
+      - name: Start emulator
+        env:
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
+          IMAGE: system-images;android-35;google_apis;x86_64
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          mkdir -p "$ANDROID_AVD_HOME"
+          TOOLS="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$TOOLS/sdkmanager" --install emulator platform-tools "$IMAGE" > /dev/null
+          echo no | "$TOOLS/avdmanager" create avd --force --name phone --package "$IMAGE" --device pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          ADB="$ANDROID_HOME/platform-tools/adb"
+          if ! timeout 420 "$ADB" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'; then
+            tail -50 "$RUNNER_TEMP/emulator.log"
+            exit 1
+          fi
+          "$ADB" shell 'wm size 720x1560; wm density 320
+            for s in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global $s 0; done
+            settings put global hide_error_dialogs 1; getprop ro.build.version.release'
+
+      - name: Update and look
+        run: node .github/update-check/check.mjs "${{ matrix.from }}.apk" "${{ matrix.from }}" "$TO.apk" "$TO" ${{ matrix.seed }}
+
+      - name: Print screenshots
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        run: |
+          for f in shots/e2e-*.png; do
+            [ -f "$f" ] || continue
+            echo "::group::$(basename "$f")"
+            base64 -w 1000 "$f"
+            echo "::endgroup::"
+          done
