@@ -291,7 +291,7 @@ function ExpenseForm({ onClose, onSave, onDuplicate, onDelete, initial, title, c
               {/* チャージは家計の外にお金が出ていない。支出として数えると、
                   チャージ元と使った先で 2 回数えることになる */}
               <Labeled label="振替">
-                <ToggleChip selected={transfer} onClick={() => setTransfer((v) => !v)}>チャージ・移動（支出に含めない）</ToggleChip>
+                <ToggleChip selected={transfer} onClick={() => setTransfer((v) => !v)}>チャージ（支出に含めない）</ToggleChip>
               </Labeled>
             </>
           )}

@@ -269,7 +269,7 @@ public class SafeWriterTest {
     public void 新しいファイルに書けなければ_空や途中までのファイルを残さない() throws IOException {
         for (Write how : new Write[] { Write.REFUSED, Write.BROKEN }) {
             Place place = new Place("", how);
-            assertEquals("選んだ場所に書き込めませんでした", failureOf(place));
+            assertEquals("選択した場所に書き込めませんでした", failureOf(place));
             assertNull(place.content);
             assertNull(kept());
         }
@@ -311,7 +311,7 @@ public class SafeWriterTest {
     private void assertNotStarted(Place place) throws IOException {
         String before = place.content;
         String message = failureOf(place);
-        assertTrue(message, message.contains("書き込みをやめました"));
+        assertTrue(message, message.contains("書き込みを中止しました"));
         assertEquals(before, place.content);
         assertNull(kept());
     }
@@ -341,7 +341,7 @@ public class SafeWriterTest {
         shelter = device.newFolder("ふさがった場所");
         assertTrue(new File(shelter, "中身").createNewFile());
         Place place = new Place(OLD);
-        assertTrue(failureOf(place).contains("書き込みをやめました"));
+        assertTrue(failureOf(place).contains("書き込みを中止しました"));
         assertEquals(OLD, place.content);
     }
 

@@ -270,7 +270,7 @@ describe('振替', () => {
     expect(on()).toBe('false')
     fill('支払先', 'モバイルSuica')
     expect(on()).toBe('true')
-    expect(screen.getByText('チャージ・移動（支出に含めない）')).toBeInTheDocument()
+    expect(screen.getByText('チャージ（支出に含めない）')).toBeInTheDocument()
     fireEvent.click(headerSave())
     expect(onSave.mock.calls[0][0].item).toMatchObject({ payee: 'モバイルSuica', transfer: true })
   })

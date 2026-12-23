@@ -359,7 +359,7 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
           <Typography role="alert" sx={{ fontSize: 12, color: 'error.main' }}>保存できませんでした。入力内容は保持しています</Typography>
         )}
         {transfer && (
-          <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>チャージ・移動（支出に含めない）</Typography>
+          <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>チャージ（支出に含めない）</Typography>
         )}
         {date && cardId && (
           <RemainingHint oneLine key={savedCount} cardId={cardId} ym={billingYmForCard(date, cardId)}

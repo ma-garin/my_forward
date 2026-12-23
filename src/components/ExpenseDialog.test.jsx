@@ -236,7 +236,7 @@ describe('登録後の残額', () => {
     setAmount('3', '00', '0')
     expect(screen.getByText(/今週の生活費/)).toHaveTextContent('残額 ¥19,000 → ¥17,000')
     expect(screen.getByText(/今月の上限/)).toHaveTextContent('残額 ¥49,000 → ¥47,000')
-    fireEvent.click(screen.getByRole('button', { name: 'チャージ・移動（支出に含めない）', hidden: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'チャージ（支出に含めない）', hidden: true }))
     expect(screen.queryByText(/今週の生活費/)).toBeNull()
   })
 })
