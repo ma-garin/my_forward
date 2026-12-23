@@ -40,7 +40,7 @@ export function backupTitle(name, parsed) {
   const label = backupLabel(name)
   if (!isKeptFile(name)) return `${label} の控え`
   const date = backupDateLabel(parsed)
-  return `${label} に上書きしたファイルの、元の内容${date ? `（${date} に書き出したもの）` : ''}`
+  return `${label} の上書き前の内容${date ? `（${date} の書き出し）` : ''}`
 }
 
 /** 「記録 312 件・カード 5 枚」。入っていない種類は出さない */

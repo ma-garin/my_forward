@@ -160,7 +160,7 @@ describe('給与履歴', () => {
     expect(toasts.at(-1).message).toBe('（年月が不明）の給与明細を削除しました')
     act(() => toasts.at(-1).action.onClick())
     expect(await card.findByText('手取り ¥123,456')).toBeInTheDocument()
-    fireEvent.click(card.getByLabelText('何年分か不明の源泉徴収票を削除'))
+    fireEvent.click(card.getByLabelText('対象年が不明の源泉徴収票を削除'))
     expect(loadExtraWH()).toEqual([])
   })
 

@@ -11,7 +11,7 @@ import RestoreDialog from './RestoreDialog'
 
 const fmtSize = (bytes) => `${Math.max(1, Math.round(bytes / 1024))} KB`
 
-const KIND_LABELS = { before: '置き換える前の控え・', kept: 'この日時に上書きしたファイルの、元の内容・' }
+const KIND_LABELS = { before: '置き換える前の控え・', kept: 'この日時の上書き前の内容・' }
 
 function headingOf(items) {
   const newest = items.find((x) => x.kind === 'auto')

@@ -155,7 +155,7 @@ public class ExportToFilesTest {
         app.tapInFiles(SAVE);
         app.tapInFiles(By.text("OK"));
         app.waitForText("書き込んだファイルの内容が一致しませんでした");
-        app.waitForText("この日時に上書きしたファイルの、元の内容");
+        app.waitForText("この日時の上書き前の内容");
         app.screenshot("9-cloud-broken");
         assertTrue(app.shows("書き出し履歴: なし"));
         assertEquals(1, keptFiles().size());
@@ -222,9 +222,9 @@ public class ExportToFilesTest {
 
         app.tap("設定を開く");
         app.tap("データ管理");
-        app.waitForText("この日時に上書きしたファイルの、元の内容");
+        app.waitForText("この日時の上書き前の内容");
         app.tap(at + " の控えから復元");
-        app.waitForText(at + " に上書きしたファイルの、元の内容");
+        app.waitForText(at + " の上書き前の内容");
         app.tap("置き換える");
         app.waitForText("データを置き換えました");
         assertEquals(before, app.js("localStorage.getItem('" + KEY + "')"));

@@ -163,7 +163,7 @@ function UpdateSection() {
 
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1, fontSize: 11 }}>
         上書きインストールされ、データはそのまま残ります。
-        うまくいかないときは <Link href={APK_URL} target="_blank" rel="noreferrer">APK を直接ダウンロード</Link> できます。
+        更新できない場合は、<Link href={APK_URL} target="_blank" rel="noreferrer">APK を直接ダウンロード</Link>してください。
       </Typography>
 
       <Divider sx={{ mt: 2 }} />

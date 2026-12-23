@@ -60,7 +60,7 @@ describe('自動バックアップの一覧', () => {
     await screen.findByText(/全 2 件/)
     device.list = [KEPT, ...device.list]
     rerender(<AutoBackupList rev={1} />)
-    expect(await screen.findByText('この日時に上書きしたファイルの、元の内容・3 KB')).toBeInTheDocument()
+    expect(await screen.findByText('この日時の上書き前の内容・3 KB')).toBeInTheDocument()
     expect(screen.getByText('自動バックアップ（最新: 12/20 21:10・全 3 件）')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '12/22 17:40 の控えから復元' })).toBeInTheDocument()
   })
@@ -73,14 +73,14 @@ describe('自動バックアップの一覧', () => {
     })
     fireEvent.click(await screen.findByRole('button', { name: '12/20 21:10 の控えを書き出す' }))
     expect(await screen.findByText('書き出せませんでした: 選択した場所に書き込めませんでした')).toBeInTheDocument()
-    expect(await screen.findByText(/元の内容/)).toBeInTheDocument()
+    expect(await screen.findByText(/上書き前の内容/)).toBeInTheDocument()
   })
 
   it('上書きしたファイルの元の中身には、書き出した日を添える（上書きした日のデータだと取り違えない）', async () => {
     localStorage.setItem('cc_fixed_jcb', '[{"id":"a","amount":100}]')
     device.body = JSON.stringify(createBackup({ now: new Date(2026, 9, 1, 12) }))
     device.list = [KEPT]
-    const title = '12/22 17:40 に上書きしたファイルの、元の内容（2026/10/01 に書き出したもの）'
+    const title = '12/22 17:40 の上書き前の内容（2026/10/01 の書き出し）'
     const { unmount } = render(<AutoBackupList />)
     fireEvent.click(await screen.findByRole('button', { name: '12/22 17:40 の控えから復元' }))
     expect(await screen.findByText(title)).toBeInTheDocument()

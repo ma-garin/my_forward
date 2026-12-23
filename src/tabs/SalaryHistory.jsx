@@ -20,7 +20,7 @@ import { toast, toastUndo } from '../utils/toast'
 const kindOf = (r) => (r.type === 'bonus' ? '賞与' : '給与')
 const slipName = (r) =>
   `${r.year ? `${r.year}年` : ''}${r.month ? `${r.month}月` : ''}${isDated(r) ? 'の' : '（年月が不明）の'}${kindOf(r)}明細`
-const whName = (r) => (r.year ? `${r.year}年分の源泉徴収票` : '何年分か不明の源泉徴収票')
+const whName = (r) => (r.year ? `${r.year}年分の源泉徴収票` : '対象年が不明の源泉徴収票')
 
 // ─── ユーティリティ ────────────────────────────────────────
 const fmt = (n) => (n == null ? '—' : Math.round(n).toLocaleString('ja-JP'))

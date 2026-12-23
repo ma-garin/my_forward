@@ -210,7 +210,7 @@ export default function NotificationCaptureSettings() {
 
       <Stack direction="row" gap={1} sx={{ mb: 1.5 }}>
         <TextField
-          size="small" fullWidth placeholder="絞り込み（送信元・本文）"
+          size="small" fullWidth placeholder="送信元・本文を検索"
           value={query} onChange={(e) => setQuery(e.target.value)}
           inputProps={{ 'aria-label': '絞り込み' }}
         />
