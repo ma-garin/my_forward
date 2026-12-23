@@ -129,6 +129,15 @@ describe('給与履歴', () => {
     expect(loadExtra()).toContainEqual(slip(2026, 10, { takeHome: null }))
   })
 
+  it('以前の取り込み分の金額を使うなら、使っていない金額の検算の注意は出さない', () => {
+    localStorage.setItem('salary_base_data', JSON.stringify([slip(2026, 10)]))
+    saveExtra([slip(2026, 10, { totalDed: 290000, mismatch: ['控除'] }), slip(2026, 11, { mismatch: ['支給'] })])
+    render(<SalaryHistory />)
+    expect(screen.queryByText(/控除の内訳が合計と合いません/)).toBeNull()
+    // 以前の取り込み分が無い月は、取り込んだ金額をそのまま使うので、注意も残す
+    expect(screen.getByText('支給の内訳が合計と合いません。確かめてください')).toBeInTheDocument()
+  })
+
   it('年月が読めなかった明細も、分けて出して消せる', async () => {
     saveExtra([
       slip(2026, 10), slip(null, null, { takeHome: 123456 }), slip(2026, null, { takeHome: 234567 }),
