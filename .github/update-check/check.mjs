@@ -189,14 +189,16 @@ function lookAtTabs(prefix) {
 }
 /** 更新のあとの家計タブの項目名。前の言い方が 1 つでも残っていれば止める */
 const FORMER = /入った|出た|残った|使った額|ヶ月ぶん|まだ書き出して|いつの値か|から消す|からやめる/
-const lookAtWording = () => step('家計タブの項目名が「収入・支出・収支」で、前の言い方が残っていない', () => {
+// 収支の行は、手取りが分かるとき（全種類の架空データ）だけ出る
+const WORDS = SEED ? ['収入', '支出', '収支'] : ['収入', '支出']
+const lookAtWording = () => step(`家計タブの項目名が「${WORDS.join('・')}」で、前の言い方が残っていない`, () => {
   tap('家計')
   sleep(1500)
   shot('6-wording')
   const seen = {}
-  until('「収入・支出・収支」がそろわない', (list) => {
+  until(`「${WORDS.join('・')}」がそろわない`, (list) => {
     for (const t of texts(list)) seen[t] = true
-    if (['収入', '支出', '収支'].every((w) => seen[w])) return true
+    if (WORDS.every((w) => seen[w])) return true
     shell('input swipe 360 1100 360 850 250')
     return null
   })
