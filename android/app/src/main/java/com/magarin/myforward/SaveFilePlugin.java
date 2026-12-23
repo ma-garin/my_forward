@@ -126,7 +126,7 @@ public class SaveFilePlugin extends Plugin {
             for (File file : filesIn(getContext().getCacheDir())) {
                 String name = file.getName();
                 if (name.endsWith(WRITING)) {
-                    result.put("error", "前の書き出しは途中で止まりました。もう一度書き出してください"
+                    result.put("error", "前回の書き出しは中断されました。もう一度書き出してください"
                         + (keptSince(file.lastModified()) ? "。" + SafeWriter.KEPT : ""));
                     file.delete();
                 } else if (name.matches("my_?forward[_-].*\\.(json|apk)") && file.lastModified() < old) {

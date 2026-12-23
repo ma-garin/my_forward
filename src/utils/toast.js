@@ -13,7 +13,7 @@ let seq = 0
  * @param {string} message
  * @param {object} [opts]
  * @param {'success'|'info'|'warning'|'error'} [opts.severity]
- * @param {{ label: string, onClick: () => void, undo?: boolean }} [opts.action] 「見る」など。
+ * @param {{ label: string, onClick: () => void, undo?: boolean }} [opts.action] 「表示」など。
  *   消したものを戻すときは toastUndo を使う
  * @param {number|null} [opts.duration] ミリ秒。既定は 3 秒（action があれば 6 秒）。null は閉じるまで出す
  */

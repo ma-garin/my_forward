@@ -215,7 +215,7 @@ public class SafeWriterTest {
     public void 何も言わずに途中で切れたら_保存したことにしない() throws IOException {
         for (Write how : new Write[] { Write.CUT, Write.TAIL }) {
             String message = failureOf(new Place(OLD, how));
-            assertTrue(message, message.contains("中身が違っていました"));
+            assertTrue(message, message.contains("内容が一致しませんでした"));
             assertTrue(message, message.contains(SafeWriter.KEPT));
             assertEquals(OLD, kept());
         }
@@ -233,7 +233,7 @@ public class SafeWriterTest {
         for (Write how : new Write[] { Write.BROKEN, Write.CRASHED, Write.UNSYNCED }) {
             Place place = new Place(OLD, how, Write.OK);
             String message = failureOf(place);
-            assertTrue(message, message.contains("元のままです"));
+            assertTrue(message, message.contains("変更されていません"));
             assertEquals(OLD, place.content);
             assertNull(kept());
         }
@@ -260,7 +260,7 @@ public class SafeWriterTest {
     @Test
     public void 開けなければ_前の中身には触れない() throws IOException {
         Place place = new Place(OLD, Write.REFUSED);
-        assertTrue(failureOf(place).contains("元のままです"));
+        assertTrue(failureOf(place).contains("変更されていません"));
         assertEquals(OLD, place.content);
         assertNull(kept());
     }
@@ -269,7 +269,7 @@ public class SafeWriterTest {
     public void 新しいファイルに書けなければ_空や途中までのファイルを残さない() throws IOException {
         for (Write how : new Write[] { Write.REFUSED, Write.BROKEN }) {
             Place place = new Place("", how);
-            assertEquals("選んだ場所に書き込めませんでした", failureOf(place));
+            assertEquals("選択した場所に書き込めませんでした", failureOf(place));
             assertNull(place.content);
             assertNull(kept());
         }
@@ -311,7 +311,7 @@ public class SafeWriterTest {
     private void assertNotStarted(Place place) throws IOException {
         String before = place.content;
         String message = failureOf(place);
-        assertTrue(message, message.contains("書き込みをやめました"));
+        assertTrue(message, message.contains("書き込みを中止しました"));
         assertEquals(before, place.content);
         assertNull(kept());
     }
@@ -341,7 +341,7 @@ public class SafeWriterTest {
         shelter = device.newFolder("ふさがった場所");
         assertTrue(new File(shelter, "中身").createNewFile());
         Place place = new Place(OLD);
-        assertTrue(failureOf(place).contains("書き込みをやめました"));
+        assertTrue(failureOf(place).contains("書き込みを中止しました"));
         assertEquals(OLD, place.content);
     }
 

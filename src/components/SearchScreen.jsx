@@ -54,7 +54,7 @@ const Guide = ({ children }) => (
 
 const monthLabel = (ym) => `${ym.slice(2, 4)}/${Number(ym.slice(5))}`
 
-/** 月ごとの合計の棒。月の文字は 12 本までなら全部、多ければ両端だけ出す */
+/** 月別の合計の棒。月の文字は 12 本までなら全部、多ければ両端だけ出す */
 function MonthBars({ rows }) {
   const max = Math.max(...rows.map((m) => Math.abs(m.total)), 1)
   const top = rows.reduce((a, b) => (b.total > a.total ? b : a))
@@ -63,7 +63,7 @@ function MonthBars({ rows }) {
   const last = rows[rows.length - 1].ym
   return (
     <Box role="img" sx={{ mt: 1 }}
-      aria-label={`月ごとの合計。${monthLabel(first)}から${monthLabel(last)}まで、最大は${monthLabel(top.ym)}の${yen(top.total)}`}>
+      aria-label={`月別の合計。${monthLabel(first)}から${monthLabel(last)}まで、最大は${monthLabel(top.ym)}の${yen(top.total)}`}>
       <Stack direction="row" alignItems="flex-end" sx={{ height: 36, gap: few ? 0.5 : '1px' }}>
         {rows.map((m) => (
           <Box key={m.ym} sx={{
@@ -153,12 +153,12 @@ export default function SearchScreen({ onClose, onChanged }) {
             autoFocus
             value={query}
             onChange={(e) => { setQuery(e.target.value); setLimit(PAGE) }}
-            placeholder="店名・品名・カテゴリで探す"
-            inputProps={{ 'aria-label': '検索する言葉', enterKeyHint: 'search' }}
+            placeholder="店名・品名・カテゴリで検索"
+            inputProps={{ 'aria-label': '検索キーワード', enterKeyHint: 'search' }}
             sx={{ flex: 1, color: 'inherit', fontSize: 16 }}
           />
           {query && (
-            <IconButton color="inherit" aria-label="入力を消す" onClick={() => setQuery('')} sx={{ width: 40, height: 40 }}>
+            <IconButton color="inherit" aria-label="入力をクリア" onClick={() => setQuery('')} sx={{ width: 40, height: 40 }}>
               <CloseIcon fontSize="small" />
             </IconButton>
           )}
@@ -182,10 +182,10 @@ export default function SearchScreen({ onClose, onChanged }) {
         {!searching && (
           <Guide>
             <Typography variant="body2" color="text.secondary">
-              店名・品名・カテゴリを入れると、過去{rangeLabel(months)}の記録から探します
+              店名・品名・カテゴリを入力すると、過去{rangeLabel(months)}の記録を検索します
             </Typography>
             <Typography variant="caption" color="text.secondary">
-              「ユニクロ 銀座」のように空白で区切ると、両方を含むものだけになります
+              「ユニクロ 銀座」のように空白で区切ると、両方を含む記録に絞り込めます
             </Typography>
           </Guide>
         )}
@@ -199,7 +199,7 @@ export default function SearchScreen({ onClose, onChanged }) {
               <Button onClick={() => changeRange(LONGEST.key)} sx={{ minHeight: 40 }}>過去{LONGEST.label}に広げる</Button>
             )}
             {cardId && (
-              <Button onClick={() => setCardId(null)} sx={{ minHeight: 40 }}>すべての支払い元で探す</Button>
+              <Button onClick={() => setCardId(null)} sx={{ minHeight: 40 }}>すべての支払い元で検索</Button>
             )}
           </Guide>
         )}

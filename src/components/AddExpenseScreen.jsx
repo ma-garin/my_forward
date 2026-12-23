@@ -212,7 +212,7 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
           '&:focus-within': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 } }}>
           <Typography sx={{ ...ILABEL, mr: 1 }} aria-hidden>日付</Typography>
           <Typography sx={{ ...IVALUE, color: date ? 'text.primary' : 'error.main' }} aria-hidden>
-            {date ? fmtD(date) : '日付を選んでください'}
+            {date ? fmtD(date) : '日付を選択してください'}
           </Typography>
           <input type="date" aria-label="日付" aria-invalid={!date} value={date} style={DATE_INPUT}
             onClick={openPicker} onChange={(e) => setDate(e.target.value)} />
@@ -226,7 +226,7 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
         <CardChips value={cardId} onChange={setCardId} />
         {!cardId && (
           <Typography sx={{ fontSize: 12, color: 'error.main' }}>
-            支払い元を選んでください（設定 → カード設定 で追加できます）
+            支払い元を選択してください（設定 → カード設定 で追加できます）
           </Typography>
         )}
       </Box>
@@ -353,13 +353,13 @@ function AddExpenseForm({ prefill, onClose, onSave, categories, defaultDate, cur
       {/* 保存できない理由と、この後の残り */}
       <Box sx={{ px: 2, py: 0.5, flexShrink: 0, bgcolor: 'var(--bg-paper)', '&:empty': { display: 'none' } }}>
         {problem === 'amount' && value <= 0 && (
-          <Typography role="alert" sx={{ fontSize: 12, color: 'error.main' }}>金額を入れると保存できます</Typography>
+          <Typography role="alert" sx={{ fontSize: 12, color: 'error.main' }}>金額を入力すると保存できます</Typography>
         )}
         {problem === 'failed' && (
-          <Typography role="alert" sx={{ fontSize: 12, color: 'error.main' }}>保存できませんでした。入力した内容は残っています</Typography>
+          <Typography role="alert" sx={{ fontSize: 12, color: 'error.main' }}>保存できませんでした。入力内容は保持しています</Typography>
         )}
         {transfer && (
-          <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>チャージ・移動（数えない）</Typography>
+          <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>チャージ（支出に含めない）</Typography>
         )}
         {date && cardId && (
           <RemainingHint oneLine key={savedCount} cardId={cardId} ym={billingYmForCard(date, cardId)}

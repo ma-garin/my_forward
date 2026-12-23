@@ -64,16 +64,16 @@ final class SafeWriter {
     static final String PART = ".part";
 
     /** 退避先に中身が残ったときに添える */
-    static final String KEPT = "上書きする前の中身は、データ管理の「自動バックアップ」に残してあります";
+    static final String KEPT = "上書き前の内容は、データ管理の「自動バックアップ」に保存しています";
 
     static final String NO_SOURCE = "保存するファイルが見つかりません";
-    private static final String CANNOT_WRITE = "選んだ場所に書き込めませんでした";
-    private static final String UNTOUCHED = "上書きしようとしたファイルは、元のままです";
-    private static final String CANNOT_READ = "選んだファイルの今の中身を読めないので、書き込みをやめました。"
-        + "ファイルには触れていません。別の保存先を選ぶか、「ほかのアプリに送る」を使ってください";
-    private static final String CANNOT_KEEP = "上書きするファイルの中身を先に控えられないので、書き込みをやめました。"
-        + "元のファイルはそのままです。別の名前か場所を選んでください";
-    private static final String DIFFERENT = "書き込んだファイルを読み返すと、中身が違っていました。別の場所に書き出してください";
+    private static final String CANNOT_WRITE = "選択した場所に書き込めませんでした";
+    private static final String UNTOUCHED = "上書き対象のファイルは変更されていません";
+    private static final String CANNOT_READ = "選択したファイルの現在の内容を読み取れないため、書き込みを中止しました。"
+        + "ファイルは変更していません。別の保存先を選択するか、「ほかのアプリに送る」を使用してください";
+    private static final String CANNOT_KEEP = "上書き対象のファイルの控えを保存できないため、書き込みを中止しました。"
+        + "元のファイルは変更していません。別の名前または場所を選択してください";
+    private static final String DIFFERENT = "書き込んだファイルの内容が一致しませんでした。別の場所に書き出してください";
 
     private static final int CHECKS = 5;
     /** 保存先の時計とのずれを見込む */

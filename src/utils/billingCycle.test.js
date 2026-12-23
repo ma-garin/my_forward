@@ -78,7 +78,7 @@ describe('残り日数と表示', () => {
 
   it('未到来は残り日数を出す', () => {
     expect(daysUntil(new Date(2026, 8, 15), from)).toBe(22)
-    expect(cycleLabel('締め日', new Date(2026, 8, 15), from)).toBe('締め日まで あと22日（9/15）')
+    expect(cycleLabel('締め日', new Date(2026, 8, 15), from)).toBe('締め日まで残り22日（9/15）')
   })
 
   it('当日', () => {

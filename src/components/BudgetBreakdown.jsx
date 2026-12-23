@@ -58,12 +58,12 @@ function EditFields({ limit, living, livingAuto, onSave, onCancel }) {
     <Stack spacing={1.5} sx={{ mb: 1.5 }}>
       <Box>
         <AmountField label="月間上限" value={limitVal} onChange={setLimitVal} allowZero placeholder="設定なし" inputSx={FIELD_SX} />
-        <Typography sx={{ mt: 0.5, fontSize: 11, color: 'text.secondary' }}>¥0 にすると上限なしになります</Typography>
+        <Typography sx={{ mt: 0.5, fontSize: 11, color: 'text.secondary' }}>¥0 を指定すると上限なしになります</Typography>
       </Box>
       {livingAuto !== null && (
         <Stack direction="row" gap={1} alignItems="center">
           <Box sx={{ flex: 1 }}>
-            <AmountField label="生活費の予定" value={livingVal} onChange={setLivingVal} allowZero
+            <AmountField label="生活費の予算" value={livingVal} onChange={setLivingVal} allowZero
               placeholder={`自動 ${fmt(livingAuto)}`} inputSx={FIELD_SX} />
           </Box>
           {livingVal !== '' && (
@@ -83,7 +83,7 @@ function EditFields({ limit, living, livingAuto, onSave, onCancel }) {
 }
 
 /**
- * 上限からの引き算（上限 − 固定費 − 生活費 − その他 = 残高）。
+ * 上限からの引き算（上限 − 固定費 − 生活費 − その他 = 残額）。
  *
  * 生活費の予算は家計全体で 1 つなので、家計の月の区切りに使うカード
  * （primaryCard）でだけ「予定」と「実績」に分けて出す。以前は 'jcb' を
@@ -122,7 +122,7 @@ export default function BudgetBreakdown({ cardId, ym, limit, fixedTotal, varTota
       <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ minHeight: 40 }}>
         <Typography sx={{ fontSize: 12, fontWeight: 600, color: 'text.secondary' }}>予算内訳</Typography>
         {!editing && (
-          <IconButton aria-label="上限と生活費の予定を編集" onClick={() => setEditing(true)} sx={{ width: 40, height: 40 }}>
+          <IconButton aria-label="上限と生活費の予算を編集" onClick={() => setEditing(true)} sx={{ width: 40, height: 40 }}>
             <EditIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
           </IconButton>
         )}
@@ -145,13 +145,13 @@ export default function BudgetBreakdown({ cardId, ym, limit, fixedTotal, varTota
       <Row sign="−" label="固定費" plan={fixedTotal} actual={isPrimary ? fixedTotal : undefined} />
       {isPrimary ? (
         <>
-          <Row label="固定費後" plan={afterFixed} actual={afterFixed} subtotal />
+          <Row label="固定費差引後" plan={afterFixed} actual={afterFixed} subtotal />
           <Row sign="−" label="生活費" badge={override != null ? '手動' : undefined} plan={livingPlan} actual={livingTotal} />
-          <Row label="生活費後" plan={afterFixed - livingPlan} actual={afterFixed - livingTotal} subtotal />
+          <Row label="生活費差引後" plan={afterFixed - livingPlan} actual={afterFixed - livingTotal} subtotal />
           <Row sign="−" label="その他変動費" plan={otherVar} actual={otherVar} />
           {override == null && unit > 0 && (
             <Typography sx={{ mt: 0.5, fontSize: 11, color: 'text.secondary' }}>
-              生活費の予定は 週 ¥{fmt(unit)} × {weeks}週
+              生活費の予算は 週 ¥{fmt(unit)} × {weeks}週
             </Typography>
           )}
         </>
@@ -163,11 +163,11 @@ export default function BudgetBreakdown({ cardId, ym, limit, fixedTotal, varTota
       <Stack direction="row" gap={1}>
         {isPrimary ? (
           <>
-            <Balance label="残高（予定）" value={afterFixed - livingPlan - otherVar} />
-            <Balance label="残高（実績）" value={afterFixed - varTotal} />
+            <Balance label="残額（予定）" value={afterFixed - livingPlan - otherVar} />
+            <Balance label="残額（実績）" value={afterFixed - varTotal} />
           </>
         ) : (
-          <Balance label="残高" value={afterFixed - varTotal} />
+          <Balance label="残額" value={afterFixed - varTotal} />
         )}
       </Stack>
     </Card>

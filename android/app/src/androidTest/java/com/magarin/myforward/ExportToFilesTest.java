@@ -64,7 +64,7 @@ public class ExportToFilesTest {
         app.start(KEY, RECORD);
         app.tap("設定を開く");
         app.tap("データ管理");
-        app.waitForText("まだ書き出していません");
+        app.waitForText("書き出し履歴: なし");
     }
 
     private static String today(String pattern) {
@@ -89,7 +89,7 @@ public class ExportToFilesTest {
         app.tapInFiles(SAVE);
         app.waitForText("保存しました");
         app.screenshot("3-saved");
-        assertTrue(app.shows("最後に書き出した日"));
+        assertTrue(app.shows("最終書き出し日"));
         assertEquals(RECORD, recordIn(savedIn("Download")));
     }
 
@@ -154,10 +154,10 @@ public class ExportToFilesTest {
         app.tapInFiles(By.text(CloudLikeProvider.BREAKS));
         app.tapInFiles(SAVE);
         app.tapInFiles(By.text("OK"));
-        app.waitForText("書き込んだファイルを読み返すと、中身が違っていました");
-        app.waitForText("この日時に上書きしたファイルの、元の中身");
+        app.waitForText("書き込んだファイルの内容が一致しませんでした");
+        app.waitForText("この日時の上書き前の内容");
         app.screenshot("9-cloud-broken");
-        assertTrue(app.shows("まだ書き出していません"));
+        assertTrue(app.shows("書き出し履歴: なし"));
         assertEquals(1, keptFiles().size());
         File kept = new File(app.backups(), keptFiles().get(0));
         assertEquals(CloudLikeProvider.PREVIOUS, new String(Files.readAllBytes(kept.toPath()), StandardCharsets.UTF_8));
@@ -215,16 +215,16 @@ public class ExportToFilesTest {
         assertTrue(shared.setLastModified(System.currentTimeMillis() - 25 * 60 * 60 * 1000L));
 
         app.reopen();
-        app.waitForText("前の書き出しは途中で止まりました");
+        app.waitForText("前回の書き出しは中断されました");
         app.screenshot("7-interrupted");
         assertFalse("家計の中身を残さない", shared.exists());
         assertEquals(Collections.singletonList(kept), keptFiles());
 
         app.tap("設定を開く");
         app.tap("データ管理");
-        app.waitForText("この日時に上書きしたファイルの、元の中身");
+        app.waitForText("この日時の上書き前の内容");
         app.tap(at + " の控えから復元");
-        app.waitForText(at + " に上書きしたファイルの、元の中身");
+        app.waitForText(at + " の上書き前の内容");
         app.tap("置き換える");
         app.waitForText("データを置き換えました");
         assertEquals(before, app.js("localStorage.getItem('" + KEY + "')"));
@@ -232,7 +232,7 @@ public class ExportToFilesTest {
         // 知らせるのは 1 回だけ
         app.reopen();
         SystemClock.sleep(2000);
-        assertFalse(app.shows("途中で止まりました"));
+        assertFalse(app.shows("中断されました"));
     }
 
     private static void write(File file, String text) throws IOException {
@@ -257,7 +257,7 @@ public class ExportToFilesTest {
         app.tap("書き出す");
         app.inFiles(SAVE);
         app.backToApp();
-        assertTrue(app.shows("まだ書き出していません"));
+        assertTrue(app.shows("書き出し履歴: なし"));
         assertFalse(app.shows("保存しました"));
         // もう一度押せる
         app.tap("書き出す");
@@ -272,7 +272,7 @@ public class ExportToFilesTest {
         app.waitForText("保存しました");
         app.js("localStorage.setItem('" + KEY + "', '[]')");
 
-        app.tap("ファイルを選ぶ");
+        app.tap("ファイルを選択");
         app.inFiles(By.depth(0));
         if (app.device.wait(Until.findObject(SAVED_FILE), 5000) == null) {
             app.openPlaces();

@@ -62,7 +62,7 @@ describe('アプリ版', () => {
     choose(SAVED)
     expect(await first).toBe('saved')
 
-    device.save.mockRejectedValueOnce(new Error('選んだ場所に書き込めませんでした'))
+    device.save.mockRejectedValueOnce(new Error('選択した場所に書き込めませんでした'))
     await expect(saveFile(blob(), NAME)).rejects.toThrow()
     device.save.mockResolvedValueOnce(SAVED)
     expect(await saveFile(blob(), NAME)).toBe('saved')
@@ -75,8 +75,8 @@ describe('アプリ版', () => {
   })
 
   it('書き込めなかったら投げる。黙って共有に切り替えない', async () => {
-    device.save.mockRejectedValue(new Error('選んだ場所に書き込めませんでした'))
-    await expect(saveFile(blob(), NAME)).rejects.toThrow('選んだ場所に書き込めませんでした')
+    device.save.mockRejectedValue(new Error('選択した場所に書き込めませんでした'))
+    await expect(saveFile(blob(), NAME)).rejects.toThrow('選択した場所に書き込めませんでした')
     expect(device.share).not.toHaveBeenCalled()
   })
 
@@ -106,9 +106,9 @@ describe('書き出しの間にアプリが落とされたときの続き', () =
 
   it('書いている途中で止まっていたら、開いたときに理由を受け取る', async () => {
     const got = []
-    device.tidy.mockResolvedValue({ error: '前の書き出しは途中で止まりました' })
+    device.tidy.mockResolvedValue({ error: '前回の書き出しは中断されました' })
     onRestoredSave((r) => got.push(r))
-    await vi.waitFor(() => expect(got).toEqual([{ error: '前の書き出しは途中で止まりました' }]))
+    await vi.waitFor(() => expect(got).toEqual([{ error: '前回の書き出しは中断されました' }]))
   })
 
   it('止まっていなければ何も知らせない。後片付けに失敗しても落ちない', async () => {

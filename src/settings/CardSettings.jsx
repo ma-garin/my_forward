@@ -82,8 +82,8 @@ function SwitchRow({ label, note, checked, disabled, onChange }) {
 }
 
 function ColorPicker({ value, onChange }) {
-  // 既定の支払い元は一覧に無い色を持つ。今の色を並べないと、選び直せない
-  const colors = COLORS.some((c) => c.value === value) ? COLORS : [{ value, label: '今の色' }, ...COLORS]
+  // 既定の支払い元は一覧に無い色を持つ。現在の色を並べないと、選び直せない
+  const colors = COLORS.some((c) => c.value === value) ? COLORS : [{ value, label: '現在の色' }, ...COLORS]
   return (
     <Box>
       <Typography variant="caption" color="text.secondary">カラー</Typography>
@@ -109,14 +109,14 @@ function AccountSelect({ accounts, value, onChange }) {
     return (
       <Box>
         <Typography variant="body2">引き落とし口座</Typography>
-        <Typography variant="caption" color="text.secondary">家計タブの資産で口座を足すと選べます</Typography>
+        <Typography variant="caption" color="text.secondary">家計タブの資産で口座を追加すると選択できます</Typography>
       </Box>
     )
   }
   return (
     <TextField select label="引き落とし口座" size="small" fullWidth value={value}
       onChange={(e) => onChange(e.target.value)}
-      helperText="支払日に残高が足りるかを、家計タブと通知で知らせます"
+      helperText="支払日の残高の過不足を、家計タブと通知で知らせます"
       slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}>
       <option value="">指定しない</option>
       {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -166,7 +166,7 @@ function CardDialog({ initial, isPrimary, onSave, onClose }) {
           <TextField label="カード名" value={f.name} onChange={(e) => set({ name: e.target.value })} size="small" fullWidth />
           <TextField label="略称（タブ表示名）" value={f.shortName} onChange={(e) => set({ shortName: e.target.value })} size="small" fullWidth />
           <SwitchRow label="残高払い・現金" checked={f.noBilling} onChange={(v) => set({ noBilling: v })}
-            note="電子マネー（PayPay・Suica）や現金。締め日と支払日を持たない" />
+            note="電子マネー（PayPay・Suica）や現金（締め日・支払日なし）" />
           {!f.noBilling && (
             <>
               <Stack direction="row" gap={1}>
@@ -180,7 +180,7 @@ function CardDialog({ initial, isPrimary, onSave, onClose }) {
           <SwitchRow label="家計の月の区切りに使う" checked={f.primary} disabled={isPrimary}
             onChange={(v) => set({ primary: v })}
             note={`生活費の週数・家計タブの月・ウィジェットを、このカードの締め日で区切ります。${
-              isPrimary ? '変えるときは、ほかのカードでオンにしてください' : '使えるのは 1 枚だけです'}`} />
+              isPrimary ? '変更する場合は、ほかのカードでオンにしてください' : '設定できるのは 1 枚のみです'}`} />
           <ColorPicker value={f.color} onChange={(v) => set({ color: v })} />
         </Stack>
       </DialogContent>
@@ -192,20 +192,20 @@ function CardDialog({ initial, isPrimary, onSave, onClose }) {
   )
 }
 
-/** 締め日を変えると記録の請求月が動く。何件動くかを見せてから変える */
+/** 締め日を変更と記録の請求月が動く。何件動くかを見せてから変える */
 function CutoffConfirm({ from, card, count, onConfirm, onClose }) {
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xs">
       <DialogTitle sx={{ fontSize: 16 }}>{fmt(count)} 件の請求月が変わります</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary">
-          {cutoffLabel(from)}から{cutoffLabel(card)}に変えると、登録済みの変動費 {fmt(count)} 件が新しい締め日の請求月に移ります。
+          {cutoffLabel(from)}から{cutoffLabel(card)}に変更すると、登録済みの変動費 {fmt(count)} 件が新しい締め日の請求月に移ります。
           日付と金額は変わりませんが、月ごとの合計は変わります。
         </Typography>
       </DialogContent>
       <DialogActions sx={DIALOG_ACTIONS_SX}>
         <Button onClick={onClose} color="inherit">戻る</Button>
-        <Button onClick={onConfirm} variant="contained" disableElevation>締め日を変える</Button>
+        <Button onClick={onConfirm} variant="contained" disableElevation>締め日を変更</Button>
       </DialogActions>
     </Dialog>
   )
@@ -222,11 +222,11 @@ function DeleteConfirm({ card, records, isPrimary, onConfirm, onClose }) {
       <DialogContent>
         <Alert severity="warning" sx={{ fontSize: 13 }}>
           {counts ? `${counts}の記録があります。` : '記録があります。'}
-          削除すると、どの画面にも合計にも出なくなります。
-          {isPrimary && '家計の月の区切りは、残りのカードから選び直されます。'}
+          削除すると、画面と合計に表示されなくなります。
+          {isPrimary && '家計の月の区切りは、残りのカードから自動で選択されます。'}
         </Alert>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-          使わなくなっただけなら、一覧のスイッチで隠すと、過去の合計はそのまま残ります。
+          使用しなくなった場合は、一覧のスイッチで非表示にすると、過去の合計は維持されます。
         </Typography>
       </DialogContent>
       <DialogActions sx={DIALOG_ACTIONS_SX}>
@@ -339,8 +339,8 @@ export default function CardSettings() {
       <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 2 }}>カード設定</Typography>
 
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
-        クレジットカードのほか、現金・電子マネーも支払い元として足せます。
-        使わないものはスイッチで隠せます（合計は変わりません）。
+        クレジットカードのほか、現金・電子マネーも支払い元として追加できます。
+        使用しない支払い元は、スイッチで非表示にできます（合計は変わりません）。
       </Typography>
 
       {cards.length === 0 && (
@@ -366,7 +366,7 @@ export default function CardSettings() {
       </Stack>
       {cards.length === 1 && (
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
-          最後の 1 枚は消せません。入れ替えるときは、先に新しいカードを追加してください。
+          最後の 1 枚は削除できません。入れ替える場合は、先に新しいカードを追加してください。
         </Typography>
       )}
 

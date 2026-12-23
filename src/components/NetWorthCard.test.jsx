@@ -37,7 +37,7 @@ describe('純資産', () => {
   it('口座が無いときは、その場から足せる', async () => {
     const onChanged = vi.fn()
     render(<NetWorthCard onChanged={onChanged} />)
-    await userEvent.click(button('残高を入れる'))
+    await userEvent.click(button('残高を入力'))
     await userEvent.type(screen.getByLabelText('名前'), 'ゆうちょ')
     await userEvent.click(button('保存'))
     expect(loadAccounts()).toEqual([
@@ -51,14 +51,14 @@ describe('いつの残高か', () => {
   it('口座ごとに日付を出し、7 日以上前なら更新を促す', async () => {
     saveAccounts([{ id: 'a', name: 'みずほ', balance: 100000 }], OLD)
     render(<NetWorthCard />)
-    expect(screen.getByText('9/10 の値')).toBeInTheDocument()
-    expect(screen.getByText(/残高が古くなっています/)).toBeInTheDocument()
+    expect(screen.getByText('9/10 時点')).toBeInTheDocument()
+    expect(screen.getByText(/残高の更新から日数が経過しています/)).toBeInTheDocument()
 
     // 額が同じでも、確かめて保存すれば今日の値になる
     await open('みずほ')
     await userEvent.click(button('保存'))
-    expect(await screen.findByText('9/20 の値')).toBeInTheDocument()
-    expect(screen.queryByText(/残高が古くなっています/)).toBeNull()
+    expect(await screen.findByText('9/20 時点')).toBeInTheDocument()
+    expect(screen.queryByText(/残高の更新から日数が経過しています/)).toBeNull()
   })
 
   it('名前だけ直したときは、今日の値にしない', async () => {

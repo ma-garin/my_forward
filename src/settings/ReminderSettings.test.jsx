@@ -21,7 +21,7 @@ vi.mock('@capacitor/local-notifications', () => ({
   },
 }))
 
-const toggle = () => screen.getByRole('checkbox', { name: '締め日・支払日を知らせる' })
+const toggle = () => screen.getByRole('checkbox', { name: '締め日・支払日の通知' })
 
 beforeEach(() => {
   device.display = 'granted'
@@ -33,7 +33,7 @@ describe('通知の許可', () => {
     saveRemindersEnabled(true)
     device.display = 'denied'
     render(<ReminderSettings />)
-    expect(await screen.findByText(/オンにしていても届きません/)).toBeInTheDocument()
+    expect(await screen.findByText(/オンの状態でも通知は届きません/)).toBeInTheDocument()
   })
 
   it('端末の設定で許可して戻ると、警告が消える', async () => {

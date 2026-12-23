@@ -37,7 +37,7 @@ export default function IconSettings() {
     <Box sx={{ p: 2 }}>
       {!available && (
         <Alert severity="info" sx={{ mb: 2, fontSize: 12 }}>
-          アイコンの切り替えは Android アプリ版でのみ使えます。
+          アイコンの切り替えは Android アプリ版でのみ利用できます。
         </Alert>
       )}
 
@@ -102,9 +102,9 @@ export default function IconSettings() {
       </Stack>
 
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2 }}>
-        ホーム画面のアイコンが変わります。反映まで数秒かかることがあります。
+        ホーム画面のアイコンが変わります。反映まで数秒かかる場合があります。
         <br />
-        アイコンを固定（ピン留め）している場合は、置き直しが必要になることがあります。
+        アイコンを固定（ピン留め）している場合は、再配置が必要になる場合があります。
       </Typography>
     </Box>
   )

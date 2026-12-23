@@ -69,9 +69,9 @@ function TaxableCheck({ checked, onChange, itemLabel }) {
     <FormControlLabel
       control={(
         <Checkbox size="small" checked={checked} onChange={(e) => onChange(e.target.checked)}
-          slotProps={{ input: { 'aria-label': `${itemLabel ? `${itemLabel}に` : ''}所得税・雇用保険がかかる` } }} />
+          slotProps={{ input: { 'aria-label': `${itemLabel ? `${itemLabel}は` : ''}所得税・雇用保険の対象` } }} />
       )}
-      label="所得税・雇用保険がかかる"
+      label="所得税・雇用保険の対象"
       sx={{ minHeight: 40, mr: 0, '& .MuiFormControlLabel-label': { fontSize: 12 } }}
     />
   )
@@ -129,7 +129,7 @@ export function AddSalaryItemDialog({ open, title, withTax, onClose, onAdd }) {
             <Box>
               <TaxableCheck checked={taxable} onChange={setTaxable} />
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                立替金の精算など、税のかからないものは外します。
+                立替金の精算など、課税対象外の項目はチェックを外します。
               </Typography>
             </Box>
           )}
@@ -153,15 +153,15 @@ export function OvertimeUnitField({ fixed, value, onCommit }) {
   const floor = overtimeUnitPriceFloor(fixed)
   const rounded = overtimeUnitPrice(fixed)
 
-  let note = '空のままなら、基本給・住宅手当・特命手当から計算します。'
+  let note = '空欄の場合は、基本給・住宅手当・特命手当から計算します。'
   if (custom > 0) {
-    note = `入れた単価 ¥${fmt(custom)} で計算しています`
-      + (floor > 0 ? `（自動計算なら ¥${fmt(floor)}）。` : '。')
+    note = `入力した単価 ¥${fmt(custom)} で計算しています`
+      + (floor > 0 ? `（自動計算の場合は ¥${fmt(floor)}）。` : '。')
   } else if (floor > 0) {
-    note = `自動計算の ¥${fmt(floor)} を使っています`
-      + '（基本給＋住宅手当＋特命手当を 154.8 時間で割って 1.25 倍、円未満は切り捨て）。'
-      + (rounded !== floor ? `会社が四捨五入なら ¥${fmt(rounded)} です。` : '')
-      + '明細の単価と違うときだけ入れてください。'
+    note = `自動計算の ¥${fmt(floor)} を使用しています`
+      + '（基本給・住宅手当・特命手当の合計 ÷ 154.8 時間 × 1.25、円未満切り捨て）。'
+      + (rounded !== floor ? `円未満を四捨五入する会社の場合は ¥${fmt(rounded)} です。` : '')
+      + '明細の単価と異なる場合のみ入力してください。'
   }
 
   return (

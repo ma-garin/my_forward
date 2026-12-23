@@ -73,6 +73,6 @@ describe('突合', () => {
   it('記録のほうが多ければ記録が過多（二重計上）', () => {
     const r = compare(50590, 49590)
     expect(r.diff).toBe(-1000)
-    expect(diffLabel(r.diff)).toBe('記録が過多')
+    expect(diffLabel(r.diff)).toBe('記録が超過')
   })
 })

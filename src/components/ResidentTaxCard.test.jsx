@@ -33,7 +33,7 @@ describe('6月からの住民税のカード', () => {
     saveExtraWH([WH])
     show()
     expect(screen.getByText('2027年6月から月 ¥21,500（+¥1,700）')).toBeInTheDocument()
-    expect(screen.getByText('今は月 ¥19,800・端数の入る6月だけ ¥22,000')).toBeInTheDocument()
+    expect(screen.getByText('現在は月 ¥19,800・端数を含む6月のみ ¥22,000')).toBeInTheDocument()
     expect(screen.getByText(/課税所得 ¥2,560,000・年額 ¥258,500/)).toBeInTheDocument()
     expect(screen.getByText('所得割 ¥256,000 − 調整控除 ¥2,500 + 均等割など ¥5,000')).toBeInTheDocument()
   })
@@ -44,8 +44,8 @@ describe('6月からの住民税のカード', () => {
       { id: 'f', name: '返礼品', payee: 'さとふる', amount: 32000, category: 'その他', date: '2026-08-10' },
     ])
     show()
-    expect(await screen.findByText('ふるさと納税で年 ¥30,000 減る見込み（月およそ ¥2,500）')).toBeInTheDocument()
-    expect(screen.getByText(/2026年の寄付 ¥32,000から出した額で/)).toBeInTheDocument()
+    expect(await screen.findByText('ふるさと納税で年 ¥30,000 減る見込み（月額 約 ¥2,500）')).toBeInTheDocument()
+    expect(screen.getByText(/2026年の寄付 ¥32,000から計算した概算で/)).toBeInTheDocument()
     expect(screen.getByText('2027年6月から月 ¥21,500（+¥1,700）')).toBeInTheDocument()   // 見込みは変えない
   })
 
@@ -65,7 +65,7 @@ describe('6月からの住民税のカード', () => {
     expect([taxOf('2027-06'), taxOf('2027-07')]).toEqual([22000, 21500])
     expect(screen.getByText('反映済み')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '6月以降に反映' })).toBeNull()
-    expect(screen.getByText(/2ヶ月分を書き換え/)).toBeInTheDocument()
+    expect(screen.getByText(/2ヶ月分を更新/)).toBeInTheDocument()
     expect(onApplied).toHaveBeenCalledTimes(1)
 
     fireEvent.click(screen.getByRole('button', { name: '元に戻す' }))
@@ -79,7 +79,7 @@ describe('6月からの住民税のカード', () => {
     saveExtraWH([WH])
     saveExtra([{ type: 'salary', year: 2027, month: 6, totalPay: 300000, resident: 21900 }])
     show()
-    expect(screen.getByText('6月の実際 ¥21,900（見込みとの差 −¥100）')).toBeInTheDocument()
+    expect(screen.getByText('6月の実額 ¥21,900（見込みとの差額 −¥100）')).toBeInTheDocument()
   })
 
   it('自治体の上乗せ額を入れると、保存して計算し直す', () => {
@@ -97,9 +97,9 @@ describe('6月からの住民税のカード', () => {
   it('所得が少なくかからない人には、理由だけを出し、0 円を反映できる', () => {
     saveExtraWH([{ ...WH, totalPay: 1000000, afterDeduction: 260000, deductionTotal: 1040000 }])
     show()
-    expect(screen.getByText('2027年6月からの住民税はかからない見込み')).toBeInTheDocument()
+    expect(screen.getByText('2027年6月からの住民税は非課税の見込み')).toBeInTheDocument()
     expect(screen.getByText('給与所得 ¥260,000 が ¥450,000 以下のため')).toBeInTheDocument()
-    expect(screen.queryByText(/端数の入る6月|均等割など/)).toBeNull()
+    expect(screen.queryByText(/端数を含む6月|均等割など/)).toBeNull()
     expect(screen.queryByLabelText('自治体の上乗せ額（年額）')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '6月以降に反映' }))
     expect([taxOf('2027-05'), taxOf('2027-06'), taxOf('2027-07')]).toEqual([19800, 0, 0])

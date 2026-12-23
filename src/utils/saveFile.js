@@ -55,7 +55,7 @@ async function saveInBrowser(blob, fileName) {
   } catch (e) {
     // 選ばずに閉じた
     if (!handle && e?.name === 'AbortError') return 'cancelled'
-    console.warn('選んだ場所に保存できないので、ダウンロードで残します', e)
+    console.warn('選択した場所に保存できないため、ダウンロードで保存します', e)
   }
   downloadFile(blob, fileName)
   return 'downloaded'

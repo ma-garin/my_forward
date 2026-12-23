@@ -8,14 +8,14 @@ const monthLabel = (ym) =>
 
 /** 固定費を直したとき。from: 見ている月から / all: 過去の月も */
 const editScopes = (ym) => [
-  ['from', `${monthLabel(ym)}から変更（過去はそのまま）`],
-  ['all', '過去の月もすべて直す'],
+  ['from', `${monthLabel(ym)}から変更（過去の月は変更しない）`],
+  ['all', '過去の月もすべて変更'],
 ]
 
 /** 固定費を新しく足すとき */
 const addScopes = (ym) => [
-  ['all', '過去の月にも入れる'],
-  ['from', `${ymLabel(ym)}から`],
+  ['all', '過去の月にも反映'],
+  ['from', `${ymLabel(ym)}から反映`],
 ]
 
 // 直して初めて出る欄なので、画面の外に出たままだと気づかない

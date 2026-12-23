@@ -49,9 +49,9 @@ describe('カテゴリ別集計', () => {
 
   it('返金を引いた額と、前の月との差を符号つきで出す', () => {
     show({ prevVarList: [buy('p', 4500, '食費', { date: '2026-09-20' })] })
-    const row = button('食費の内訳を見る ¥3,000')
+    const row = button('食費の内訳を表示 ¥3,000')
     expect(row).toHaveTextContent('−¥1,500')
-    expect(button('衣類の内訳を見る −¥3,000')).toHaveTextContent('返金超過')
+    expect(button('衣類の内訳を表示 −¥3,000')).toHaveTextContent('返金超過')
   })
 
   it('内訳の行を押すと編集でき、直していない印は残る', () => {
@@ -96,7 +96,7 @@ describe('カテゴリ別集計', () => {
     show()
     // JCB の 3,000 と VISA の 1,500
     expect(screen.getByText('全カードで予算の75%')).toBeInTheDocument()
-    expect(button('食費の内訳を見る ¥3,000')).toBeInTheDocument()
+    expect(button('食費の内訳を表示 ¥3,000')).toBeInTheDocument()
   })
 
   it('全カードの画面では、行の額と比べる', () => {

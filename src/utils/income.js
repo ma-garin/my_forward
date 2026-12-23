@@ -36,8 +36,8 @@ export function takeHomeFor(ym) {
 /** 差の向きを言葉にする（画面ごとに書き分けない） */
 export function incomeDiffLabel(diff) {
   if (diff === null) return ''
-  if (diff === 0) return '見込みどおり'
-  return diff > 0 ? '見込みより多い' : '見込みより少ない'
+  if (diff === 0) return '差額なし'
+  return diff > 0 ? '見込みを上回る' : '見込みを下回る'
 }
 
 /**

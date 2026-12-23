@@ -165,20 +165,20 @@ describe('知らせのボタン', () => {
     await screen.findByLabelText('一覧の状態')
     openSettings()
     await dialog()
-    act(() => { toastUndo('カードを消しました', bumpDataVersion) })
+    act(() => { toastUndo('カードを削除しました', bumpDataVersion) })
     pop()
     await typeInList('戻す前')
     undo()
     expect(screen.getByLabelText('一覧の状態')).toHaveValue('')
   })
 
-  it('別のタブへ移ってから「見る」を押すと、知らせを出したタブが開く', async () => {
+  it('別のタブへ移ってから「表示」を押すと、知らせを出したタブが開く', async () => {
     const show = vi.fn()
     render(<App />)
-    act(() => { toast('11月分に入れました', { action: { label: '見る', onClick: show } }) })
+    act(() => { toast('11月分に登録しました', { action: { label: '表示', onClick: show } }) })
     goTab('支出一覧')
     await screen.findByLabelText('一覧の状態')
-    fireEvent.click(screen.getByRole('button', { name: '見る' }))
+    fireEvent.click(screen.getByRole('button', { name: '表示' }))
     expect(show).toHaveBeenCalledOnce()
     expect(within(nav()).getByRole('button', { name: 'クレカ' })).toHaveAttribute('aria-current', 'page')
   })
@@ -202,7 +202,7 @@ describe('1 か所が落ちても他は使える', () => {
 
     broken.kakeibo = false
     goTab('家計')
-    fireEvent.click(screen.getByText('もう一度開く'))
+    fireEvent.click(screen.getByText('再表示'))
     expect(screen.queryByText('家計を表示できませんでした')).not.toBeInTheDocument()
   })
 

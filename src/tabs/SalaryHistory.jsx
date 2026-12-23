@@ -20,7 +20,7 @@ import { toast, toastUndo } from '../utils/toast'
 const kindOf = (r) => (r.type === 'bonus' ? '賞与' : '給与')
 const slipName = (r) =>
   `${r.year ? `${r.year}年` : ''}${r.month ? `${r.month}月` : ''}${isDated(r) ? 'の' : '（年月が不明）の'}${kindOf(r)}明細`
-const whName = (r) => (r.year ? `${r.year}年分の源泉徴収票` : '何年分か不明の源泉徴収票')
+const whName = (r) => (r.year ? `${r.year}年分の源泉徴収票` : '対象年が不明の源泉徴収票')
 
 // ─── ユーティリティ ────────────────────────────────────────
 const fmt = (n) => (n == null ? '—' : Math.round(n).toLocaleString('ja-JP'))
@@ -230,7 +230,7 @@ function YoYTable({ curSalaries, prevSalaries, field, onFieldChange }) {
         },
       ]} />
       <Typography color="text.secondary" sx={{ fontSize: 11, px: 2, py: 1 }}>
-        合計は、両方の年に明細がある月だけを足しています
+        合計は、両方の年に明細がある月のみを対象としています
       </Typography>
     </>
   )
@@ -255,7 +255,7 @@ function ImportedList({ title, note, slips, whs, shown, onRemoveSlip, onRemoveWH
   // 金額は、上の表と同じもの（以前の取り込み分と合わせたあと）を出す。消すのは取り込んだ 1 件だけ
   const used = (keyOf, list, r) => list.find((x) => keyOf(x) === keyOf(r)) ?? r
   const borrowed = (r, u) => (Object.keys(u).some((k) => u[k] != null && u[k] !== r[k])
-    ? ['以前の取り込み分の金額を使っています'] : [])
+    ? ['以前の取り込み分の金額を使用しています'] : [])
   const entries = [
     ...slips.map((r) => {
       const u = used(slipKey, shown.slips, r)
@@ -287,7 +287,7 @@ function ImportedList({ title, note, slips, whs, shown, onRemoveSlip, onRemoveWH
             </Stack>
             {e.notes.map((n) => <Typography key={n} color="warning.main" sx={{ fontSize: 11 }}>{n}</Typography>)}
           </Box>
-          <IconButton aria-label={`${e.name}を消す`} onClick={e.remove} sx={{ width: 40, height: 40 }}>
+          <IconButton aria-label={`${e.name}を削除`} onClick={e.remove} sx={{ width: 40, height: 40 }}>
             <DeleteOutlineIcon fontSize="small" />
           </IconButton>
         </Stack>
@@ -315,7 +315,7 @@ function OvertimeSection({ salaries }) {
           { label: '最も少ない月', value: month(byHours[0]), color: SERIES.totalPay },
         ]} />
         <Box sx={{ mt: 1 }}>
-          <LineChart color={SERIES.overtime} yFmt={hours} label="月ごとの残業時間"
+          <LineChart color={SERIES.overtime} yFmt={hours} label="月別の残業時間"
             points={Array.from({ length: 12 }, (_, i) => ({
               label: `${i + 1}月`, value: salaries.find((r) => r.month === i + 1)?.overtimeHours ?? null,
             }))} />
@@ -382,7 +382,7 @@ export default function SalaryHistory() {
     try {
       // 開いたまま新しい版が公開されると、古い版の部品は取れなくなる
       const pdf = await import('../utils/parseSalaryPdf').catch((err) => {
-        console.warn('PDFを読む部品を取得できませんでした', err)
+        console.warn('PDFの読み取り機能を取得できませんでした', err)
         return null
       })
       if (!pdf) {
@@ -411,7 +411,7 @@ export default function SalaryHistory() {
       if (notes.length || errors.length || needsReload) setReport({ slips: notes, errors, needsReload })
     } catch (err) {
       console.error('明細を取り込めませんでした', err)
-      setReport({ slips: [], errors: ['取り込めませんでした。もう一度PDFを選んでください'] })
+      setReport({ slips: [], errors: ['取り込めませんでした。もう一度PDFを選択してください'] })
     } finally {
       setUploading(false)
       // 同じファイルをもう一度選んでも change が起きるように空にする
@@ -422,11 +422,11 @@ export default function SalaryHistory() {
   const removeSlip = (rec) => {
     if (!storeSlips(loadExtra().filter((r) => slipKey(r) !== slipKey(rec)))) return
     // 戻す前に同じ月を取り込み直していたら、新しいほうを残す
-    toastUndo(`${slipName(rec)}を消しました`, () => storeSlips(replaceBy(slipKey, [rec], loadExtra())))
+    toastUndo(`${slipName(rec)}を削除しました`, () => storeSlips(replaceBy(slipKey, [rec], loadExtra())))
   }
   const removeWH = (rec) => {
     if (!storeWH(loadExtraWH().filter((r) => whKey(r) !== whKey(rec)))) return
-    toastUndo(`${whName(rec)}を消しました`, () => storeWH(replaceBy(whKey, [rec], loadExtraWH())))
+    toastUndo(`${whName(rec)}を削除しました`, () => storeWH(replaceBy(whKey, [rec], loadExtraWH())))
   }
 
   // 年月の無い記録はどの月にも置けないので、下に分けて出す
@@ -494,8 +494,8 @@ export default function SalaryHistory() {
             ))}
             {report?.needsReload && (
               <Alert severity="info" sx={{ py: 0.25 }}>
-                <Typography sx={{ fontSize: 13, fontWeight: 700 }}>アプリが新しくなりました。読み直してください</Typography>
-                <Typography sx={{ fontSize: 13 }}>読み直したあと、もう一度PDFを選ぶと取り込めます。記録は消えません。</Typography>
+                <Typography sx={{ fontSize: 13, fontWeight: 700 }}>アプリが更新されました。再読み込みしてください</Typography>
+                <Typography sx={{ fontSize: 13 }}>再読み込み後、もう一度PDFを選択すると取り込めます。記録は失われません。</Typography>
               </Alert>
             )}
           </Stack>
@@ -503,7 +503,7 @@ export default function SalaryHistory() {
         <DialogActions>
           <Button onClick={() => setReport(null)} variant={report?.needsReload ? 'text' : 'contained'} sx={{ minHeight: 40 }}>閉じる</Button>
           {report?.needsReload && (
-            <Button onClick={() => window.location.reload()} variant="contained" sx={{ minHeight: 40 }}>読み直す</Button>
+            <Button onClick={() => window.location.reload()} variant="contained" sx={{ minHeight: 40 }}>再読み込み</Button>
           )}
         </DialogActions>
       </Dialog>
@@ -511,9 +511,9 @@ export default function SalaryHistory() {
       {years.length === 0 ? (
         <Card>
           <Stack alignItems="center" gap={1.5} sx={{ p: 3, textAlign: 'center' }}>
-            <Typography sx={{ fontSize: 14 }}>給与明細がまだありません</Typography>
+            <Typography sx={{ fontSize: 14 }}>給与明細がありません</Typography>
             <Typography color="text.secondary" sx={{ fontSize: 12 }}>
-              給与・賞与の明細か源泉徴収票のPDFを選ぶと、推移と前年比が見られます。PDFはこの端末の中だけで読みます。
+              給与・賞与の明細または源泉徴収票のPDFを選択すると、推移と前年比を表示します。PDFの読み取りは、この端末内でのみ行います。
             </Typography>
             {importButton}
           </Stack>
@@ -527,7 +527,7 @@ export default function SalaryHistory() {
             {importButton}
           </Stack>
 
-          <SectionCard title={`${year}年 まとめ（給与 ${salaries.length}か月分）`}>
+          <SectionCard title={`${year}年 集計（給与 ${salaries.length}か月分）`}>
             <StatGrid items={[
               { label: '手取りの合計', value: yen(sum(salaries, 'takeHome')), color: SERIES.takeHome },
               { label: '総支給の合計', value: yen(sum(salaries, 'totalPay')), color: SERIES.totalPay },
@@ -546,7 +546,7 @@ export default function SalaryHistory() {
                   '& .MuiToggleButton-root.Mui-selected': { color: 'inherit', opacity: 1, fontWeight: 700, textDecoration: 'underline' },
                   color: 'common.white',
                 }}>
-                <ToggleButton value="summary">合計だけ</ToggleButton>
+                <ToggleButton value="summary">合計のみ</ToggleButton>
                 <ToggleButton value="detail">内訳</ToggleButton>
               </ToggleButtonGroup>
             }>
@@ -624,8 +624,8 @@ export default function SalaryHistory() {
         </>
       )}
 
-      <ImportedList title="年月が分からない明細"
-        note="年か月が読めないため、どの計算にも入れていません。ファイル名に「2026年10月」のように入れて取り込み直したら、これは消してください"
+      <ImportedList title="年月が不明な明細"
+        note="年または月を読み取れないため、計算に含めていません。ファイル名に「2026年10月」のように年月を含めて再度取り込んだ場合は、この明細を削除してください"
         slips={extraSalary.filter((r) => !isDated(r))} whs={extraWH.filter((w) => !w.year)} shown={{ slips: [], whs: [] }}
         onRemoveSlip={removeSlip} onRemoveWH={removeWH} />
     </Box>

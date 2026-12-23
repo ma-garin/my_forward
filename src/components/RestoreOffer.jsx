@@ -13,9 +13,9 @@ export default function RestoreOffer({ backup, onDismiss }) {
       target={backup && { parsed: backup.parsed, title: backupTitle(backup.name, backup.parsed) }}
       onClose={onDismiss}
       heading="記録が見つかりません"
-      lead="端末の中に控えが残っています。ここから戻せます。"
-      note="あとで戻すときは 設定 → データ管理 から選べます。"
-      cancelLabel="あとで" confirmLabel="復元する" replacing={false}
+      lead="端末内に控えがあります。ここから復元できます。"
+      note="後で復元する場合は、設定 → データ管理 から選択できます。"
+      cancelLabel="後で" confirmLabel="復元する" replacing={false}
     />
   )
 }

@@ -183,7 +183,7 @@ export function parseBackup(text) {
   const isCurrent = 'app' in json || 'data' in json
   if (isCurrent && (json.app !== APP_ID || !isPlainObject(json.data))) throw new Error(NOT_BACKUP)
   if (isCurrent && json.version > FORMAT_VERSION) {
-    throw new Error('新しい版のアプリで書き出したファイルです。アプリを更新してから読み込んでください')
+    throw new Error('新しいバージョンのアプリで書き出されたファイルです。アプリを更新してから読み込んでください')
   }
 
   const source = isCurrent ? json.data : json
@@ -247,7 +247,7 @@ export function restoreBackup({ data, groups, unreadable = [], kept = [] }) {
     bumpDataVersion()
     throw new SaveFailedError(undone.length === 0
       ? '保存できなかったため、元のデータに戻しました'
-      : '保存できず、元のデータの一部を戻せませんでした。控えから復元してください')
+      : '保存に失敗し、元のデータの一部を復旧できませんでした。控えから復元してください')
   }
 
   // 前のデータで見ていた月やカードを引き継ぐと、無いカードを開こうとする

@@ -87,7 +87,7 @@ describe('給与設定', () => {
       fireEvent.click(screen.getByRole('button', { name: '支給の項目を追加' }))
       const dialog = within(await screen.findByRole('dialog'))
       fireEvent.change(dialog.getByLabelText('項目名'), { target: { value: name } })
-      const check = dialog.getByRole('checkbox', { name: '所得税・雇用保険がかかる' })
+      const check = dialog.getByRole('checkbox', { name: '所得税・雇用保険の対象' })
       expect(check).toBeChecked()
       if (!taxable) fireEvent.click(check)
       fireEvent.click(dialog.getByLabelText('金額'))
@@ -107,7 +107,7 @@ describe('給与設定', () => {
   it('翌月に受け取るを選ぶと、12 月の給与が新しい年の税額表になる', () => {
     render(<SalarySettings />)
     expect(getSimulatedTakeHome('2026-12')).toBe(229710)
-    fireEvent.click(screen.getByLabelText('翌月（1 月）に受け取る'))
+    fireEvent.click(screen.getByLabelText('翌月（1 月）'))
     expect(loadPayMonthOffset()).toBe(1)
     expect(getSimulatedTakeHome('2026-12')).toBe(229880)
   })

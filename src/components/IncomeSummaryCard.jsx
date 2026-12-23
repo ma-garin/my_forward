@@ -11,7 +11,7 @@ import AmountField from './AmountField'
 
 const NUM_SX = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }
 
-/** 入った・出た の合計行 */
+/** 収入・支出の合計行 */
 function TotalRow({ label, value }) {
   return (
     <Stack direction="row" alignItems="baseline" justifyContent="space-between">
@@ -35,7 +35,7 @@ function DetailRow({ label, value, note }) {
 }
 
 /**
- * 収支サマリー。「入った → 出た → 残った」の順に並べ、残った額をいちばん大きく出す。
+ * 収支サマリー。「収入 → 支出 → 収支」の順に並べ、収支をいちばん大きく出す。
  *
  * 収入・支出の足し方は monthlyBalance 1 つ。ここで足し直すと支出合計や
  * 年次の振り返りと違う数字が同じ画面に並ぶ（実際にそうなっていた）。
@@ -62,7 +62,7 @@ export default function IncomeSummaryCard({ ym, isCurrentMonth = false, onChange
       <Card sx={{ mb: 1.5 }}>
         <CardHeaderBar title="収支サマリー" />
         <CardContent sx={{ px: 2, py: 1.5, '&:last-child': { pb: 1.5 } }}>
-          <TotalRow label="入った" value={hasIncome ? yen(b.income) : '未入力'} />
+          <TotalRow label="収入" value={hasIncome ? yen(b.income) : '未入力'} />
           {b.salary > 0 && (
             <DetailRow label={`手取り（${b.isActual ? '実績' : '見込み'}）`} value={yen(b.salary)} />
           )}
@@ -80,13 +80,13 @@ export default function IncomeSummaryCard({ ym, isCurrentMonth = false, onChange
 
           <Divider sx={{ my: 1 }} />
 
-          <TotalRow label="出た" value={yen(b.expense)} />
+          <TotalRow label="支出" value={yen(b.expense)} />
           <DetailRow label="カード・現金" value={yen(b.cards)} />
-          {b.fixed > 0 && <DetailRow label="カードを通さない固定費" value={yen(b.fixed)} />}
+          {b.fixed > 0 && <DetailRow label="カード以外の固定費" value={yen(b.fixed)} />}
           {b.livingBudget > 0 && !b.closed && (
             <DetailRow
-              label="生活費の残り" value={yen(b.living)}
-              note={`予算 ${fmt(b.livingBudget)} − 使用 ${fmt(b.livingSpent)}（使用ぶんはカード・現金に入っています）`}
+              label="生活費の残額" value={yen(b.living)}
+              note={`予算 ${fmt(b.livingBudget)} − 使用 ${fmt(b.livingSpent)}（使用分はカード・現金に含まれます）`}
             />
           )}
 
@@ -95,7 +95,7 @@ export default function IncomeSummaryCard({ ym, isCurrentMonth = false, onChange
           {hasIncome ? (
             <>
               <Stack direction="row" alignItems="baseline" justifyContent="space-between">
-                <Typography sx={{ fontSize: 14, fontWeight: 700 }}>残った</Typography>
+                <Typography sx={{ fontSize: 14, fontWeight: 700 }}>収支</Typography>
                 <Typography data-testid="balance" sx={{
                   fontSize: 28, lineHeight: 1.2, fontWeight: 700, ...NUM_SX,
                   color: b.balance < 0 ? 'error.main' : 'success.main',
@@ -104,12 +104,12 @@ export default function IncomeSummaryCard({ ym, isCurrentMonth = false, onChange
                 </Typography>
               </Stack>
               <Typography sx={{ fontSize: 11, color: 'text.secondary', textAlign: 'right' }}>
-                収入の {b.savingRate < 0 ? `−${-b.savingRate}` : b.savingRate}%（貯蓄率）{isCurrentMonth && '・月の途中の見込み'}
+                収入の {b.savingRate < 0 ? `−${-b.savingRate}` : b.savingRate}%（貯蓄率）{isCurrentMonth && '・月途中の見込み'}
               </Typography>
             </>
           ) : (
             <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
-              給与タブか、下の「支出合計」で手取りを入れると、残った額が出ます
+              給与タブ、または下の「支出合計」で手取りを入力すると、収支を表示します
             </Typography>
           )}
         </CardContent>

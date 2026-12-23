@@ -40,7 +40,7 @@ describe('lazyScreen', () => {
     expect(screen.getByText('画面の読み込みに失敗しました')).toBeInTheDocument()
     expect(new ScreenLoadError().name).toBe('ScreenLoadError')
     // 描き直しでは直らないので読み直す（jsdom は遷移できず、その旨を出すだけ）
-    fireEvent.click(screen.getByText('もう一度開く'))
+    fireEvent.click(screen.getByText('再表示'))
     expect(screen.getByText('家計を表示できませんでした')).toBeInTheDocument()
   })
 })

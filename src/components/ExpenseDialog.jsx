@@ -20,25 +20,25 @@ const BUTTON_SX = { minHeight: 40 }
 
 const isYm = (s) => /^\d{4}-(0[1-9]|1[0-2])$/.test(s)
 
-const CHANGE_LABELS = { card: '支払い元', schedule: '繰り返し方', amount: '金額' }
+const CHANGE_LABELS = { card: '支払い元', schedule: '繰り返しの設定', amount: '金額' }
 
 // 固定費の繰り返しの入力に足りないもの。基準月や対象月が空のまま保存すると、
 // どの月にも出てこない（＝画面から直すことも消すこともできない）項目になる
 function recurrenceErrors({ recurrence, startYm, intervalMonths, baseYm, targetYm, endYm }) {
   if (recurrence === 'once') {
-    return isYm(targetYm) ? {} : { targetYm: '支払う月を選んでください' }
+    return isYm(targetYm) ? {} : { targetYm: '支払い月を選択してください' }
   }
   const errors = {}
   if (recurrence === 'interval') {
-    if (!/^[1-9]\d*$/.test(String(intervalMonths).trim())) errors.intervalMonths = '1 以上の数を入れてください'
-    if (!isYm(baseYm)) errors.baseYm = '支払う月を 1 つ選んでください'
+    if (!/^[1-9]\d*$/.test(String(intervalMonths).trim())) errors.intervalMonths = '1 以上の数値を入力してください'
+    if (!isYm(baseYm)) errors.baseYm = '支払い月を 1 つ選択してください'
   } else if (startYm && !isYm(startYm)) {
-    errors.startYm = '年と月を選んでください'
+    errors.startYm = '年月を選択してください'
   }
   const first = recurrence === 'interval' ? baseYm : startYm
-  if (endYm && !isYm(endYm)) errors.endYm = '年と月を選んでください'
+  if (endYm && !isYm(endYm)) errors.endYm = '年月を選択してください'
   else if (endYm && first && endYm < first) {
-    errors.endYm = `${recurrence === 'interval' ? '基準月' : '開始年月'}（${first.replace('-', '/')}）より前にはできません`
+    errors.endYm = `${recurrence === 'interval' ? '基準月' : '開始年月'}（${first.replace('-', '/')}）より前の年月は指定できません`
   }
   return errors
 }
@@ -136,10 +136,10 @@ function ExpenseForm({ onClose, onSave, onDuplicate, onDelete, initial, title, c
 
   const value = parseAmount(amount)
   const errors = {
-    ...(card ? {} : { card: '支払い元を選んでください（設定 → カード設定 で追加できます）' }),
-    ...(!isFixed && !date ? { date: '日付を選んでください' } : {}),
+    ...(card ? {} : { card: '支払い元を選択してください（設定 → カード設定 で追加できます）' }),
+    ...(!isFixed && !date ? { date: '日付を選択してください' } : {}),
     ...(isFixed ? recurrenceErrors(rec) : {}),
-    ...(value > 0 ? {} : { amount: '1 円以上の金額を入れてください' }),
+    ...(value > 0 ? {} : { amount: '1 円以上の金額を入力してください' }),
   }
   // 開いた直後から赤くしない。保存を押したときに、足りない欄の下に理由を出す
   const shown = tried ? errors : {}
@@ -165,8 +165,8 @@ function ExpenseForm({ onClose, onSave, onDuplicate, onDelete, initial, title, c
     : []
   const asksScope = changes.length > 0
   const question = changes.length === 1 && changes[0] === 'amount'
-    ? `¥${fmt(initial.amount)} → ¥${fmt(value)} をいつから変えますか`
-    : `${Object.keys(CHANGE_LABELS).filter((k) => changes.includes(k)).map((k) => CHANGE_LABELS[k]).join('と')}をいつから変えますか`
+    ? `¥${fmt(initial.amount)} → ¥${fmt(value)} の変更をいつから適用しますか`
+    : `${Object.keys(CHANGE_LABELS).filter((k) => changes.includes(k)).map((k) => CHANGE_LABELS[k]).join('と')}の変更をいつから適用しますか`
 
   const submit = (send) => {
     if (doneRef.current) return
@@ -205,7 +205,7 @@ function ExpenseForm({ onClose, onSave, onDuplicate, onDelete, initial, title, c
         <Stack spacing={1.5} sx={{ mt: 0.5 }}>
           {/* 支払い方法（カード）。編集時も別カードへ付け替えられる。 */}
           <Box>
-            <Labeled label="カード"><CardChips value={card} onChange={setCard} /></Labeled>
+            <Labeled label="支払い元"><CardChips value={card} onChange={setCard} /></Labeled>
             {shown.card && <Typography role="alert" sx={{ fontSize: 12, color: 'error.main', mt: 0.5 }}>{shown.card}</Typography>}
           </Box>
           {!isFixed && (
@@ -223,12 +223,12 @@ function ExpenseForm({ onClose, onSave, onDuplicate, onDelete, initial, title, c
               <TextField id={`${id}-day`} select label="支払日" size="small" fullWidth
                 InputLabelProps={SHRINK} SelectProps={{ displayEmpty: true, MenuProps: { PaperProps: { sx: { maxHeight: 320 } } } }}
                 value={DAYS.includes(day) ? day : ''} onChange={(e) => setDay(e.target.value)}>
-                <MenuItem value="">決めない</MenuItem>
+                <MenuItem value="">指定しない</MenuItem>
                 {DAYS.map((d) => <MenuItem key={d} value={d}>{d}日</MenuItem>)}
               </TextField>
               {rec.recurrence === 'monthly' && (
                 <TextField id={`${id}-start`} label="開始年月" type="month" size="small" fullWidth InputLabelProps={SHRINK}
-                  value={rec.startYm} onChange={patchRec('startYm')} {...field('startYm', '空なら、前の月にもすべて入ります')} />
+                  value={rec.startYm} onChange={patchRec('startYm')} {...field('startYm', '空欄の場合、過去のすべての月に反映されます')} />
               )}
               {rec.recurrence === 'interval' && (
                 <Stack direction="row" spacing={1.5}>
@@ -237,16 +237,16 @@ function ExpenseForm({ onClose, onSave, onDuplicate, onDelete, initial, title, c
                     value={rec.intervalMonths} onChange={patchRec('intervalMonths')}
                     {...field('intervalMonths', '例: 3 → 3ヶ月ごと')} />
                   <TextField id={`${id}-base`} label="基準月" type="month" size="small" sx={{ flex: 1, minWidth: 0 }} InputLabelProps={SHRINK}
-                    value={rec.baseYm} onChange={patchRec('baseYm')} {...field('baseYm', '最初に支払う月')} />
+                    value={rec.baseYm} onChange={patchRec('baseYm')} {...field('baseYm', '初回の支払い月')} />
                 </Stack>
               )}
               {rec.recurrence === 'once' ? (
                 <TextField id={`${id}-target`} label="対象月" type="month" size="small" fullWidth InputLabelProps={SHRINK}
-                  value={rec.targetYm} onChange={patchRec('targetYm')} {...field('targetYm', 'この月だけに入ります')} />
+                  value={rec.targetYm} onChange={patchRec('targetYm')} {...field('targetYm', 'この月のみに反映されます')} />
               ) : (
                 <TextField id={`${id}-end`} label="終了月" type="month" size="small" fullWidth InputLabelProps={SHRINK}
                   value={rec.endYm} onChange={patchRec('endYm')}
-                  {...field('endYm', '解約したら最後に払う月を選びます。過去の月は残ります')} />
+                  {...field('endYm', '解約した場合は、最後の支払い月を選択します。過去の月の記録は残ります')} />
               )}
             </>
           )}
@@ -291,13 +291,13 @@ function ExpenseForm({ onClose, onSave, onDuplicate, onDelete, initial, title, c
               {/* チャージは家計の外にお金が出ていない。支出として数えると、
                   チャージ元と使った先で 2 回数えることになる */}
               <Labeled label="振替">
-                <ToggleChip selected={transfer} onClick={() => setTransfer((v) => !v)}>チャージ・移動（数えない）</ToggleChip>
+                <ToggleChip selected={transfer} onClick={() => setTransfer((v) => !v)}>チャージ（支出に含めない）</ToggleChip>
               </Labeled>
             </>
           )}
           {failed && (
             <Typography role="alert" sx={{ fontSize: 12, color: 'error.main' }}>
-              保存できませんでした。入力した内容は残っています
+              保存できませんでした。入力内容は保持しています
             </Typography>
           )}
         </Stack>

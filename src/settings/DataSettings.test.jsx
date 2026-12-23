@@ -33,15 +33,15 @@ describe('書き出す', () => {
   it('端末の日付のファイル名で書き出し、書き出した日を残す', async () => {
     localStorage.setItem('cc_fixed_jcb', fixed(1))
     show()
-    expect(screen.getByText(/まだ書き出していません/)).toBeInTheDocument()
-    expect(screen.getByText(/自動の控えがありません/)).toBeInTheDocument()
+    expect(screen.getByText(/書き出し履歴: なし/)).toBeInTheDocument()
+    expect(screen.getByText(/自動バックアップがありません/)).toBeInTheDocument()
     expect(screen.getByText(/暗号化されていません/)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: '書き出す' }))
     expect(await screen.findByText('ダウンロードしました')).toBeInTheDocument()
     expect(saveFile.mock.calls[0][1]).toBe('myforward_backup_2026-12-22.json')
-    expect(screen.getByText(/最後に書き出した日: 2026\/12\/22/)).toBeInTheDocument()
-    expect(screen.queryByText(/自動の控えがありません/)).toBeNull()
+    expect(screen.getByText(/最終書き出し日: 2026\/12\/22/)).toBeInTheDocument()
+    expect(screen.queryByText(/自動バックアップがありません/)).toBeNull()
   })
 
   it('アプリ版では、保存先を「ファイル」で選ぶことと、ほかのアプリへ送る道を出す', async () => {
@@ -50,13 +50,13 @@ describe('書き出す', () => {
     shareFile.mockResolvedValue('shared')
     localStorage.setItem('cc_fixed_jcb', fixed(1))
     show()
-    expect(screen.getByText(/スマホの「ファイル」の画面で選びます/)).toBeInTheDocument()
+    expect(screen.getByText(/スマートフォンの「ファイル」の画面で選択します/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '書き出す' }))
     expect(await screen.findByText('保存しました')).toBeInTheDocument()
     expect(shareFile).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'ほかのアプリに送る' }))
-    expect(await screen.findByText('選んだアプリに渡しました')).toBeInTheDocument()
+    expect(await screen.findByText('選択したアプリに受け渡しました')).toBeInTheDocument()
     expect(shareFile.mock.calls[0][1]).toBe('myforward_backup_2026-12-22.json')
     expect(saveFile).toHaveBeenCalledTimes(1)
   })
@@ -77,7 +77,7 @@ describe('書き出す', () => {
 
   it('書き出しが終わったら、失敗しても控えの一覧を読み直す（上書きした元の中身が残ることがある）', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    saveFile.mockRejectedValue(new Error('選んだ場所に書き込めませんでした'))
+    saveFile.mockRejectedValue(new Error('選択した場所に書き込めませんでした'))
     show()
     expect(screen.getByText('控えの一覧 0 回目の読み直し')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '書き出す' }))
@@ -87,7 +87,7 @@ describe('書き出す', () => {
   it('一部だけの書き出しは、全部を書き出した日にしない。中身が無いものは押せない', async () => {
     localStorage.setItem('salary_base_data', '[{"year":2026}]')
     show()
-    fireEvent.click(screen.getByRole('button', { name: '一部だけ書き出す' }))
+    fireEvent.click(screen.getByRole('button', { name: '一部のみ書き出す' }))
     expect(screen.getByRole('button', { name: '給与シミュレーション' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: '給与履歴' }))
     expect(await screen.findByText('ダウンロードしました')).toBeInTheDocument()
@@ -112,7 +112,7 @@ describe('読み込む', () => {
     choose(text)
     expect(await screen.findByText('2026/12/20 の書き出し')).toBeInTheDocument()
     expect(screen.getByText('記録 3 件・カード 2 枚')).toBeInTheDocument()
-    expect(screen.getByText('今のデータは置き換わります。')).toBeInTheDocument()
+    expect(screen.getByText('現在のデータは置き換えられます。')).toBeInTheDocument()
     // 確認するまでは何も変えない
     expect(localStorage.getItem('cc_fixed_now')).not.toBeNull()
 
@@ -133,7 +133,7 @@ describe('読み込む', () => {
     show()
     choose(text)
     fireEvent.click(await screen.findByRole('button', { name: '置き換える' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('置き換えをやめました')
+    expect(await screen.findByRole('alert')).toHaveTextContent('置き換えを中止しました')
     expect(localStorage.getItem('cc_fixed_now')).not.toBeNull()
     expect(localStorage.getItem('cc_fixed_a')).toBeNull()
   })
@@ -143,7 +143,7 @@ describe('読み込む', () => {
     choose(JSON.stringify({ salary_base_data: '[{"year":2026}]' }), 'myforward_salary_history_2026-09-01.json')
     expect(await screen.findByText('2026/09/01 の書き出し')).toBeInTheDocument()
     expect(screen.getByText('給与明細 1 件')).toBeInTheDocument()
-    expect(screen.getByText(/今の「給与履歴」のデータは置き換わります/)).toBeInTheDocument()
+    expect(screen.getByText(/現在の「給与履歴」のデータは置き換えられます/)).toBeInTheDocument()
   })
 
   it('別アプリのファイルは確認も出さずに断る', async () => {

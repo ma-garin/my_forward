@@ -141,7 +141,7 @@ export default function Cashflow() {
         // 検索を開いていると、下の一覧が動いても見えない
         leaveScreen('searchOpen')
       }
-      toast(`${ymLabel(movedTo)}の一覧に入れました`, { action: { label: '見る', onClick: show } })
+      toast(`支出を${ymLabel(movedTo)}の一覧に移動しました`, { action: { label: '表示', onClick: show } })
     },
   })
   const removeRow = useCallback((_id, target) => remove(target), [remove])
@@ -160,7 +160,7 @@ export default function Cashflow() {
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <MonthNav
             year={year} month={month} currentYm={ymOfDate()}
-            caption={`${month}/1〜${month}/${lastDayOf(ym)} に使ったもの`}
+            caption={`${month}/1〜${month}/${lastDayOf(ym)} の利用分`}
             onStep={(n) => setYm(addMonth(ym, n))}
             onJump={(y, m) => setYm(ymStr(y, m))}
           />
@@ -184,9 +184,9 @@ export default function Cashflow() {
       {rows.length === 0 && (
         <Stack alignItems="center" spacing={1} sx={{ py: 3, textAlign: 'center' }}>
           <Typography variant="body2" color="text.secondary">
-            {month}月に使った記録はまだありません。支出はクレカタブの「＋」から追加できます
+            {month}月の利用記録はありません。支出はクレカタブの「＋」から追加できます
           </Typography>
-          <Button onClick={() => setYm(addMonth(ym, -1))} sx={{ minHeight: 40 }}>前の月を見る</Button>
+          <Button onClick={() => setYm(addMonth(ym, -1))} sx={{ minHeight: 40 }}>前月を表示</Button>
         </Stack>
       )}
 

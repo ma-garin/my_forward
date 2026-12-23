@@ -41,7 +41,7 @@
   （先読み済みなら読み込み中の表示を挟まない）
 - 知らせの「元に戻す」は、出した画面が自分で描き直す。別のタブや設定へ移ってから押されたときは、
   `App.jsx` の `runToastAction` が、今見えているタブに**読み直しの合図**を出す
-  （「見る」なら出したタブを開く）。タブを作り直して反映すると、入力中の追加画面・検索・
+  （「表示」なら出したタブを開く）。タブを作り直して反映すると、入力中の追加画面・検索・
   スクロール位置まで失われる
 - 記録を読むタブは `useReload()`（`utils/reload.js`）で `[rev, refresh]` を受け取る。`rev` を
   `useMemo` の依存に入れて読み、自分で保存したら `refresh()`。App からの合図でも `rev` が進む。
@@ -93,9 +93,9 @@ App.jsx                       # 外枠。タブ・設定ドロワー・ToastHost
 │   └── AddExpenseScreen      # 支出追加のフルスクリーン入力（右下の＋・ショートカット・共有）
 ├── Kakeibo.jsx               # 家計タブ本体（全カードを合算）
 │   ├── MonthLabelNote        # 前の版から上げた端末にだけ、見出しの月を変えたことを知らせる
-│   ├── IncomeSummaryCard     # 収支サマリー（入った → 出た → 残った）
+│   ├── IncomeSummaryCard     # 収支サマリー（収入 → 支出 → 収支）
 │   ├── DiagnosisCard         # 家計診断（5 観点の採点。utils/diagnosis.js）
-│   ├── CombinedSummary       # 支出合計・カードを通さない固定費・手取りの実績
+│   ├── CombinedSummary       # 支出合計・カード以外の固定費・手取りの実績
 │   ├── PayabilityCard        # 引き落とし予定（残高で足りるか）
 │   ├── NetWorthCard          # 純資産（NetWorthTrend で推移の折れ線）
 │   ├── LivingExpenseCard     # 生活費（今週 / 請求月）
@@ -127,7 +127,7 @@ SettingsMain.jsx → SalarySettings.jsx / CardSettings.jsx / DataSettings.jsx
 | `ExpenseGroupHeader` | 同上 | グループ見出し（変動費=日付 / 固定費=支払日） |
 | `useExpenseEditor` | `components/useExpenseEditor.jsx` | 行の編集・削除・元に戻す。一覧を出す画面（クレカ・支出一覧・検索・カテゴリの内訳）はどれもこれを使う |
 | `ExpenseDialog` | `components/ExpenseDialog.jsx` | 固定費・変動費の編集フォーム |
-| `FixedDeleteDialog` | `components/FixedDeleteDialog.jsx` | 固定費のやめ方（◯月からやめる / 過去の月からも消す） |
+| `FixedDeleteDialog` | `components/FixedDeleteDialog.jsx` | 固定費のやめ方（◯月以降を削除 / 過去の月も含めて削除） |
 | `ScopeChoice` | `components/ScopeChoice.jsx` | 固定費の変更をいつから効かせるか（◯月から / 過去の月もすべて）。カードの固定費でも家賃などの内訳でも同じ聞き方 |
 | `RestoreDialog` | `components/RestoreDialog.jsx` | 控え・書き出しで置き換える前の確認。手順は `utils/restoreFlow.js` |
 | `AmountField` / `CalcPad` | `components/AmountField.jsx` | 金額入力（電卓シート）。文字列と計算は `utils/amount.js` |
@@ -185,7 +185,7 @@ SettingsMain.jsx → SalarySettings.jsx / CardSettings.jsx / DataSettings.jsx
 - `src/utils/payability.js` — 引き落とし予定・未払いの合計・通知に添える不足額（どれもここから取る）
 - `src/utils/amount.js` — 金額の文字列と電卓の計算
 - `src/utils/ccStorage.js` — クレカ・生活費・サマリー用ストレージ関数
-- `src/utils/exportBackup.js` — データの書き出し。結果の知らせと「最後に書き出した日」もここだけ
+- `src/utils/exportBackup.js` — データの書き出し。結果の知らせと「最終書き出し日」もここだけ
 - `src/utils/saveFile.js` — ファイルの渡し方。保存先を選ぶ（`saveFile`）・ほかのアプリに送る
   （`shareFile`）・聞かずに残す（`downloadFile`。Web 版で復元の前に取る控え）
 - `src/utils/salaryHistory.js` — 取り込んだ給与明細と源泉徴収票の読み書き
@@ -248,8 +248,8 @@ NotificationCaptureService(Java)  通知を SharedPreferences に貯める
 利用通知が黙って捨てられる。どの通知を使うかは読む側が決める。
 
 **取り込まない理由を画面に出す。** 各記録の下に、未確定の支出になるか、ならない
-ならその理由（`explainCardNotification`: 文字が無い / 金額が無い / 支払い元が
-決まらない）を出す。写真や記録を送れなくても、端末の上で原因まで追える。
+ならその理由（`explainCardNotification`: 本文なし / 金額の記載なし / 支払い元が
+不明）を出す。写真や記録を送れなくても、端末の上で原因まで追える。
 
 **届いた瞬間だけに頼らない。** 端末の省電力でリスナーが切られると、その間の
 通知は `onNotificationPosted` に来ない。記録を読むとき（`getRecords`）に通知欄に残っている通知を拾い直し、
@@ -480,8 +480,8 @@ JR 東日本は個人向けの利用履歴 API を出していない。マネー
 1 件に分ける**（`applyFixedEdit`。新しいほうに別の id）。引き落とし済みの印は、その月から先の
 ぶんだけ新しい id へ移す。1 件のまま書き換えると、済んだ月の合計が別のカードへ動く。
 
-分けた 2 件は `seriesId`（元の id）が同じで、**1 つの契約として扱う**。「◯月からやめる」
-「過去の月からも消す」「過去の月もすべて直す」は、ほかのカードに残っている期間にも効く
+分けた 2 件は `seriesId`（元の id）が同じで、**1 つの契約として扱う**。「◯月以降を削除」
+「過去の月も含めて削除」「過去の月もすべて変更」は、ほかのカードに残っている期間にも効く
 （`upsertFixedItem` / `removeFixedItem`）。棚卸しの年額も契約ごとに 1 行で出す。
 
 - 金額は、**払い方（毎月・N ヶ月ごと）が同じ期間だけ**に写す（`carryFixedEdit`）。毎月 1,000 円だった
@@ -489,11 +489,11 @@ JR 東日本は個人向けの利用履歴 API を出していない。マネー
 - 期間どうしは重ねない（`fitPeriods`）。重なると同じ月を 2 回数える。始まりを早めた・終わりを
   延ばしたときは、となりの期間のほうを縮める
 
-カードを通さない固定費（家賃など。`cc_summary_fixed`）も同じ欄・同じ計算で持つ。月の一覧は
+カード以外の固定費（家賃など。`cc_summary_fixed`）も同じ欄・同じ計算で持つ。月の一覧は
 `summaryFixedForYm(ym)`、保存とやめる操作は `upsertSummaryItem` / `removeSummaryItem`。
 
 対象月や基準月が空で、どの月にも出てこない固定費は `isUnscheduled(item)` で見つけ、一覧の下に
-「月が未設定（合計に入っていません）」とまとめて出す。出さないと、直すことも消すこともできない。
+「月が未設定（合計に含まれていません）」とまとめて出す。出さないと、直すことも消すこともできない。
 
 月の金額は `fixedAmountFor(item, ym)`、画面は `fixedForYm(cardId, ym)` で取る。
 `loadFixed` と `isActiveForYm` を組み合わせて `amount` を足すと、値上げ前の月にも

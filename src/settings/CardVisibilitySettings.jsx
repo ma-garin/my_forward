@@ -21,7 +21,7 @@ export default function CardVisibilitySettings() {
     <Box sx={{ p: 2 }}>
       <Typography variant="subtitle1" fontWeight={700}>表示するカード</Typography>
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
-        オフにしたカードは画面から消えます（データは消えません）。いつでも戻せます。
+        オフにしたカードは画面に表示されません（データは保持されます）。いつでも再表示できます。
       </Typography>
 
       {HIDEABLE_CARDS.map((group) => (

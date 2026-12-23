@@ -32,7 +32,7 @@ beforeEach(() => {
 describe('自動バックアップの一覧', () => {
   it('最後に取った日時と件数を見出しに出す', async () => {
     render(<AutoBackupList />)
-    expect(await screen.findByText('自動バックアップ（最後: 12/20 21:10・残り 2 件）')).toBeInTheDocument()
+    expect(await screen.findByText('自動バックアップ（最新: 12/20 21:10・全 2 件）')).toBeInTheDocument()
     expect(screen.getByText(/置き換える前の控え/)).toBeInTheDocument()
   })
 
@@ -57,11 +57,11 @@ describe('自動バックアップの一覧', () => {
 
   it('書き出しが元の中身を残したら、読み直して並べる。最後に取った日時には数えない', async () => {
     const { rerender } = render(<AutoBackupList rev={0} />)
-    await screen.findByText(/残り 2 件/)
+    await screen.findByText(/全 2 件/)
     device.list = [KEPT, ...device.list]
     rerender(<AutoBackupList rev={1} />)
-    expect(await screen.findByText('この日時に上書きしたファイルの、元の中身・3 KB')).toBeInTheDocument()
-    expect(screen.getByText('自動バックアップ（最後: 12/20 21:10・残り 3 件）')).toBeInTheDocument()
+    expect(await screen.findByText('この日時の上書き前の内容・3 KB')).toBeInTheDocument()
+    expect(screen.getByText('自動バックアップ（最新: 12/20 21:10・全 3 件）')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '12/22 17:40 の控えから復元' })).toBeInTheDocument()
   })
 
@@ -69,18 +69,18 @@ describe('自動バックアップの一覧', () => {
     render(<><AutoBackupList /><ToastHost /></>)
     saveFile.mockImplementationOnce(async () => {
       device.list = [KEPT, ...device.list]
-      throw new Error('選んだ場所に書き込めませんでした')
+      throw new Error('選択した場所に書き込めませんでした')
     })
     fireEvent.click(await screen.findByRole('button', { name: '12/20 21:10 の控えを書き出す' }))
-    expect(await screen.findByText('書き出せませんでした: 選んだ場所に書き込めませんでした')).toBeInTheDocument()
-    expect(await screen.findByText(/元の中身/)).toBeInTheDocument()
+    expect(await screen.findByText('書き出せませんでした: 選択した場所に書き込めませんでした')).toBeInTheDocument()
+    expect(await screen.findByText(/上書き前の内容/)).toBeInTheDocument()
   })
 
   it('上書きしたファイルの元の中身には、書き出した日を添える（上書きした日のデータだと取り違えない）', async () => {
     localStorage.setItem('cc_fixed_jcb', '[{"id":"a","amount":100}]')
     device.body = JSON.stringify(createBackup({ now: new Date(2026, 9, 1, 12) }))
     device.list = [KEPT]
-    const title = '12/22 17:40 に上書きしたファイルの、元の中身（2026/10/01 に書き出したもの）'
+    const title = '12/22 17:40 の上書き前の内容（2026/10/01 の書き出し）'
     const { unmount } = render(<AutoBackupList />)
     fireEvent.click(await screen.findByRole('button', { name: '12/22 17:40 の控えから復元' }))
     expect(await screen.findByText(title)).toBeInTheDocument()
@@ -93,14 +93,14 @@ describe('自動バックアップの一覧', () => {
     device.body = '{"cc_'
     render(<><AutoBackupList /><ToastHost /></>)
     fireEvent.click(await screen.findByRole('button', { name: '12/20 21:10 の控えから復元' }))
-    expect(await screen.findByText(/控えを読めませんでした/)).toBeInTheDocument()
+    expect(await screen.findByText(/控えを読み取れませんでした/)).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('Web 版では自動の控えが無いことを伝える', () => {
     device.native = false
     render(<AutoBackupList />)
-    expect(screen.getByText(/Android アプリ版だけの機能です/)).toBeInTheDocument()
+    expect(screen.getByText(/Android アプリ版のみの機能です/)).toBeInTheDocument()
   })
 })
 
@@ -117,7 +117,7 @@ describe('起動時の復元の提案', () => {
   it('あとで を選ぶと閉じる', () => {
     const onDismiss = vi.fn()
     render(<RestoreOffer backup={{ name: NAME, parsed: parseBackup(BODY) }} onDismiss={onDismiss} />)
-    fireEvent.click(screen.getByRole('button', { name: 'あとで' }))
+    fireEvent.click(screen.getByRole('button', { name: '後で' }))
     expect(onDismiss).toHaveBeenCalled()
   })
 })

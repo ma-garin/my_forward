@@ -23,14 +23,14 @@ function ExemptSummary({ from, estimate, current }) {
   return (
     <>
       <Typography sx={{ fontSize: 16, fontWeight: 700 }}>
-        {ymLabel(from)}からの住民税はかからない見込み
+        {ymLabel(from)}からの住民税は非課税の見込み
       </Typography>
-      {current > 0 && <Typography sx={CAPTION_SX}>今は月 ¥{fmt(current)}</Typography>}
+      {current > 0 && <Typography sx={CAPTION_SX}>現在は月 ¥{fmt(current)}</Typography>}
       <Typography sx={{ fontSize: 12, color: 'text.secondary', mt: 1 }}>
         給与所得 ¥{fmt(estimate.salaryIncome)} が ¥{fmt(RESIDENT_TAX_EXEMPT_INCOME)} 以下のため
       </Typography>
       <Typography sx={CAPTION_SX}>
-        自治体によっては線がもう少し低く、均等割だけかかることがあります。
+        自治体によっては非課税の基準が低く、均等割のみ課税される場合があります。
       </Typography>
     </>
   )
@@ -43,7 +43,7 @@ function TaxSummary({ from, estimate, current, next, diff }) {
         {ymLabel(from)}から月 ¥{fmt(next)}（{signed(diff)}）
       </Typography>
       <Typography sx={CAPTION_SX}>
-        今は月 ¥{fmt(current)}・端数の入る6月だけ ¥{fmt(estimate.june)}
+        現在は月 ¥{fmt(current)}・端数を含む6月のみ ¥{fmt(estimate.june)}
       </Typography>
       <Typography sx={{ fontSize: 12, color: 'text.secondary', mt: 1 }}>
         課税所得 ¥{fmt(estimate.taxableIncome)}・年額 ¥{fmt(estimate.annual)}
@@ -67,10 +67,10 @@ function DonationNote({ year, estimate }) {
   return (
     <Box sx={{ mt: 1 }}>
       <Typography sx={{ fontSize: 13, fontWeight: 600 }}>
-        ふるさと納税で年 ¥{fmt(credit)} 減る見込み{monthly > 0 && `（月およそ ¥${fmt(monthly)}）`}
+        ふるさと納税で年 ¥{fmt(credit)} 減る見込み{monthly > 0 && `（月額 約 ¥${fmt(monthly)}）`}
       </Typography>
       <Typography sx={CAPTION_SX}>
-        {year}年の寄付 ¥{fmt(donated)}{donated > limit && `（上限の目安 ¥${fmt(limit)} まで）`}から出した額で、上の見込みには入れていません。確定申告をすると、一部は所得税で戻ります。
+        {year}年の寄付 ¥{fmt(donated)}{donated > limit && `（上限の目安 ¥${fmt(limit)} まで）`}から計算した概算で、上記の見込みには含めていません。確定申告をした場合は、一部が所得税から還付されます。
       </Typography>
     </Box>
   )
@@ -85,7 +85,7 @@ function PerCapitaExtraField({ onSaved }) {
         onChange={(raw) => { if (savePerCapitaExtra(parseAmount(raw))) onSaved() }}
         inputSx={{ '& .MuiInputBase-root': { minHeight: 44 } }} />
       <Typography sx={{ ...CAPTION_SX, mt: 0.5 }}>
-        均等割に県や市の上乗せ（水源や緑を守るための税など）があれば入れます。無ければ空のままにします。
+        均等割に都道府県・市区町村の上乗せ（水源・緑地の保全を目的とした税など）がある場合に入力します。ない場合は空欄のままにします。
       </Typography>
     </Box>
   )
@@ -99,7 +99,7 @@ function Result({ data, onApply, onExtraSaved }) {
       {exempt ? <ExemptSummary {...data} /> : <><TaxSummary {...data} /><DonationNote year={year} estimate={estimate} /></>}
       {actual && (
         <Typography sx={{ fontSize: 13, fontWeight: 600, mt: 0.5 }}>
-          6月の実際 ¥{fmt(actual.amount)}（見込みとの差 {signed(actual.diff)}）
+          6月の実額 ¥{fmt(actual.amount)}（見込みとの差額 {signed(actual.diff)}）
         </Typography>
       )}
 
@@ -116,13 +116,13 @@ function Result({ data, onApply, onExtraSaved }) {
       )}
       {!applied && canApply && juneYm !== from && (
         <Typography sx={{ ...CAPTION_SX, mt: 0.5 }}>
-          給与タブでは、6月に受け取る{ymLabel(juneYm)}分から書き込みます。
+          給与タブでは、6月支給の{ymLabel(juneYm)}分から反映します。
         </Typography>
       )}
       {!exempt && <PerCapitaExtraField onSaved={onExtraSaved} />}
       <Typography sx={{ ...CAPTION_SX, mt: 1 }}>
         {year}年の源泉徴収票からの概算です。
-        {!exempt && 'ふるさと納税・住宅ローン控除は含みません（あれば、これより少なくなります）。賞与からは引かれません。'}
+        {!exempt && 'ふるさと納税・住宅ローン控除は含みません（適用がある場合は、この金額より少なくなります）。賞与からは控除されません。'}
       </Typography>
     </>
   )
@@ -144,7 +144,7 @@ export default function ResidentTaxCard({ onApplied }) {
     const done = applyResidentTax(data)
     if (!done) return
     changed()
-    toastUndo(`住民税を${ymLabel(data.juneYm)}分から反映しました（${done.count}ヶ月分を書き換え）`, () => {
+    toastUndo(`住民税を${ymLabel(data.juneYm)}分から反映しました（${done.count}ヶ月分を更新）`, () => {
       done.undo()
       changed()
     })
@@ -156,7 +156,7 @@ export default function ResidentTaxCard({ onApplied }) {
       <CardContent sx={{ px: 2, py: 1.5, '&:last-child': { pb: 1.5 } }}>
         {data.status === 'ready' ? <Result data={data} onApply={apply} onExtraSaved={reload} /> : (
           <Typography variant="body2">
-            {data.year}年の源泉徴収票から「所得控除の額の合計額」を読み取れなかったため、計算できません。票を取り込み直すと出ることがあります。
+            {data.year}年の源泉徴収票から「所得控除の額の合計額」を読み取れなかったため、計算できません。源泉徴収票を再度取り込むと、計算できる場合があります。
           </Typography>
         )}
       </CardContent>

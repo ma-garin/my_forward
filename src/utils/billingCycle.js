@@ -70,7 +70,7 @@ export function paymentLabel(card) {
  */
 export function cycleLabel(prefix, date, from = new Date()) {
   const days = daysUntil(date, from)
-  if (days > 0)   return `${prefix}まで あと${days}日（${fmtCycleDate(date)}）`
+  if (days > 0)   return `${prefix}まで残り${days}日（${fmtCycleDate(date)}）`
   if (days === 0) return `${prefix} 今日（${fmtCycleDate(date)}）`
   return `${prefix} ${fmtCycleDate(date)}`
 }

@@ -83,7 +83,7 @@ async function latestRelease() {
     throw new Error('通信できませんでした。接続を確認してください')
   }
   const tag = await tagFromPage()
-  if (!tag) throw new Error(`最新版を取得できませんでした（${status}）。時間をおいて、もう一度押してください`)
+  if (!tag) throw new Error(`最新版を取得できませんでした（${status}）。時間をおいて、もう一度お試しください`)
   return { tag_name: tag }
 }
 

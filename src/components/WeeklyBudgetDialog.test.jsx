@@ -26,7 +26,7 @@ it('開いたらすぐ打てる。案内に出した額が、保存したあと�
   expect([loadLivingUnit(), livingBudgetFor(YM)]).toEqual([8000, 40000])
 })
 
-describe('この月だけの予算があるとき', () => {
+describe('この月のみの予算があるとき', () => {
   beforeEach(() => { saveLivingOverride(YM, 30000) })
 
   it('週予算を保存しても変わらないことを、変わると書かずに伝える', async () => {
@@ -34,7 +34,7 @@ describe('この月だけの予算があるとき', () => {
     // 電卓を出すと案内が隠れるので、このときは出さない
     expect(screen.queryByRole('dialog', { name: '週予算（円）の入力' })).toBeNull()
     expect(screen.queryByText(/= ¥60,000 になります/)).toBeNull()
-    expect(screen.getByText(/この月だけの予算 ¥30,000 のままです/)).toBeInTheDocument()
+    expect(screen.getByText(/個別に設定した予算 ¥30,000 を維持します/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '保存' }))
     expect(livingBudgetFor(YM)).toBe(30000)
   })

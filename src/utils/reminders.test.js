@@ -63,13 +63,13 @@ describe('予定の組み立て', () => {
     put('jcb', '2026-08', [{ id: 'a', amount: 3000, date: '2026-08-20', sign: 1 }])
     const list = buildSchedule(NOW)
     expect(list.filter((n) => n.title.includes('引き落とし'))).toEqual([])
-    expect(list.find((n) => n.title.includes('JCB')).body).toContain('ここまでの利用 −¥3,000。')
+    expect(list.find((n) => n.title.includes('JCB')).body).toContain('現在までの利用額 −¥3,000。')
   })
 
   it('引き落としが祝日に当たれば、前日の知らせも 1 日ずれる', () => {
     // 1/10（日）→ 1/11 は成人の日 → 1/12（火）
     put('jcb', '2026-11', [{ id: 'a', amount: 5000, date: '2026-11-20' }])
-    const eve = buildSchedule(new Date(2026, 11, 22, 12)).find((n) => n.title === 'JCB 明日が引き落とし')
+    const eve = buildSchedule(new Date(2026, 11, 22, 12)).find((n) => n.title === 'JCB 明日が引き落とし日です')
     expect(iso(eve.at)).toBe('2027-01-11 20時')
     expect(eve.body).toBe('¥5,000（1/12）')
   })

@@ -19,7 +19,7 @@ const spend = (over = {}) => ({
 const draw = () => render(<><CreditCard /><ToastHost /></>)
 const button = (name) => screen.getByRole('button', { name })
 const openVar = () => fireEvent.click(button(/^変動費 \d+件/))
-const monthShown = () => screen.getByRole('button', { name: /^年月を選ぶ/ }).textContent
+const monthShown = () => screen.getByRole('button', { name: /^年月を選択/ }).textContent
 const save = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '保存' }))
 
 /** 容量不足。prefix で始まるキーへの書き込みだけ失敗させる */
@@ -51,11 +51,11 @@ describe('保存先の請求月', () => {
     fireEvent.change(await screen.findByLabelText('日付'), { target: { value: '2026-11-20' } })
     save()
 
-    expect(await screen.findByText('2026年11月分に入れました')).toBeInTheDocument()
+    expect(await screen.findByText('2026年11月分に登録しました')).toBeInTheDocument()
     expect(loadVar('jcb', '2026-12')).toEqual([])
     expect(loadVar('jcb', '2026-11').map((x) => x.id)).toEqual(['v1'])
 
-    fireEvent.click(button('見る'))
+    fireEvent.click(button('表示'))
     expect(monthShown()).toBe('2026年11月')
     expect(screen.getByText('食費 · ローソン')).toBeInTheDocument()
   })
@@ -67,8 +67,8 @@ describe('保存先の請求月', () => {
     fireEvent.click(screen.getByText('食費 · ローソン'))
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'VISA' }))
     save()
-    fireEvent.click(await screen.findByRole('button', { name: '見る' }))
-    expect(screen.getByText('VISA の 2026年12月分に入れました')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: '表示' }))
+    expect(screen.getByText('VISA の 2026年12月分に登録しました')).toBeInTheDocument()
     expect(screen.getByText('三井住友VISAナンバーレスゴールド')).toBeInTheDocument()
     expect(loadVar('smbc', '2026-12').map((x) => x.id)).toEqual(['v1'])
   })
@@ -87,7 +87,7 @@ describe('保存先の請求月', () => {
     fireEvent.click(dialog.getByRole('button', { name: '保存', hidden: true }))
 
     // 12/10 は 15 日締めの JCB では 11 月ぶん
-    expect(await screen.findByText('2026年11月分に入れました')).toBeInTheDocument()
+    expect(await screen.findByText('2026年11月分に登録しました')).toBeInTheDocument()
     expect(loadVar('jcb', '2026-11')).toMatchObject([{ name: '本', amount: 500, date: '2026-12-10' }])
     expect(loadVar('jcb', '2026-12')).toEqual([])
   })
@@ -121,7 +121,7 @@ describe('削除', () => {
     draw()
     fireEvent.click(button(/^固定費 1件/))
     fireEvent.click(screen.getByRole('button', { name: /を削除$/ }))
-    fireEvent.click(await screen.findByRole('button', { name: '2026年12月からやめる' }))
+    fireEvent.click(await screen.findByRole('button', { name: '2026年12月以降を削除' }))
 
     expect(button(/^固定費 0件/)).toBeInTheDocument()
     expect(getCCTotal('jcb', '2026-11').fixed).toBe(1000)
@@ -137,7 +137,7 @@ it('支払い元を変えた月にやめても、前のカードで払った月�
   fireEvent.click(button('VISA'))
   fireEvent.click(button(/^固定費 1件/))
   fireEvent.click(screen.getByRole('button', { name: /を削除$/ }))
-  fireEvent.click(await screen.findByRole('button', { name: '2026年12月からやめる' }))
+  fireEvent.click(await screen.findByRole('button', { name: '2026年12月以降を削除' }))
   expect(getCCTotal('smbc', '2026-12').fixed).toBe(0)
   expect(getCCTotal('jcb', '2026-11').fixed).toBe(1000)
 })
@@ -227,7 +227,7 @@ describe('変動費の見出し', () => {
     draw()
     const header = button(/^変動費 0件/)
     fireEvent.click(button('変動費を追加'))
-    fireEvent.click(screen.getByRole('button', { name: /^並び順を変える/, hidden: true }))
+    fireEvent.click(screen.getByRole('button', { name: /^並び順を変更/, hidden: true }))
     expect(header).toHaveAttribute('aria-expanded', 'false')
   })
 })
@@ -254,13 +254,13 @@ describe('年間サマリー', () => {
 })
 
 describe('使用額サマリー', () => {
-  it('1 日あたり使える額を、根拠と一緒に出す', () => {
+  it('1 日あたりの利用可能額を、根拠と一緒に出す', () => {
     saveLimit('jcb', '100000')
     saveVar('jcb', '2026-12', [spend({ amount: 4000 })])
     draw()
     // 残り 96,000 円 ÷ 24 日（12/22 → 1/15）
-    expect(screen.getByText('1日あたり使える額').nextSibling).toHaveTextContent('¥4,000')
-    expect(screen.getByText('上限までの残り ¥96,000 ÷ 締め日まであと24日')).toBeInTheDocument()
+    expect(screen.getByText('1日あたりの利用可能額').nextSibling).toHaveTextContent('¥4,000')
+    expect(screen.getByText('上限までの残額 ¥96,000 ÷ 締め日まで残り24日')).toBeInTheDocument()
     expect(screen.getByText('12/16〜1/15 の利用分')).toBeInTheDocument()
   })
 
@@ -278,7 +278,7 @@ describe('使用額サマリー', () => {
 
   it('記録の無いカードでは、どこから入れるかを示す', () => {
     draw()
-    expect(screen.getByText(/JCB の記録はまだありません。右下の＋から/)).toBeInTheDocument()
+    expect(screen.getByText(/JCB の記録はありません。右下の「＋」から/)).toBeInTheDocument()
   })
 })
 
@@ -304,13 +304,13 @@ it('未確定の支出は、選んでいるカードに関係なく出す', () =
   expect(screen.getByText('未確定の支出 1件')).toBeInTheDocument()
 })
 
-it('サブスクを固定費にするとき、変動費で記録済みの月と二重にしない', async () => {
+it('サブスクを固定費に登録するとき、変動費で記録済みの月と二重にしない', async () => {
   const netflix = (ym, day) => spend({ id: ym, name: '動画', payee: 'Netflix', amount: 1490, date: `${ym}-${day}` })
   for (const ym of ['2026-09', '2026-10', '2026-11', '2026-12']) saveVar('jcb', ym, [netflix(ym, '20')])
   draw()
   fireEvent.click(button('前の月'))
-  fireEvent.click(button('固定費にする'))
-  expect(await screen.findByText('固定費にしました。2027年1月分から入ります')).toBeInTheDocument()
+  fireEvent.click(button('固定費に登録'))
+  expect(await screen.findByText('固定費に登録しました。2027年1月分から反映されます')).toBeInTheDocument()
   expect(loadFixed('jcb')).toMatchObject([{ payee: 'Netflix', amount: 1490, startYm: '2027-01' }])
   expect(getCCTotal('jcb', '2026-12').total).toBe(1490)
 })

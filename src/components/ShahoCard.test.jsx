@@ -24,9 +24,9 @@ describe('9月からの社会保険料のカード', () => {
     saveExtra([slip(4, 471000), slip(5, 466000)])
     show()
     expect(screen.getByText('月 ¥4,275 増の見込み')).toBeInTheDocument()
-    expect(screen.getByText(/1年で ¥51,300 増/)).toBeInTheDocument()
+    expect(screen.getByText(/年額 ¥51,300 増/)).toBeInTheDocument()
     expect(screen.getByText(/標準報酬月額 ¥440,000 → ¥470,000/)).toBeInTheDocument()
-    expect(screen.getByText('6月の残業が 2.5 時間以内なら据え置き')).toBeInTheDocument()
+    expect(screen.getByText('6月の残業が 2.5 時間以内の場合は据え置き')).toBeInTheDocument()
     expect(screen.getAllByText('実績')).toHaveLength(2)
     expect(screen.getAllByText('見込み')).toHaveLength(1)
     expect(screen.getByText(/概算です。/)).toBeInTheDocument()
@@ -45,7 +45,7 @@ describe('9月からの社会保険料のカード', () => {
     vi.setSystemTime(new Date(2026, 5, 10))
     saveSalaryMonth('2026-01', { fixed: { shokunokyuu: 800000, kenkouhoken: 40000, kouseinenkin: 59475 }, overtime: 0 })
     show()
-    expect(screen.getByText('厚生年金は上限のため変わりません')).toBeInTheDocument()
+    expect(screen.getByText('厚生年金は上限のため変更ありません')).toBeInTheDocument()
     expect(screen.getByText(/健康保険の増減は含めていません/)).toBeInTheDocument()
   })
 
@@ -54,12 +54,12 @@ describe('9月からの社会保険料のカード', () => {
     saveExtra([slip(4, 471000), slip(5, 466000)].map((s) => ({ ...s, health: null })))
     show()
     expect(screen.getByText('月 ¥4,275 増の見込み')).toBeInTheDocument()
-    expect(screen.getByText(/^健康保険の控除額が明細から読めないため、給与タブの額で計算しています。概算です。/)).toBeInTheDocument()
+    expect(screen.getByText(/^健康保険の控除額を明細から読み取れないため、給与タブの金額で計算しています。概算です。/)).toBeInTheDocument()
   })
 
   it('厚生年金の控除額が無ければ、それだけを出す', () => {
     show()
-    expect(screen.getByText('厚生年金の控除額を入れると等級を出せます')).toBeInTheDocument()
+    expect(screen.getByText('厚生年金の控除額を入力すると、等級を計算できます')).toBeInTheDocument()
     expect(screen.queryByText(/見込み/)).toBeNull()
   })
 

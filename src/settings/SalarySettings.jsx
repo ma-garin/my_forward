@@ -10,7 +10,7 @@ import { currentBillingYm, loadPayMonthOffset, savePayMonthOffset } from '../uti
 import { useSalaryMonth } from '../utils/useSalaryMonth'
 
 const PAY_FIELDS = [
-  { key: 'shokunokyuu',   label: '基本給（職能給）', note: '残業単価と雇用保険の計算にも使います' },
+  { key: 'shokunokyuu',   label: '基本給（職能給）', note: '残業単価と雇用保険の計算にも使用します' },
   { key: 'jyuutakuteate', label: '住宅手当' },
   { key: 'tsuukinteate',  label: '通勤手当', note: '所得税はかかりません' },
   { key: 'shinyateate',   label: '深夜手当' },
@@ -20,8 +20,8 @@ const DEDUCTION_FIELDS = [
   { key: 'kenkouhoken',   label: '健康保険' },
   { key: 'kouseinenkin',  label: '厚生年金' },
   { key: 'jyuuminzei',    label: '住民税' },
-  { key: 'kumiaifi',      label: '組合費',   note: '0 円なら給与タブに出しません' },
-  { key: 'shokuhi',       label: '食事補助', note: '0 円なら給与タブに出しません' },
+  { key: 'kumiaifi',      label: '組合費',   note: '0 円の場合は給与タブに表示しません' },
+  { key: 'shokuhi',       label: '食事補助', note: '0 円の場合は給与タブに表示しません' },
 ]
 
 function Section({ title, children }) {
@@ -44,13 +44,13 @@ function PayMonthSetting() {
   }
   return (
     <FormControl>
-      <FormLabel id="pay-month-label" sx={{ fontSize: 13 }}>たとえば 12 月分の給与は</FormLabel>
+      <FormLabel id="pay-month-label" sx={{ fontSize: 13 }}>12 月分の給与の支給月（例）</FormLabel>
       <RadioGroup aria-labelledby="pay-month-label" value={String(offset)} onChange={change}>
-        <FormControlLabel value="0" control={<Radio />} label="その月（12 月）に受け取る" />
-        <FormControlLabel value="1" control={<Radio />} label="翌月（1 月）に受け取る" />
+        <FormControlLabel value="0" control={<Radio />} label="当月（12 月）" />
+        <FormControlLabel value="1" control={<Radio />} label="翌月（1 月）" />
       </RadioGroup>
       <Typography variant="caption" color="text.secondary">
-        所得税の税額表（受け取る日の年で決まります）と、社会保険料の予告に使います。
+        所得税の税額表（支給日の年で決まります）と、社会保険料の見込みに使用します。
       </Typography>
     </FormControl>
   )
@@ -83,7 +83,7 @@ export default function SalarySettings() {
   return (
     <Box sx={{ p: 2 }}>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        {year}年{month}月の給与から使います。入れた内容はその場で保存され、先の月にも引き継がれます。
+        {year}年{month}月の給与から適用します。入力内容は自動で保存され、以降の月にも引き継がれます。
       </Typography>
 
       <Section title="給与の月と支給日"><PayMonthSetting /></Section>

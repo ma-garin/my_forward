@@ -31,13 +31,13 @@ export default function FixedInventoryCard({ fromYm, rev }) {
       <Collapse in={open} unmountOnExit>
         <CardContent sx={{ px: 2, py: 1.5, '&:last-child': { pb: 1.5 } }}>
           <Typography variant="caption" color="text.secondary">
-            クレカタブの固定費・今後 12 ヶ月ぶん・月あたり ¥{fmt(data.monthlyAverage)}
+            クレカタブの固定費・今後 12 ヶ月分・月平均 ¥{fmt(data.monthlyAverage)}
           </Typography>
 
           {ups > 0 && (
             <Box sx={{ mt: 1, p: 1, borderRadius: 1, bgcolor: 'var(--tint-orange)' }}>
               <Typography variant="caption" fontWeight={700} sx={{ display: 'block' }}>
-                この 3 ヶ月に値上げされた項目
+                直近 3 ヶ月に値上げされた項目
               </Typography>
               {data.increases.map((c, i) => (
                 <Typography key={`${c.id}-${i}`} variant="caption" sx={{ display: 'block' }}>

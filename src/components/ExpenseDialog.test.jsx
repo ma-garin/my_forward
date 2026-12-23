@@ -35,7 +35,7 @@ describe('固定費に足りないものがあるとき', () => {
     const { onSave, onClose } = setup({ isFixed: true, initial: FIXED })
     choose('繰り返し', 'N ヶ月ごと')
     save()
-    expect(screen.getByText('支払う月を 1 つ選んでください')).toBeInTheDocument()
+    expect(screen.getByText('支払い月を 1 つ選択してください')).toBeInTheDocument()
     expect(onSave).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
 
@@ -48,7 +48,7 @@ describe('固定費に足りないものがあるとき', () => {
     const { onSave } = setup({ isFixed: true, initial: FIXED })
     choose('繰り返し', '特定月のみ')
     save()
-    expect(screen.getByText('支払う月を選んでください')).toBeInTheDocument()
+    expect(screen.getByText('支払い月を選択してください')).toBeInTheDocument()
     expect(onSave).not.toHaveBeenCalled()
 
     fill('対象月', '2026-04')
@@ -56,7 +56,7 @@ describe('固定費に足りないものがあるとき', () => {
     expect(onSave.mock.calls[0][0]).toMatchObject({ recurrence: 'once', targetYm: '2026-04', startYm: undefined, endYm: undefined })
   })
 
-  it('特定月のみを毎月に変えると、その月からになる（過去の月に入らない）', () => {
+  it('特定月のみを毎月に変更すると、その月からになる（過去の月に入らない）', () => {
     const { onSave } = setup({ isFixed: true, initial: { ...FIXED, recurrence: 'once', startYm: undefined, targetYm: '2026-04' } })
     choose('繰り返し', '毎月')
     save()
@@ -65,7 +65,7 @@ describe('固定費に足りないものがあるとき', () => {
 
   it('開いた直後は理由を出さない', () => {
     setup({ isFixed: true })
-    expect(screen.queryByText(/入れてください|選んでください/)).toBeNull()
+    expect(screen.queryByText(/入力してください|選択してください/)).toBeNull()
   })
 })
 
@@ -81,7 +81,7 @@ describe('固定費の支払日と終了月', () => {
     const { onSave } = setup({ isFixed: true, initial: { ...FIXED, startYm: '2026-04' } })
     fill('終了月', '2026-03')
     save()
-    expect(screen.getByText('開始年月（2026/04）より前にはできません')).toBeInTheDocument()
+    expect(screen.getByText('開始年月（2026/04）より前の年月は指定できません')).toBeInTheDocument()
     expect(onSave).not.toHaveBeenCalled()
 
     fill('終了月', '2026-11')
@@ -101,8 +101,8 @@ describe('固定費の金額を変えたとき', () => {
   it('既定は見ている月から。過去の月も直すこともできる', () => {
     const { onSave } = setup({ isFixed: true, initial: FIXED })
     setAmount('8', '00', '0')
-    expect(screen.getByLabelText(/月から変更（過去はそのまま）$/)).toBeChecked()
-    fireEvent.click(screen.getByLabelText('過去の月もすべて直す'))
+    expect(screen.getByLabelText(/月から変更（過去の月は変更しない）$/)).toBeChecked()
+    fireEvent.click(screen.getByLabelText('過去の月もすべて変更'))
     save()
     expect(onSave.mock.calls[0][0]).toMatchObject({ amount: 8000, scope: 'all' })
   })
@@ -125,9 +125,9 @@ describe('固定費の支払い元・繰り返し方を変えたとき', () => {
   it('支払い元を変えたら、いつからかを聞く', () => {
     const { onSave } = setup({ isFixed: true, cardId: 'jcb', initial: FIXED })
     press('VISA')
-    expect(screen.getByText('支払い元をいつから変えますか')).toBeInTheDocument()
+    expect(screen.getByText('支払い元の変更をいつから適用しますか')).toBeInTheDocument()
     setAmount('8', '00', '0')
-    expect(screen.getByText('支払い元と金額をいつから変えますか')).toBeInTheDocument()
+    expect(screen.getByText('支払い元と金額の変更をいつから適用しますか')).toBeInTheDocument()
     save()
     expect(onSave.mock.calls[0][0]).toMatchObject({ cardId: 'smbc', amount: 8000, scope: 'from' })
   })
@@ -137,8 +137,8 @@ describe('固定費の支払い元・繰り返し方を変えたとき', () => {
     choose('繰り返し', 'N ヶ月ごと')
     expect(screen.queryByRole('radio')).toBeNull()
     fill('基準月', YM)
-    expect(screen.getByText('繰り返し方をいつから変えますか')).toBeInTheDocument()
-    fireEvent.click(screen.getByLabelText('過去の月もすべて直す'))
+    expect(screen.getByText('繰り返しの設定の変更をいつから適用しますか')).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('過去の月もすべて変更'))
     save()
     expect(onSave.mock.calls[0][0]).toMatchObject({ recurrence: 'interval', scope: 'all' })
   })
@@ -183,8 +183,8 @@ describe('保存', () => {
     const { onSave } = setup({ initial: { date: todayStr() } })
     fill('日付', '')
     save()
-    expect(screen.getByText('日付を選んでください')).toBeInTheDocument()
-    expect(screen.getByText('1 円以上の金額を入れてください')).toBeInTheDocument()
+    expect(screen.getByText('日付を選択してください')).toBeInTheDocument()
+    expect(screen.getByText('1 円以上の金額を入力してください')).toBeInTheDocument()
     expect(onSave).not.toHaveBeenCalled()
   })
 
@@ -227,16 +227,16 @@ describe('通知の下書き', () => {
   })
 })
 
-describe('この後の残り', () => {
+describe('登録後の残額', () => {
   it('編集では元の額との差だけ動き、振替にすると消える', () => {
     saveLivingUnit(20000)
     saveLimit('cash', 50000)
     saveVar('cash', YM, [VAR])
     setup({ initial: VAR })
     setAmount('3', '00', '0')
-    expect(screen.getByText(/今週の生活費/)).toHaveTextContent('残り ¥19,000 → ¥17,000')
-    expect(screen.getByText(/今月の上限/)).toHaveTextContent('残り ¥49,000 → ¥47,000')
-    fireEvent.click(screen.getByRole('button', { name: 'チャージ・移動（数えない）', hidden: true }))
+    expect(screen.getByText(/今週の生活費/)).toHaveTextContent('残額 ¥19,000 → ¥17,000')
+    expect(screen.getByText(/今月の上限/)).toHaveTextContent('残額 ¥49,000 → ¥47,000')
+    fireEvent.click(screen.getByRole('button', { name: 'チャージ（支出に含めない）', hidden: true }))
     expect(screen.queryByText(/今週の生活費/)).toBeNull()
   })
 })

@@ -38,13 +38,13 @@ export default class ErrorBoundary extends Component {
           <CardContent>
             <Typography fontWeight={700} sx={{ mb: 1 }}>{this.props.name}を表示できませんでした</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              記録は端末に残っています。もう一度開いても直らないときは、先にデータを書き出してください。
+              記録は端末に保存されています。再表示しても改善しない場合は、先にデータを書き出してください。
             </Typography>
             <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 2, wordBreak: 'break-word' }}>
               {String(this.state.error?.message ?? this.state.error)}
             </Typography>
             <Stack direction="row" gap={1}>
-              <Button variant="contained" disableElevation onClick={this.retry}>もう一度開く</Button>
+              <Button variant="contained" disableElevation onClick={this.retry}>再表示</Button>
               <Button variant="outlined" onClick={() => exportBackup()}>データを書き出す</Button>
             </Stack>
           </CardContent>

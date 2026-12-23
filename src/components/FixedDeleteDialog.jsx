@@ -34,29 +34,29 @@ export default function FixedDeleteDialog({ target, ym, onClose, onDone, removeI
     trySave(() => {
       const { list, undo } = removeItem({ id: item.id, cardId, lastYm: endYm })
       onDone(list)
-      toastUndo(endYm ? `「${name}」を${ymLabel(endYm)}で終了しました` : `「${name}」を削除しました`,
+      toastUndo(endYm ? `「${name}」の${ymLabel(ym)}以降を削除しました` : `「${name}」を削除しました`,
         () => trySave(() => onDone(undo())))
     })
   }
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xs">
-      <DialogTitle sx={{ fontSize: 16 }}>「{name}」をやめますか？</DialogTitle>
+      <DialogTitle sx={{ fontSize: 16 }}>「{name}」を削除しますか？</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary">
           {canEnd
-            ? `解約したときは「${ymLabel(ym)}からやめる」を選ぶと、過去の月の合計は変わりません。`
-            : '過去の支払いが無いので、丸ごと削除します。'}
+            ? `解約した場合は「${ymLabel(ym)}以降を削除」を選択してください。過去の月の合計は変わりません。`
+            : '過去の支払いがないため、すべて削除します。'}
         </Typography>
       </DialogContent>
       <DialogActions sx={{ flexDirection: 'column', alignItems: 'stretch', gap: 1, px: 3, pb: 2, '& > :not(style)': { ml: 0 } }}>
         {canEnd && (
           <Button variant="contained" disableElevation sx={{ minHeight: 40 }} onClick={() => remove(lastYm)}>
-            {ymLabel(ym)}からやめる
+            {ymLabel(ym)}以降を削除
           </Button>
         )}
         <Button color="error" variant={canEnd ? 'text' : 'contained'} disableElevation sx={{ minHeight: 40 }} onClick={() => remove()}>
-          {canEnd ? '過去の月からも消す' : '削除する'}
+          {canEnd ? '過去の月も含めて削除' : '削除する'}
         </Button>
         <Button color="inherit" sx={{ minHeight: 40 }} onClick={onClose}>キャンセル</Button>
       </DialogActions>

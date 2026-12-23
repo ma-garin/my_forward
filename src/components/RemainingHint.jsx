@@ -8,7 +8,7 @@ function Row({ label, before, after }) {
   return (
     <Typography variant="caption" component="p" noWrap
       sx={{ fontSize: 12, color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>
-      {label} 残り{' '}
+      {label} 残額{' '}
       <Box component="span" sx={{ color: before < 0 && before === after ? 'error.main' : 'inherit' }}>{yen(before)}</Box>
       {after !== before && (
         <>
@@ -27,7 +27,7 @@ function Line({ entered, items }) {
   return (
     <Box aria-live="polite" sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1, fontSize: 12, lineHeight: 1.5,
       color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>
-      <span>{entered ? 'この後の残り' : '今の残り'}</span>
+      <span>{entered ? '登録後の残額' : '現在の残額'}</span>
       {items.map(([label, amount]) => (
         <span key={label}>
           {label}{' '}
@@ -39,7 +39,7 @@ function Line({ entered, items }) {
 }
 
 /**
- * 金額を打った時点の「この後の残り」。
+ * 金額を打った時点の「登録後の残額」。
  *
  * 記録を読むのは開いたとき（とカード・請求月を変えたとき）だけ。読み直したい
  * ときは key を変える。

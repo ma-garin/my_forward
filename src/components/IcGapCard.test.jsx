@@ -27,10 +27,10 @@ describe('チャージと記録の差のカード', () => {
   it('残高が無いうちは差だけを出し、登録ではなく残高の入力を勧める', () => {
     seed(6000, 1800)
     show('suica')
-    expect(screen.getByText('差 ¥4,200')).toBeInTheDocument()
+    expect(screen.getByText('差額 ¥4,200')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /として登録/ })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '今の残高を入力' }))
-    expect(screen.getByText('Suica の今の残高')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '現在の残高を入力' }))
+    expect(screen.getByText('Suica の現在の残高')).toBeInTheDocument()
   })
 
   it('未記録分を登録でき、知らせから元に戻せる', () => {
@@ -40,7 +40,7 @@ describe('チャージと記録の差のカード', () => {
     expect(screen.getByText('未記録 ¥3,000')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: '¥3,000 を交通費として登録' }))
-    expect(screen.getByText('記録が揃っています')).toBeInTheDocument()
+    expect(screen.getByText('未記録の金額はありません')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /として登録/ })).toBeNull()
     expect(loadVar('suica', ym)).toHaveLength(2)
     expect(onChanged).toHaveBeenCalledTimes(1)
@@ -56,6 +56,6 @@ describe('チャージと記録の差のカード', () => {
     const { rerender } = render(<IcGapCard cardId="suica" />)
     act(() => { saveVar('suica', ym, [{ id: 'r', name: '電車', amount: 5000, category: '交通費', date: today }]) })
     rerender(<IcGapCard cardId="suica" />)
-    expect(screen.getByText('差 ¥1,000')).toBeInTheDocument()
+    expect(screen.getByText('差額 ¥1,000')).toBeInTheDocument()
   })
 })

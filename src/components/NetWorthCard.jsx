@@ -28,7 +28,7 @@ function AccountRow({ account, onClick }) {
       <Box sx={{ minWidth: 0 }}>
         <Typography noWrap fontSize={13}>{account.name}</Typography>
         <Typography fontSize={11} color={date && !date.stale ? 'text.secondary' : 'warning.main'}>
-          {date ? `${date.label} の値` : 'いつの値か分かりません'}
+          {date ? `${date.label} 時点` : '更新日不明'}
         </Typography>
       </Box>
       <Typography fontSize={13} fontWeight={600} sx={NUM_SX}>¥{fmt(account.balance)}</Typography>
@@ -69,7 +69,7 @@ function AccountDialog({ account, onSave, onDelete, onClose }) {
             onChange={(v) => { setBalance(v); setEntered(true) }} />
           {account && (
             <Typography variant="caption" color="text.secondary">
-              額が変わっていなければ、そのまま保存すると今日の残高として記録します。
+              金額に変更がない場合は、そのまま保存すると今日の残高として記録します。
             </Typography>
           )}
         </Stack>
@@ -149,16 +149,16 @@ export default function NetWorthCard({ onChanged = () => {} }) {
         {accounts.length === 0 ? (
           <Stack alignItems="center" gap={1} sx={{ py: 1 }}>
             <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>
-              口座（銀行・現金）の残高を入れると、純資産と、カードの引き落としに足りるかが出ます
+              口座（銀行・現金）の残高を入力すると、純資産と、カードの引き落としに対する過不足を表示します
             </Typography>
-            <Button variant="outlined" sx={{ minHeight: 40 }} onClick={() => setEditing({})}>残高を入れる</Button>
+            <Button variant="outlined" sx={{ minHeight: 40 }} onClick={() => setEditing({})}>残高を入力</Button>
           </Stack>
         ) : (
           <>
             {accounts.map((a) => <AccountRow key={a.id} account={a} onClick={() => setEditing(a)} />)}
             {hasStale && (
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', py: 0.5 }}>
-                残高が古くなっています。口座を押すと今の額に直せます
+                残高の更新から日数が経過しています。口座をタップすると、現在の金額に変更できます
               </Typography>
             )}
             <Divider sx={{ my: 0.75 }} />

@@ -155,12 +155,12 @@ describe('給与タブ: 変えたらその場で保存する', () => {
     const before = takeHome()
 
     startEditing()
-    const check = screen.getByRole('checkbox', { name: '資格手当に所得税・雇用保険がかかる' })
+    const check = screen.getByRole('checkbox', { name: '資格手当は所得税・雇用保険の対象' })
     expect(check).not.toBeChecked()
     fireEvent.click(check)
     expect(loadSalaryMonth('2026-10').payItems[0].taxable).toBe(true)
     expect(takeHome()).toBeLessThan(before)
-    fireEvent.click(screen.getByRole('button', { name: '編集を終わる' }))
+    fireEvent.click(screen.getByRole('button', { name: '編集を終了' }))
     expect(screen.queryByText('所得税・雇用保険の対象外として計算')).toBeNull()
   })
 
@@ -199,10 +199,10 @@ describe('給与タブ: 賞与', () => {
     expect(after.bonus).toBe(450000)
     expect(after.income - before).toBe(450000)
     expect(monthlyBalance('2026-12').bonus).toBe(0)
-    expect(screen.getByText('ほかに冬賞与の手取り ¥450,000')).toBeInTheDocument()
+    expect(screen.getByText('別途 冬賞与の手取り ¥450,000')).toBeInTheDocument()
   })
 
-  it('数える月を当月に変えると、入れた額ごと 12 月に移る', () => {
+  it('数える月を当月に変更すると、入れた額ごと 12 月に移る', () => {
     saveSalaryMonth('2026-11', { ...loadSalaryMonth('2026-11'), bonusTakeHome: '450000' })
     render(<SalarySimulation />)
     next()
@@ -274,7 +274,7 @@ describe('給与タブ: 表示', () => {
   it('残業単価は、どう決めた額かが分かる', () => {
     render(<SalarySimulation />)
     // 300,000 ÷ 154.8 × 1.25 = 2,422.48…
-    expect(screen.getByText(/自動計算の ¥2,422 を使っています/)).toBeInTheDocument()
+    expect(screen.getByText(/自動計算の ¥2,422 を使用しています/)).toBeInTheDocument()
     expect(screen.queryByText(/四捨五入なら/)).toBeNull()
   })
 
@@ -282,14 +282,14 @@ describe('給与タブ: 表示', () => {
     // 301,000 ÷ 154.8 × 1.25 = 2,430.55…
     saveSalaryMonth('2026-10', { ...loadSalaryMonth('2026-10'), fixed: { ...FIXED, shokunokyuu: 301000 } })
     render(<SalarySimulation />)
-    expect(screen.getByText(/自動計算の ¥2,430 .*四捨五入なら ¥2,431 です/)).toBeInTheDocument()
+    expect(screen.getByText(/自動計算の ¥2,430 .*四捨五入する会社の場合は ¥2,431 です/)).toBeInTheDocument()
   })
 
   it('給与が 0 円なら、何をすればよいかを出す', () => {
     localStorage.clear()
     render(<SalarySimulation />)
-    expect(screen.getByText('給与設定で基本給を入れると手取りを計算します')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '基本給を入れる' }))
+    expect(screen.getByText('給与設定で基本給を入力すると、手取りを計算します')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '基本給を入力' }))
     expect(screen.getByLabelText('基本給')).toBeInTheDocument()
   })
 })

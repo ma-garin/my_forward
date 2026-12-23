@@ -83,16 +83,16 @@ function BalanceDialog({ cardId, current, onClose }) {
   const clear = () => { clearIcBalance(cardId); onClose() }
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xs">
-      <DialogTitle sx={{ fontSize: 16 }}>{CARDS[cardId]?.shortName} の今の残高</DialogTitle>
+      <DialogTitle sx={{ fontSize: 16 }}>{CARDS[cardId]?.shortName} の現在の残高</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          アプリで今見えている残高を入れてください。
+          アプリに表示されている現在の残高を入力してください。
         </Typography>
         <AmountField label="残高" value={value} onChange={setValue} allowZero />
       </DialogContent>
       <DialogActions>
         {current !== null && (
-          <Button color="inherit" onClick={clear} sx={{ mr: 'auto', minHeight: 40 }}>残高を消す</Button>
+          <Button color="inherit" onClick={clear} sx={{ mr: 'auto', minHeight: 40 }}>残高を削除</Button>
         )}
         <Button color="inherit" onClick={onClose} sx={{ minHeight: 40 }}>キャンセル</Button>
         <Button variant="contained" disableElevation disabled={value === ''} onClick={save} sx={{ minHeight: 40 }}>
@@ -109,10 +109,10 @@ function Result({ data, onEditBalance, onRegister, category }) {
   if (gap <= 0) {
     return (
       <Box sx={{ mt: 1.5 }}>
-        <Typography sx={{ fontSize: 14, fontWeight: 700, color: 'success.main' }}>記録が揃っています</Typography>
+        <Typography sx={{ fontSize: 14, fontWeight: 700, color: 'success.main' }}>未記録の金額はありません</Typography>
         {gap < 0 && (
           <Typography sx={CAPTION_SX}>
-            記録と残高のほうが ¥{fmt(-gap)} 多くなっています。現金などでチャージした分は、ここには入りません。
+            記録と残高の合計が、チャージを ¥{fmt(-gap)} 上回っています。現金などでのチャージは、ここには含まれません。
           </Typography>
         )}
       </Box>
@@ -123,15 +123,15 @@ function Result({ data, onEditBalance, onRegister, category }) {
   const formula = `¥${fmt(charged)} − ¥${fmt(recorded)}${balance === null ? '' : ` − ¥${fmt(balance)}`}`
   return (
     <Box sx={{ mt: 1.5 }}>
-      <Typography sx={{ fontSize: 16, fontWeight: 700 }}>{known ? '未記録' : '差'} ¥{fmt(gap)}</Typography>
+      <Typography sx={{ fontSize: 16, fontWeight: 700 }}>{known ? '未記録' : '差額'} ¥{fmt(gap)}</Typography>
       <Typography sx={CAPTION_SX}>
         {formula}
-        {balance === null && '。今の残高を入れると、記録していない額が分かります。'}
-        {stale && `。残高は ${dayLabel(balanceAt)} の値で、そのあとにチャージの記録が増えています。今の残高を入れ直してください。`}
+        {balance === null && '。現在の残高を入力すると、未記録の金額を計算します。'}
+        {stale && `。残高は ${dayLabel(balanceAt)} 時点の値です。その後にチャージの記録が追加されているため、現在の残高を再入力してください。`}
       </Typography>
       <Button fullWidth variant="contained" disableElevation sx={{ mt: 1, minHeight: 44 }}
         onClick={known ? onRegister : onEditBalance}>
-        {known ? `¥${fmt(gap)} を${category}として登録` : '今の残高を入力'}
+        {known ? `¥${fmt(gap)} を${category}として登録` : '現在の残高を入力'}
       </Button>
     </Box>
   )

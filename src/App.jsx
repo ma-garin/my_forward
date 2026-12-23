@@ -106,7 +106,7 @@ function AppInner() {
   // 変わるので、黙って動かさない
   useEffect(() => {
     if (placedAtStartup > 0) {
-      toast(`日付と違う月に入っていた ${placedAtStartup}件を、正しい請求月へ移しました`, { severity: 'info', duration: 10000 })
+      toast(`日付と請求月が一致していなかった ${placedAtStartup}件を、正しい請求月に移動しました`, { severity: 'info', duration: 10000 })
     }
   }, [])
 
@@ -252,7 +252,7 @@ function AppInner() {
       const index = activeRef.current
       if (!signals[index].fire() && elsewhere) refreshIfChanged(index)
     } else if (elsewhere && !action.undo && from.tab !== activeRef.current) {
-      // 「見る」は行き先のあるタブを開く
+      // 「表示」は行き先のあるタブを開く
       closeScreens(() => showTab(from.tab))
     }
   }, [signals, refreshIfChanged, showTab, closeScreens])

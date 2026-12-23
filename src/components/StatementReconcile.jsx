@@ -42,8 +42,8 @@ export default function StatementReconcile({ cardId, ym, recorded }) {
   const hint = matched
     ? '記録と請求が一致しています'
     : diff > 0
-      ? '請求のほうが多いです。登録していない支払いがないか確かめてください'
-      : '記録のほうが多いです。二重に入れたか、まだ請求に載っていない支払いがあります'
+      ? '請求額が記録を上回っています。未登録の支払いがないか確認してください'
+      : '記録が請求額を上回っています。二重登録、または請求に未反映の支払いがあります'
 
   return (
     <Card sx={{ mb: 1.5 }}>
@@ -83,13 +83,13 @@ export default function StatementReconcile({ cardId, ym, recorded }) {
 
         {statement === null ? (
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1, fontSize: 11 }}>
-            カード明細の請求額を入れると、記録との差が出ます
+            カード明細の請求額を入力すると、記録との差額を表示します
           </Typography>
         ) : (
           <Box sx={{ mt: 1.25, py: 0.75, px: 1, borderRadius: 1,
             bgcolor: matched ? 'var(--tint-green)' : 'var(--tint-red)' }}>
             <Stack direction="row" alignItems="baseline" justifyContent="space-between">
-              <Typography variant="caption" sx={{ fontWeight: 700, color: diffColor }}>差</Typography>
+              <Typography variant="caption" sx={{ fontWeight: 700, color: diffColor }}>差額</Typography>
               <Typography variant="subtitle2" sx={{ fontWeight: 700, color: diffColor }}>
                 {diff === 0 ? '¥0' : diff > 0 ? `+${yen(diff)}` : `−${yen(-diff)}`}
               </Typography>

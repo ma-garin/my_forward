@@ -130,7 +130,7 @@ async function writeBackup(prefix, now) {
     await Promise.all(stale.map((old) => Filesystem.deleteFile({ path: `${FOLDER}/${old}`, directory: DIR })))
   } catch (e) {
     // 新しい控えは取れている。片付けは次に取るときにまたやる
-    console.warn('古い控えを片付けられませんでした', e)
+    console.warn('古い控えを削除できませんでした', e)
   }
   return name
 }
@@ -153,7 +153,7 @@ export async function runAutoBackup(now = new Date()) {
     return name
   } catch (e) {
     // 控えが取れなくても家計簿としては動くので、画面は止めない
-    console.warn('自動バックアップを取れませんでした', e)
+    console.warn('自動バックアップを作成できませんでした', e)
     return null
   }
 }
@@ -183,7 +183,7 @@ export async function findRestorable() {
       const parsed = parseBackup(await readBackup(name))
       if (hasRecords(parsed.data)) return { name, parsed }
     } catch (e) {
-      console.warn(`控えを読めませんでした: ${name}`, e)
+      console.warn(`控えを読み取れませんでした: ${name}`, e)
     }
   }
   return null

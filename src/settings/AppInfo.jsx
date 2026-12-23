@@ -27,22 +27,22 @@ const isNative = Capacitor.isNativePlatform()
 /** データの扱い。実際にやっていることだけを書く（安全かどうかの判断に使われる） */
 const DATA_POLICY = [
   {
-    icon: StorageIcon, title: '記録は端末の中だけ',
-    text: `家計や給与の記録は、この端末の${isNative ? 'アプリ' : 'ブラウザ'}の中にだけ保存します。${isNative ? 'アプリの削除' : 'ブラウザのデータ消去'}で消えるので、データ管理からの書き出しをおすすめします。`,
+    icon: StorageIcon, title: '記録は端末内にのみ保存',
+    text: `家計や給与の記録は、この端末の${isNative ? 'アプリ' : 'ブラウザ'}内にのみ保存します。${isNative ? 'アプリの削除' : 'ブラウザのデータ消去'}で失われるため、データ管理からの書き出しをおすすめします。`,
   },
   {
-    icon: WifiOffIcon, title: isNative ? '通信は「更新を確認」を押したときだけ' : '記録は通信で送りません',
+    icon: WifiOffIcon, title: isNative ? '通信は「更新を確認」を押したときのみ' : '記録は送信しません',
     text: isNative
-      ? '新しい版があるかを調べ、「更新」を押したときに取り込みます。記録は送りません。それ以外の操作は電波が無くても使えます。'
-      : '通信するのは、アプリそのものを読み込むときと新しい版に入れ替えるときだけです。一度開けば電波が無くても使えます。',
+      ? '新しいバージョンの有無を確認し、「更新」を押したときにダウンロードします。記録は送信しません。その他の操作はオフラインで使用できます。'
+      : '通信するのは、アプリ本体の読み込み時と、新しいバージョンへの更新時のみです。一度開けば、オフラインでも使用できます。',
   },
   {
     icon: LockOpenIcon, title: '書き出したファイルは暗号化されていません',
-    text: 'データ管理で書き出したファイルは、開けば誰でも中身を読めます。給与や口座の残高も入るので、置き場所や送り先に気をつけてください。',
+    text: 'データ管理で書き出したファイルは、第三者でも内容を閲覧できます。給与や口座残高を含むため、保管場所と送信先に注意してください。',
   },
   ...(isNative ? [{
     icon: CloudOutlinedIcon, title: 'Android のクラウドバックアップ',
-    text: '端末の画面ロックで暗号化できるときだけ、Android の機能で Google アカウントに控えが残ります。取り込んだ通知の文は含めません。',
+    text: '端末の画面ロックで暗号化できる場合のみ、Android の機能で Google アカウントに控えが保存されます。取り込んだ通知の本文は含みません。',
   }] : []),
 ]
 
@@ -119,7 +119,7 @@ function UpdateSection() {
       </Button>
       <Typography variant="caption" color={isUpdateCheckDue() ? 'warning.main' : 'text.secondary'}
         sx={{ display: 'block', mt: 0.5, fontSize: 11 }}>
-        {lastCheck ? `前回の確認: ${lastCheck.getMonth() + 1}/${lastCheck.getDate()}` : 'まだ確認していません'}
+        {lastCheck ? `前回の確認: ${lastCheck.getMonth() + 1}/${lastCheck.getDate()}` : '前回の確認: なし'}
       </Typography>
 
       {state?.error && (
@@ -138,7 +138,7 @@ function UpdateSection() {
 
       {result?.unknown && (
         <Alert severity="warning" sx={{ mt: 1, fontSize: 12 }} action={updateButton}>
-          ビルド番号を判定できませんでした（最新: {result.tag || '不明'}）。手元でビルドした版の可能性があります。
+          ビルド番号を判定できませんでした（最新: {result.tag || '不明'}）。正式に公開されたビルドではない可能性があります。
         </Alert>
       )}
 
@@ -163,7 +163,7 @@ function UpdateSection() {
 
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1, fontSize: 11 }}>
         上書きインストールされ、データはそのまま残ります。
-        うまくいかないときは <Link href={APK_URL} target="_blank" rel="noreferrer">APK を直接ダウンロード</Link> できます。
+        更新できない場合は、<Link href={APK_URL} target="_blank" rel="noreferrer">APK を直接ダウンロード</Link>してください。
       </Typography>
 
       <Divider sx={{ mt: 2 }} />

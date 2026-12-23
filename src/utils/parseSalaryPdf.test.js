@@ -38,7 +38,7 @@ describe('PDF を読む部品が取れないとき', () => {
     expect(opened).toBe(2)
   })
 
-  it('文字コード表が取れなければ、「画像だけのPDF」と言わず読み直しを求める', async () => {
+  it('文字コード表が取れなければ、「画像のみのPDF」と言わず読み直しを求める', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false })))
     pdf.open = ({ BinaryDataFactory }) => docOf(async () => {
       // pdf.js は失敗しても文字を捨てて先へ進む
@@ -51,7 +51,7 @@ describe('PDF を読む部品が取れないとき', () => {
 
 it('pdf.js の英語のエラーをそのまま見せない', async () => {
   pdf.open = () => { throw new Error('Bad end offset: 12') }
-  expect(await parseMultiplePdfs(files('a.pdf'))).toMatchObject({ errors: ['a.pdf: 読めませんでした'], needsReload: false })
+  expect(await parseMultiplePdfs(files('a.pdf'))).toMatchObject({ errors: ['a.pdf: 読み取れませんでした'], needsReload: false })
   pdf.open = () => docOf(async () => [])
-  expect((await parseMultiplePdfs(files('a.pdf'))).errors[0]).toContain('画像だけのPDF')
+  expect((await parseMultiplePdfs(files('a.pdf'))).errors[0]).toContain('画像のみのPDF')
 })

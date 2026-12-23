@@ -9,7 +9,7 @@ const base = { cardId: 'cash', ym: '2026-12', category: '食費', now }
 
 beforeEach(() => localStorage.clear())
 
-describe('この後の残り — 今週の生活費', () => {
+describe('登録後の残額 — 今週の生活費', () => {
   beforeEach(() => {
     saveLivingUnit(20000)
     saveVar('cash', '2026-12', [row({ amount: 12300 })])
@@ -42,7 +42,7 @@ describe('この後の残り — 今週の生活費', () => {
   })
 })
 
-describe('この後の残り — カードの上限', () => {
+describe('登録後の残額 — カードの上限', () => {
   it('4. 残り 16,000 から 20,000 引く。上限が無いカードは行を出さない', () => {
     saveLimit('jcb', 100000)
     saveVar('jcb', '2026-12', [row({ amount: 84000, category: '衣類' })])
@@ -54,7 +54,7 @@ describe('この後の残り — カードの上限', () => {
   })
 })
 
-describe('この後の残り — 編集', () => {
+describe('登録後の残額 — 編集', () => {
   const original = { ...row({ amount: 1000 }), cardId: 'cash', ym: '2026-12' }
   beforeEach(() => {
     saveLivingUnit(20000)

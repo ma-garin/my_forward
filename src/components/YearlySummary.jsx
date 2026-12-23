@@ -76,7 +76,7 @@ export default function YearlySummary({ year, cardId, version }) {
           </Stack>
           {summary?.partial && (
             <Typography sx={{ mt: 0.5, fontSize: 11, color: 'text.secondary' }}>
-              まだ来ていない月は合計に入れていません
+              未到来の月は合計に含めていません
             </Typography>
           )}
         </CardContent>

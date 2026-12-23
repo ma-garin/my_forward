@@ -115,7 +115,7 @@ describe('年収の集め方', () => {
     expect(furusatoLimit(2026, AUTUMN)).toEqual({ ...full, filledMonths: 3 })
   })
 
-  it('社会保険料が読めない賞与は、支給額の 15% で見積もる', () => {
+  it('社会保険料を読み取れない賞与は、支給額の 15% で見積もる', () => {
     saveExtra([
       ...months(12).map((m) => salarySlip(2026, m)), { ...bonusSlip(2026, 6), pension: null }, bonusSlip(2026, 12),
     ])
