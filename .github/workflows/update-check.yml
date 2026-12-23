@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: update-check-${{ github.ref }}
+  group: update-check-87-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -20,9 +20,9 @@ jobs:
         # どれも配布された APK を、アプリの中の「更新を確認」から入れる。
         #   a … 1 つ前の版から / b … 12/22 より前の最後の版から / data … 同じく、保存されうる全種類の架空データで
         include:
-        # a・b は 1 回目で確かめ終えた。data は、更新の前にエミュレータが落ちたので 2 台でやり直す
-          - { name: data1, from: 83, to: 88, seed: '.github/update-check/seed.json', ref: '' }
-          - { name: data2, from: 83, to: 88, seed: '.github/update-check/seed.json', ref: '' }
+        # 1 回目は、検査機の名前解決が api.github.com を 127.0.0.2 に向けていて、エミュレータからだけつながらなかった
+          - { name: a1, from: 87, to: 88, seed: '', ref: '' }
+          - { name: a2, from: 87, to: 88, seed: '', ref: '' }
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -78,6 +78,12 @@ jobs:
             "$SIGNER" sign --ks throwaway.p12 --ks-pass pass:throwaway --min-sdk-version 24 "$n.apk"
           done
 
+      - name: Show how this machine resolves the host
+        run: |
+          getent ahosts api.github.com | head -4 || true
+          grep -n github /etc/hosts || echo 'hosts に github の行は無い'
+          grep -v '^#' /etc/resolv.conf || true
+
       - name: Start emulator
         env:
           ANDROID_AVD_HOME: ${{ runner.temp }}/avd
@@ -91,7 +97,7 @@ jobs:
           yes | "$TOOLS/sdkmanager" --install emulator platform-tools "$IMAGE" > /dev/null
           echo no | "$TOOLS/avdmanager" create avd --force --name phone --package "$IMAGE" --device pixel_6
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+            -gpu swiftshader_indirect -memory 4096 -dns-server 8.8.8.8,1.1.1.1 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           ADB="$ANDROID_HOME/platform-tools/adb"
           if ! timeout 420 "$ADB" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'; then
             tail -50 "$RUNNER_TEMP/emulator.log"
