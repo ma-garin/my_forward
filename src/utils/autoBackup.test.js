@@ -142,7 +142,7 @@ describe('控えを取る', () => {
 })
 
 // ネイティブ側（SaveFilePlugin）が、書けたと確かめられず、元にも戻せなかったときに残す
-describe('書き出しで上書きしたファイルの、元の中身', () => {
+describe('書き出しで上書きしたファイルの、元の内容', () => {
   const kept = (day) => `myforward_kept_2026-12-${day}_090000.json`
   const body = JSON.stringify({ cc_fixed_jcb: RECORD })
 

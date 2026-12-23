@@ -274,7 +274,7 @@ function ResultCard({ ym, breakdown, gross, bonus, bonusLabel }) {
         </Typography>
         {bonus > 0 && (
           <Typography variant="caption" sx={{ opacity: .8, display: 'block' }}>
-            ほかに{bonusLabel}の手取り ¥{fmt(bonus)}
+            別途 {bonusLabel}の手取り ¥{fmt(bonus)}
           </Typography>
         )}
       </CardContent>
@@ -287,13 +287,13 @@ function EmptyResultCard({ onStart }) {
     <Card sx={{ mb: 2 }}>
       <CardContent sx={{ px: 2, py: 2, '&:last-child': { pb: 2 } }}>
         <Typography variant="body2" fontWeight={600}>
-          給与設定で基本給を入れると手取りを計算します
+          給与設定で基本給を入力すると、手取りを計算します
         </Typography>
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-          右上の歯車から「給与設定」を開くか、この画面でも入れられます。
+          右上の設定から「給与設定」を開くか、この画面で入力できます。
         </Typography>
         {isCardVisible('sal.pay') && (
-          <Button variant="contained" onClick={onStart} sx={{ mt: 1, minHeight: 40 }}>基本給を入れる</Button>
+          <Button variant="contained" onClick={onStart} sx={{ mt: 1, minHeight: 40 }}>基本給を入力</Button>
         )}
       </CardContent>
     </Card>
@@ -327,14 +327,14 @@ function BonusCard({ ym, cycle, onChanged, onOpenMonth }) {
     <SectionCard title={cycle.label}>
       {cycle.targetYm === ym ? (
         <SalaryAmountField label="賞与の手取り" value={amount}
-          note={`${ymLabel(ym)}の家計の収入に足します。`}
+          note={`${ymLabel(ym)}の家計の収入に加算します。`}
           onCommit={(n) => { if (n !== amount) saveBonus(cycle, n > 0 ? String(n) : ''); onChanged() }} />
       ) : (
         <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} sx={{ py: 0.75 }}>
           <Typography variant="body2">
             {amount > 0
-              ? `¥${fmt(amount)} を ${monthOf(cycle.targetYm)}月の収入に数えています`
-              : `${monthOf(cycle.targetYm)}月の画面で入れます`}
+              ? `¥${fmt(amount)} を ${monthOf(cycle.targetYm)}月の収入に計上しています`
+              : `${monthOf(cycle.targetYm)}月の画面で入力します`}
           </Typography>
           <Button onClick={() => onOpenMonth(cycle.targetYm)} sx={{ minHeight: 40, flexShrink: 0 }}>
             {monthOf(cycle.targetYm)}月を開く
@@ -343,10 +343,10 @@ function BonusCard({ ym, cycle, onChanged, onOpenMonth }) {
       )}
       <Divider sx={{ my: 1 }} />
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.75 }}>
-        賞与をどちらの月の収入に数えるか（毎年この設定を使います）
+        賞与を計上する月（毎年この設定を使用します）
       </Typography>
       <ToggleButtonGroup exclusive fullWidth value={cycle.mode} onChange={changeMode}
-        aria-label={`${cycle.label}を数える月`}
+        aria-label={`${cycle.label}を計上する月`}
         sx={{ '& .MuiToggleButton-root': { minHeight: 40, py: 0, fontSize: 13, textTransform: 'none' } }}>
         <ToggleButton value="previous">{monthOf(cycle.previousYm)}月（前月）</ToggleButton>
         <ToggleButton value="current">{monthOf(cycle.currentYm)}月（当月）</ToggleButton>
@@ -388,7 +388,7 @@ export default function SalarySimulation() {
   return (
     <Box sx={{ px: 2, pt: 2, pb: 10 }}>
       <MonthNav year={year} month={month} currentYm={currentYm}
-        caption={loadPayMonthOffset() ? `${monthOf(payYm)}月に受け取る給与` : undefined}
+        caption={loadPayMonthOffset() ? `${monthOf(payYm)}月支給の給与` : undefined}
         onStep={(n) => openMonth(addMonth(ym, n))}
         onJump={(y, m) => openMonth(ymStr(y, m))} />
 
@@ -420,7 +420,7 @@ export default function SalarySimulation() {
 
       <Stack ref={payRef} direction="row" alignItems="center" justifyContent="space-between" gap={1} sx={{ mb: 1 }}>
         <Typography variant="caption" color="text.secondary">
-          {editMode ? 'その場で保存されます' : ''}
+          {editMode ? '変更は自動で保存されます' : ''}
         </Typography>
         <Button
           variant={editMode ? 'contained' : 'outlined'}
@@ -428,7 +428,7 @@ export default function SalarySimulation() {
           onClick={() => setEditMode((v) => !v)}
           sx={{ fontSize: 12, minHeight: 40, flexShrink: 0 }}
         >
-          {editMode ? '編集を終わる' : '固定項目を編集'}
+          {editMode ? '編集を終了' : '固定項目を編集'}
         </Button>
       </Stack>
 

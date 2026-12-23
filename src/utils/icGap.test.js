@@ -31,7 +31,7 @@ describe('チャージと記録の差', () => {
     })
   })
 
-  it('残高を入れると、未記録の額になる', () => {
+  it('残高を入力と、未記録の額になる', () => {
     seed()
     saveIcBalance('suica', 1200, NOW)
     expect(icGap('suica', NOW)).toEqual({

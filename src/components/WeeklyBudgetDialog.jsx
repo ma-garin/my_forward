@@ -35,9 +35,9 @@ export default function WeeklyBudgetDialog({ ym, onClose, onSaved }) {
     onClose()
   }
   // この月だけの予算があると、週予算を変えてもこの月は変わらない。変わると書かない
-  const others = amount === 0 ? '生活費の予算を支出に見込みません' : `週数 × ¥${fmt(amount)} になります`
+  const others = amount === 0 ? '生活費の予算を支出の見込みに含めません' : `週数 × ¥${fmt(amount)} になります`
   const effect = override != null
-    ? `この月は、この月だけの予算 ¥${fmt(override)} のままです。ほかの月は ${others}`
+    ? `この月は、個別に設定した予算 ¥${fmt(override)} を維持します。ほかの月は ${others}`
     : amount === 0
       ? `0 にすると、${others}`
       : `この月は ${weeks}週 × ¥${fmt(amount)} = ¥${fmt(weeks * amount)} になります`
@@ -50,8 +50,8 @@ export default function WeeklyBudgetDialog({ ym, onClose, onSaved }) {
           {/* 開いたらすぐ打てる。この月だけの予算があるときは、週予算を変えてもこの月は
               変わらないので、電卓で隠さずに案内を先に見せる */}
           <AmountField value={unit} onChange={setUnit} label="週予算（円）" allowZero autoFocus={saved == null} />
-          <Divider><Typography variant="caption" color="text.secondary">月の予算から決める</Typography></Divider>
-          <AmountField value={monthly} onChange={changeMonthly} label={`月の予算（${weeks}週で割ります）`} />
+          <Divider><Typography variant="caption" color="text.secondary">月の予算から設定</Typography></Divider>
+          <AmountField value={monthly} onChange={changeMonthly} label={`月の予算（${weeks}週で均等に配分）`} />
           <Box>
             <Typography variant="caption" color="text.secondary" component="p">{effect}</Typography>
             {override != null && (

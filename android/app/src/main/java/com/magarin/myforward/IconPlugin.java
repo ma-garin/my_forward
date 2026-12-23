@@ -75,7 +75,7 @@ public class IconPlugin extends Plugin {
             if (alias.equals(id)) known = true;
         }
         if (!known) {
-            call.reject("知らないアイコンです: " + id);
+            call.reject("不明なアイコンです: " + id);
             return;
         }
 

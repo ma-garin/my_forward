@@ -20,7 +20,7 @@ describe('引き落とし予定', () => {
     setup({ balance: 100000 })
     expect(screen.getByTestId('payment-row')).toHaveTextContent('10/13JCB¥83,200¥16,800')
     expect(screen.queryByText(/不足/)).toBeNull()
-    expect(screen.queryByText(/の値/)).toBeNull()
+    expect(screen.queryByText(/時点/)).toBeNull()
     expect(screen.queryByText(/引き落とし口座を指定すると/)).toBeNull()
   })
 
@@ -32,13 +32,13 @@ describe('引き落とし予定', () => {
 
   it('7 日以上前の残高なら、いつの値かを添える', () => {
     setup({ balance: 100000, updated: new Date(2026, 8, 13, 12) })
-    expect(screen.getByText('残高は 9/13 の値')).toBeInTheDocument()
+    expect(screen.getByText('残高は 9/13 時点')).toBeInTheDocument()
   })
 
   it('口座を選んでいなければ、合計と比べて選び方を案内する', () => {
     setup({ balance: 100000, accountId: null })
     expect(screen.getByText('全口座の合計')).toBeInTheDocument()
-    expect(screen.getByText('カード設定で引き落とし口座を指定すると、口座ごとに見られます')).toBeInTheDocument()
+    expect(screen.getByText('カード設定で引き落とし口座を指定すると、口座ごとに表示できます')).toBeInTheDocument()
   })
 
   it('口座が無ければカードを出さない', () => {

@@ -20,7 +20,7 @@ const KEY = 'cc_theme_mode'
 export const THEME_MODES = ['system', 'light', 'dark']
 
 export const THEME_MODE_LABELS = {
-  system: '端末に合わせる',
+  system: '端末の設定に従う',
   light: 'ライト',
   dark: 'ダーク',
 }

@@ -364,16 +364,16 @@ describe('取り込まない理由', () => {
 
   it('金額が無ければ理由を返す', () => {
     expect(explainCardNotification({ packageName: 'jp.naver.line.android', title: '三井住友カード', text: 'カードご利用のお知らせ' }))
-      .toEqual({ reason: '金額が無い' })
+      .toEqual({ reason: '金額の記載なし' })
   })
 
   it('支払い元が決まらなければ理由を返す', () => {
     expect(explainCardNotification({ packageName: 'x', text: '三井住友カード ••4119 で ￥3,870' }).reason)
-      .toMatch(/支払い元が決まらない/)
+      .toMatch(/支払い元が不明/)
   })
 
   it('文字が無ければ理由を返す', () => {
-    expect(explainCardNotification({ packageName: 'x' })).toEqual({ reason: '文字が無い' })
+    expect(explainCardNotification({ packageName: 'x' })).toEqual({ reason: '本文なし' })
   })
 })
 

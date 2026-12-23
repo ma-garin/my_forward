@@ -24,9 +24,9 @@ vi.mock('../utils/notificationCapture', () => ({
 describe('通知の取り込みの設定', () => {
   it('各記録に、取り込んだ結果か取り込まない理由を出す', async () => {
     render(<NotificationCaptureSettings />)
-    expect(await screen.findByText(/未確定の支出へ：PayPay ¥500/)).toBeInTheDocument()
-    expect(screen.getByText('→ 取り込まない：数字の無い通知なので、本文は残していません')).toBeInTheDocument()
-    expect(screen.getByText('→ 取り込まない：金額が無い')).toBeInTheDocument()
+    expect(await screen.findByText(/未確定の支出に追加：PayPay ¥500/)).toBeInTheDocument()
+    expect(screen.getByText('→ 取り込み対象外：数字を含まない通知のため、本文は保存していません')).toBeInTheDocument()
+    expect(screen.getByText('→ 取り込み対象外：金額の記載なし')).toBeInTheDocument()
   })
 
   it('確かめ終わるまで「許可されていません」と出さない', async () => {
@@ -47,10 +47,10 @@ describe('通知の取り込みの設定', () => {
     native.records = []
     const { unmount } = render(<NotificationCaptureSettings />)
     await screen.findByText('通知へのアクセスは許可されています。')
-    expect(screen.queryByText(/未確定の支出へ/)).toBeNull()
+    expect(screen.queryByText(/未確定の支出に追加/)).toBeNull()
     native.records = null
     act(() => native.recorded())
-    expect(await screen.findByText(/未確定の支出へ：PayPay ¥500/)).toBeInTheDocument()
+    expect(await screen.findByText(/未確定の支出に追加：PayPay ¥500/)).toBeInTheDocument()
     unmount()
     expect(native.recorded).toBeNull()
   })

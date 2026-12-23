@@ -55,8 +55,8 @@ describe('未確定の支出', () => {
     put([draft('1', { payee: 'なか卯' }), draft('2', { payee: '初めての店' }), draft('3', { payee: 'モバイルSuica' })])
     render(<Screen />)
     expect(screen.getByText('前回と同じ: 食費')).toBeInTheDocument()
-    expect(screen.getByText('タップして分類を選ぶ')).toBeInTheDocument()
-    expect(screen.getByText('チャージ（支出に数えません）')).toBeInTheDocument()
+    expect(screen.getByText('タップしてカテゴリを選択')).toBeInTheDocument()
+    expect(screen.getByText('チャージ（支出に含めません）')).toBeInTheDocument()
   })
 
   it('登録は押しただけでは保存せず、保存すると請求月と支払い元を知らせる', () => {

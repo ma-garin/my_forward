@@ -38,7 +38,7 @@ describe('締め日の変更', () => {
     expect(await screen.findByText('1 件の請求月が変わります')).toBeInTheDocument()
     expect(CARDS.jcb.cutoffDay).toBe(15)
 
-    await click('締め日を変える')
+    await click('締め日を変更')
     expect(CARDS.jcb.cutoffDay).toBe(0)
     expect(loadVar('jcb', '2026-10').map((x) => x.id)).toEqual(['a'])
     expect(loadVar('jcb', '2026-11').map((x) => x.id)).toEqual(['b', 'c'])
@@ -66,7 +66,7 @@ describe('締め日の変更', () => {
       if (key.startsWith('cc_var_')) throw new Error('QuotaExceeded')
       write.call(this, key, value)
     })
-    await click('締め日を変える')
+    await click('締め日を変更')
     expect(loadCards().find((c) => c.id === 'jcb').cutoffDay).toBe(15)
     expect(loadVar('jcb', '2026-10')).toHaveLength(2)
   })
@@ -123,7 +123,7 @@ describe('引き落とし口座', () => {
   it('口座が無ければ、足し方を案内する', async () => {
     render(<CardSettings />)
     await edit(JCB)
-    expect(screen.getByText('家計タブの資産で口座を足すと選べます')).toBeInTheDocument()
+    expect(screen.getByText('家計タブの資産で口座を追加すると選択できます')).toBeInTheDocument()
   })
 
   it('選んで保存し、指定なしに戻せる', async () => {
@@ -161,7 +161,7 @@ describe('カードの削除', () => {
     saveCards([JCB])
     render(<CardSettings />)
     expect(screen.getByRole('button', { name: `${JCB.name} を削除` })).toBeDisabled()
-    expect(screen.getByText(/最後の 1 枚は消せません/)).toBeInTheDocument()
+    expect(screen.getByText(/最後の 1 枚は削除できません/)).toBeInTheDocument()
   })
 
   it('記録があれば、件数を見せて確かめる', async () => {

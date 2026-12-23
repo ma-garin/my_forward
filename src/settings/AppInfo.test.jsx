@@ -21,7 +21,7 @@ describe('アプリ情報', () => {
     const AppInfo = await load(false)
     const { container } = render(<AppInfo />)
     expect(screen.getByText('書き出したファイルは暗号化されていません')).toBeInTheDocument()
-    expect(screen.getByText('記録は端末の中だけ')).toBeInTheDocument()
+    expect(screen.getByText('記録は端末内にのみ保存')).toBeInTheDocument()
     expect(container.textContent).not.toMatch(/AES-256|WebCrypto|暗号化バックアップ対応/)
     expect(screen.queryByText('Android のクラウドバックアップ')).not.toBeInTheDocument()
   })
@@ -33,7 +33,7 @@ describe('アプリ情報', () => {
     const AppInfo = await load(true)
     render(<AppInfo />)
     expect(screen.getByText('Android のクラウドバックアップ')).toBeInTheDocument()
-    expect(screen.getByText('まだ確認していません')).toBeInTheDocument()
+    expect(screen.getByText('前回の確認: なし')).toBeInTheDocument()
     expect(fetch).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: '更新を確認' }))

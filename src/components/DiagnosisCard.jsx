@@ -17,7 +17,7 @@ const needsLook = (x) => x.status === 'warn' || x.status === 'bad'
 /** 畳んでも見える結論。点数だけだと、下げている観点があることに気づけない */
 function headline(result) {
   if (!result) return '集計中'
-  if (result.score === null) return '記録が足りません'
+  if (result.score === null) return '記録が不足しています'
   const n = result.items.filter(needsLook).length
   return `${result.grade} ${result.score}点${n > 0 ? `・見直し ${n}件` : ''}`
 }
@@ -41,7 +41,7 @@ export default function DiagnosisCard({ ym, rev }) {
         <CardContent sx={{ px: 2, py: 1.5, '&:last-child': { pb: 1.5 } }}>
           {result?.score === null && (
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-              収入か変動費を記録すると点数が出ます
+              収入または変動費を記録すると、点数を表示します
             </Typography>
           )}
           <Stack gap={1}>

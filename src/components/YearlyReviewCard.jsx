@@ -16,7 +16,7 @@ const CELL_SX = { flex: 1, fontSize: 11, textAlign: 'right', fontVariantNumeric:
 const NAV_SX = { width: 40, height: 40 }
 
 /**
- * 年次の振り返り。1 年でいくら入っていくら残ったか。
+ * 年次の振り返り。1 年の収入・支出・収支。
  *
  * 月ごとの数字は monthlyBalance（収支サマリー・支出合計と同じ足し方）。
  * ここで足し方を書くと、月の画面と年の画面で数字が食い違う。
@@ -39,7 +39,7 @@ export default function YearlyReviewCard({ year: initialYear, rev }) {
       {/* 畳むと見出しだけになる。どの年の・何ヶ月ぶんの貯蓄率かは見出しが持つ
           （年を右に置くと、360px 幅では題名が切れる） */}
       <CardHeaderBar title={`${year}年の振り返り`} open={open} onToggle={() => setOpen((v) => !v)}
-        right={summary} rightSub={filled > 0 && `${filled}ヶ月ぶん`} />
+        right={summary} rightSub={filled > 0 && `${filled}ヶ月分`} />
 
       <Collapse in={open} unmountOnExit>
         <CardContent sx={{ px: 2, py: 1, '&:last-child': { pb: 1.5 } }}>
@@ -56,15 +56,15 @@ export default function YearlyReviewCard({ year: initialYear, rev }) {
 
           {filled === 0 ? (
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', textAlign: 'center', py: 1 }}>
-              {data ? `${year}年の記録はまだありません。支出や手取りを入れた月から集計します` : '集計中'}
+              {data ? `${year}年の記録はありません。支出または手取りを入力した月から集計します` : '集計中'}
             </Typography>
           ) : (
             <>
               <Stack direction="row" divider={<Divider orientation="vertical" flexItem />} alignItems="flex-end" sx={{ mt: 0.5 }}>
                 {[
-                  { label: '入った', text: yen(data.income) },
-                  { label: '出た', text: yen(data.expense) },
-                  { label: '残った', text: yen(data.balance), result: true },
+                  { label: '収入', text: yen(data.income) },
+                  { label: '支出', text: yen(data.expense) },
+                  { label: '収支', text: yen(data.balance), result: true },
                 ].map(({ label, text, result }) => (
                   <Stack key={label} alignItems="center" sx={{ flex: result ? 1.3 : 1, minWidth: 0 }}>
                     <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>{label}</Typography>
@@ -79,13 +79,13 @@ export default function YearlyReviewCard({ year: initialYear, rev }) {
               </Stack>
 
               <Typography sx={{ textAlign: 'center', fontSize: 11, color: 'text.secondary', mt: 0.5 }}>
-                記録のある {filled}ヶ月ぶんの集計・1ヶ月あたり 収入 {yen(data.avgIncome)} / 支出 {yen(data.avgExpense)}
+                記録のある {filled}ヶ月分の集計・月平均 収入 {yen(data.avgIncome)} / 支出 {yen(data.avgExpense)}
               </Typography>
 
               <Divider sx={{ my: 1 }} />
               <Stack direction="row" sx={{ pb: 0.4, color: 'text.secondary' }}>
                 <Box sx={{ width: 32 }} />
-                {['入った', '出た', '残った'].map((x) => (
+                {['収入', '支出', '収支'].map((x) => (
                   <Typography key={x} sx={{ ...CELL_SX, fontWeight: 700 }}>{x}</Typography>
                 ))}
               </Stack>
@@ -96,7 +96,7 @@ export default function YearlyReviewCard({ year: initialYear, rev }) {
                     <Typography sx={{ width: 32, fontSize: 11, color: 'text.secondary' }}>{m.month}月</Typography>
                     {m.empty ? (
                       <Typography sx={{ ...CELL_SX, color: 'text.disabled' }}>
-                        {m.ym > latestYm ? 'これから' : '記録なし'}
+                        {m.ym > latestYm ? '未到来' : '記録なし'}
                       </Typography>
                     ) : (
                       <>
@@ -120,7 +120,7 @@ export default function YearlyReviewCard({ year: initialYear, rev }) {
               ))}
 
               <Typography sx={{ fontSize: 11, color: 'text.secondary', mt: 0.75 }}>
-                収入は手取り（実績があれば実績）＋賞与＋その他収入。支出はカード・現金＋カードを通さない固定費＋生活費の残り。まだ来ていない月は入れていません。
+                収入は手取り（実績があれば実績）＋賞与＋その他収入。支出はカード・現金＋カード以外の固定費＋生活費の残額。未到来の月は含めていません。
               </Typography>
             </>
           )}

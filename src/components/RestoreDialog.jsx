@@ -53,27 +53,27 @@ export default function RestoreDialog({
         {replacing && (
           <Typography variant="body2" sx={{ mt: 1.5 }}>
             {partial
-              ? `今の「${groupLabels(parsed.groups)}」のデータは置き換わります。ほかのデータはそのままです。`
-              : '今のデータは置き換わります。'}
+              ? `現在の「${groupLabels(parsed.groups)}」のデータは置き換えられます。ほかのデータは変更されません。`
+              : '現在のデータは置き換えられます。'}
           </Typography>
         )}
         {parsed.unreadable.length > 0 && (
           <Typography variant="caption" color="warning.main" component="p" sx={{ mt: 1 }}>
-            壊れていて読めない項目が {parsed.unreadable.length} 件あります。その分は今のデータのまま残します。
+            破損のため読み込めない項目が {parsed.unreadable.length} 件あります。該当する項目は、現在のデータを維持します。
           </Typography>
         )}
         {parsed.droppedRows > 0 && (
           <Typography variant="caption" color="warning.main" component="p" sx={{ mt: 1 }}>
-            壊れていて読めない行が {parsed.droppedRows} 件あります。その行を除いて、残りの記録を戻します。
+            破損のため読み込めない行が {parsed.droppedRows} 件あります。該当する行を除いて復元します。
           </Typography>
         )}
         {replacing && parsed.kept?.length > 0 && (
           <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
-            前の版の書き出しには「賞与をどちらの月に数えるか」の設定が入っていないので、今の設定をそのまま残します。
+            以前のバージョンの書き出しファイルには、賞与を計上する月の設定が含まれていないため、現在の設定を維持します。
           </Typography>
         )}
         <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
-          {note ?? '置き換える前に、今のデータの控えを自動で残します。'}
+          {note ?? '置き換える前に、現在のデータの控えを自動で保存します。'}
         </Typography>
         {error && <Typography role="alert" variant="body2" color="error" sx={{ mt: 1 }}>{error}</Typography>}
       </DialogContent>

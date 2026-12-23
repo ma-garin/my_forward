@@ -82,10 +82,10 @@ async function extractItems(data) {
 }
 
 function reasonOf(e) {
-  if (e?.name === 'PasswordException') return 'パスワード付きのPDFです。パスワードを外してから取り込んでください'
+  if (e?.name === 'PasswordException') return 'パスワードで保護されたPDFです。パスワードを解除してから取り込んでください'
   if (e?.name === 'InvalidPDFException') return 'PDFとして開けませんでした'
   // 自前の理由は日本語。pdf.js などの英語の文面は、読んでも次にすることが分からない
-  return /[ぁ-ん]/.test(e?.message) ? e.message : '読めませんでした'
+  return /[ぁ-ん]/.test(e?.message) ? e.message : '読み取れませんでした'
 }
 
 export async function parseSalaryPdf(file) {
@@ -111,7 +111,7 @@ export async function parseMultiplePdfs(files) {
         needsReload = true
         break
       }
-      console.warn('PDFを読めませんでした', e?.name, e?.message)
+      console.warn('PDFを読み取れませんでした', e?.name, e?.message)
       errors.push(`${file.name}: ${reasonOf(e)}`)
     }
   }

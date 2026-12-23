@@ -21,9 +21,9 @@ describe('月ナビ', () => {
     expect(onJump).toHaveBeenCalledWith(2026, 8)
   })
 
-  it('年月を選ぶ画面の「今月」と目印も、その画面の今に合わせる', () => {
+  it('年月を選択画面の「今月」と目印も、その画面の今に合わせる', () => {
     const { onJump } = show({ currentYm: '2026-08' })
-    fireEvent.click(button(/年月を選ぶ/))
+    fireEvent.click(button(/年月を選択/))
     expect(button('8月')).toHaveAttribute('aria-current', 'date')
     expect(button('9月')).not.toHaveAttribute('aria-current')
     fireEvent.click(button('今月'))
@@ -37,7 +37,7 @@ describe('月ナビ', () => {
 
   it('currentYm が無ければ暦の今月を使う', () => {
     const { onJump } = show()
-    fireEvent.click(button(/年月を選ぶ/))
+    fireEvent.click(button(/年月を選択/))
     fireEvent.click(button('今月'))
     expect(onJump).toHaveBeenCalledWith(2026, 9)
   })

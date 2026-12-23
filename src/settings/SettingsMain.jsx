@@ -31,19 +31,19 @@ import { loadThemeMode, THEME_MODE_LABELS } from '../utils/useColorMode'
 function salaryStatus() {
   const ym = currentBillingYm(primaryCutoffDay())
   const { amount, isActual } = takeHomeFor(ym)
-  if (!(amount > 0)) return 'まだ入力していません'
+  if (!(amount > 0)) return '未入力'
   return `${Number(ym.slice(5))}月の手取り${isActual ? '' : '見込み'} ¥${fmt(amount)}`
 }
 
 function cardStatus() {
-  if (CARD_LIST.length === 0) return 'まだ登録していません'
+  if (CARD_LIST.length === 0) return '未登録'
   const names = CARD_LIST.slice(0, 3).map((c) => c.shortName).join('・')
   return CARD_LIST.length > 3 ? `${names} ほか${CARD_LIST.length - 3}件` : names
 }
 
 function salaryHistoryStatus() {
   const slips = [...loadBase(), ...loadExtra()].filter(isDated)
-  if (slips.length === 0) return 'まだ取り込んでいません'
+  if (slips.length === 0) return '取り込みなし'
   const latest = slips.reduce((a, b) => (b.year * 100 + b.month > a.year * 100 + a.month ? b : a))
   return `最新 ${latest.year}年${latest.month}月分`
 }
@@ -51,18 +51,18 @@ function salaryHistoryStatus() {
 // 端末ごと失ったときに戻せるのは書き出したファイルだけなので、そちらを先に出す
 function backupStatus() {
   const { lastAt } = exportStatus()
-  const exported = lastAt ? `最後の書き出し ${lastAt.getMonth() + 1}/${lastAt.getDate()}` : 'まだ書き出していません'
+  const exported = lastAt ? `最終書き出し日 ${lastAt.getMonth() + 1}/${lastAt.getDate()}` : '書き出し履歴なし'
   if (!isNativeApp()) return exported
   return listBackups().then((list) => {
     // 上書きしたファイルの元の中身は、残した日のデータではない
     const newest = list.find((x) => x.kind !== 'kept')
-    return newest ? `${exported}・端末内の控え ${backupLabel(newest.name)}` : exported
+    return newest ? `${exported}・控え ${backupLabel(newest.name)}` : exported
   })
 }
 
 function hiddenStatus() {
   const n = loadHiddenCards().length
-  return n === 0 ? 'すべて表示しています' : `${n}件を隠しています`
+  return n === 0 ? 'すべて表示' : `${n}件を非表示`
 }
 
 async function iconStatus() {
@@ -74,7 +74,7 @@ async function iconStatus() {
 // Web 版では項目ごと出さない（開いても「使えません」と出るだけの行を並べない）
 const GROUPS = [
   {
-    title: 'お金',
+    title: '家計・給与',
     items: [
       { key: 'card',          label: 'カード設定', icon: <CreditCardIcon />, status: cardStatus },
       { key: 'salary',        label: '給与設定',   icon: <AccountBalanceWalletIcon />, status: salaryStatus },
@@ -90,13 +90,13 @@ const GROUPS = [
     native: true,
     items: [
       { key: 'notifications', label: '通知の取り込み', icon: <NotificationsActiveOutlinedIcon />,
-        status: async () => ((await isPermissionGranted()) ? '取り込んでいます' : '通知の読み取りが許可されていません') },
+        status: async () => ((await isPermissionGranted()) ? '取り込み中' : '通知の読み取りが許可されていません') },
       { key: 'reminders', label: '通知', icon: <AlarmOutlinedIcon />,
-        status: () => `締め日・支払日の知らせ ${loadRemindersEnabled() ? 'オン' : 'オフ'}` },
+        status: () => `締め日・支払日の通知 ${loadRemindersEnabled() ? 'オン' : 'オフ'}` },
     ],
   },
   {
-    title: '見た目',
+    title: '表示',
     items: [
       { key: 'cards',      label: '表示するカード', icon: <TuneOutlinedIcon />, status: hiddenStatus },
       { key: 'appearance', label: '外観', icon: <DarkModeOutlinedIcon />, status: () => THEME_MODE_LABELS[loadThemeMode()] },
@@ -104,7 +104,7 @@ const GROUPS = [
     ],
   },
   {
-    title: 'このアプリ',
+    title: 'アプリについて',
     items: [
       { key: 'appInfo', label: 'アプリ情報', icon: <InfoOutlinedIcon />, status: () => `バージョン ${__APP_VERSION__}`,
         badge: () => (isUpdateCheckDue() ? '更新を確認' : null) },

@@ -52,7 +52,7 @@ export default function MonthNav({ year, month, onStep, onJump, currentYm, capti
             <IconButton size="small" aria-label="前の月" onClick={() => onStep(-1)} sx={TAP_SX}><ChevronLeftIcon /></IconButton>
             <Typography
               component="button" type="button" variant="subtitle2" fontWeight={600}
-              aria-label={`年月を選ぶ（現在: ${year}年${month}月）`}
+              aria-label={`年月を選択（現在: ${year}年${month}月）`}
               onClick={() => { setPickYear(year); setOpen(true) }}
               sx={LABEL_SX}
             >
@@ -75,7 +75,7 @@ export default function MonthNav({ year, month, onStep, onJump, currentYm, capti
       </Box>
 
       <Dialog open={open} onClose={() => setOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ pb: 1, fontSize: 15 }}>年月を選ぶ</DialogTitle>
+        <DialogTitle sx={{ pb: 1, fontSize: 15 }}>年月を選択</DialogTitle>
         <DialogContent>
           <Stack direction="row" alignItems="center" justifyContent="center" sx={{ mb: 1.5 }}>
             <IconButton size="small" aria-label="前の年" onClick={() => setPickYear(y => y - 1)} sx={TAP_SX}>

@@ -17,13 +17,13 @@ export default function ReminderSettings() {
 
       {!isRemindersAvailable() && (
         <Alert severity="info" sx={{ mb: 2, fontSize: 12 }}>
-          通知はアプリ版でのみ使えます。
+          通知はアプリ版でのみ利用できます。
         </Alert>
       )}
 
       {blocked && (
         <Alert severity="warning" sx={{ mb: 2, fontSize: 12 }}>
-          端末の通知が許可されていないため、{enabled ? 'オンにしていても届きません' : 'オンにできません'}。
+          端末の通知が許可されていないため、{enabled ? 'オンの状態でも通知は届きません' : 'オンにできません'}。
           端末の設定 → アプリ → 資産管理 → 通知 から許可してください。
         </Alert>
       )}
@@ -33,10 +33,10 @@ export default function ReminderSettings() {
           <Stack direction="row" alignItems="center" gap={1.5} sx={{ minWidth: 0 }}>
             <NotificationsActiveIcon sx={{ fontSize: 20, color: 'text.secondary' }} />
             <Box>
-              <Typography fontSize={14} fontWeight={500}>締め日・支払日を知らせる</Typography>
+              <Typography fontSize={14} fontWeight={500}>締め日・支払日の通知</Typography>
               <Typography variant="caption" color="text.secondary">
-                締め日は当日の朝 9:00、引き落としは前日の 20:00。
-                口座残高が足りないときは不足額も添えます
+                締め日は当日 9:00、引き落としは前日 20:00 に通知します。
+                口座残高が不足する場合は、不足額も表示します
               </Typography>
             </Box>
           </Stack>
@@ -44,13 +44,13 @@ export default function ReminderSettings() {
             checked={enabled}
             disabled={!isRemindersAvailable()}
             onChange={(e) => toggle(e.target.checked)}
-            slotProps={{ input: { 'aria-label': '締め日・支払日を知らせる' } }}
+            slotProps={{ input: { 'aria-label': '締め日・支払日の通知' } }}
           />
         </Stack>
       </Box>
 
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2, mb: 0.5 }} fontWeight={700}>
-        これから届く予定
+        通知の予定
       </Typography>
 
       {schedule.length === 0 ? (
@@ -77,7 +77,7 @@ export default function ReminderSettings() {
       )}
 
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2, fontSize: 11 }}>
-        金額はアプリを開くたびに計算し直して登録します。支出を入れたあとは次に開いたときに反映されます。
+        金額はアプリを開くたびに再計算して登録します。支出を登録した場合は、次にアプリを開いたときに反映されます。
       </Typography>
     </Box>
   )

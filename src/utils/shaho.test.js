@@ -164,7 +164,7 @@ describe('9 月からの社会保険料', () => {
     })
   })
 
-  it('9 月に受け取る給与から引かれるのは 8 月分なので、上限が上がる年も 8 月と同じ答えになる', () => {
+  it('9 月支給の給与から引かれるのは 8 月分なので、上限が上がる年も 8 月と同じ答えになる', () => {
     saveSim('2027-01', { fixed: { shokunokyuu: 1000000, kouseinenkin: 59475, kenkouhoken: 49000 } })
     const september = at(2027, 9)
     expect(september).toMatchObject({ healthDiff: null, monthlyDiff: 2745, current: { edge: 'upper' } })

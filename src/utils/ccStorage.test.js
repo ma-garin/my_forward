@@ -196,7 +196,7 @@ describe('途中の月で分けた固定費は、同じ契約として扱う', (
     expect(loadBilled('smbc', '2026-03')).toEqual([shown('smbc', '2026-03').id])
   })
 
-  it('前の月からやめると、続きの月にも出てこない。元に戻すと全部戻る', () => {
+  it('前の月以降を削除と、続きの月にも出てこない。元に戻すと全部戻る', () => {
     const before = snapshot()
     const { undo } = removeFixedItem({ id: 'a', cardId: 'jcb', lastYm: '2026-02' })
     expect(paid()).toEqual([[1000, 0], [0, 0], [0, 0], [0, 0], [0, 0]])
@@ -204,7 +204,7 @@ describe('途中の月で分けた固定費は、同じ契約として扱う', (
     expect(snapshot()).toEqual(before)
   })
 
-  it('過去の月からも消すと、前のカードの月からも消える。元に戻すと全部戻る', () => {
+  it('過去の月も含めて削除と、前のカードの月からも消える。元に戻すと全部戻る', () => {
     const before = snapshot()
     const { undo } = removeFixedItem({ id: shown('smbc', '2026-07').id, cardId: 'smbc' })
     expect(paid()).toEqual(MONTHS.map(() => [0, 0]))
@@ -227,7 +227,7 @@ describe('途中の月で分けた固定費は、同じ契約として扱う', (
   it.each([
     ['1 回きり', { recurrence: 'once', targetYm: '2026-03' }, [[1000, 0], [1000, 0], [0, 0], [0, 0], [0, 0]]],
     ['2 ヶ月ごと', { recurrence: 'interval', intervalMonths: 2, baseYm: '2026-03' }, [[1000, 0], [1000, 0], [1000, 0], [0, 0], [0, 1000]]],
-  ])('前の月から%sに変えると、続きの月もその払い方になる', (_, fields, expected) => {
+  ])('前の月から%sに変更すると、続きの月もその払い方になる', (_, fields, expected) => {
     const item = { ...shown('jcb', '2026-03'), startYm: undefined, ...fields }
     upsertFixedItem({ item, fromCard: 'jcb', viewYm: '2026-03' })
     expect(paid()).toEqual(expected)
@@ -734,7 +734,7 @@ describe('月の見出しを変えたことの知らせ', () => {
   })
 })
 
-describe('カードを通さない固定費（家賃など）', () => {
+describe('カード以外の固定費（家賃など）', () => {
   const rent = (over = {}) => ({ id: 'r', label: '家賃', amount: 80000, ...over })
   const paidIn = (...yms) => yms.map((ym) => summaryFixedForYm(ym).reduce((s, x) => s + x.amount, 0))
 
@@ -762,7 +762,7 @@ describe('カードを通さない固定費（家賃など）', () => {
     const { undo } = removeSummaryItem({ id: 'r', lastYm: '2026-10' })
     expect(paidIn('2026-10', '2026-11')).toEqual([80001, 1])
     expect(undo()).toEqual([rent(), rent({ id: 'x', amount: 1 })])
-    // 過去の月からも消す
+    // 過去の月も含めて削除
     removeSummaryItem({ id: 'r' })
     expect(paidIn('2026-10')).toEqual([1])
   })

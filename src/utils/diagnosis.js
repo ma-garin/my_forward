@@ -30,22 +30,22 @@ function diagnoseSaving(b) {
   if (b.income <= 0) return item('saving', '貯蓄率', 'na', '', '収入が未記録のため判定できません')
   const v = `${b.savingRate < 0 ? '−' : ''}${Math.abs(b.savingRate)}%`
   // 率は丸めてあるので、わずかな赤字は 0% になる。赤字かどうかは額で決める
-  if (b.balance < 0) return item('saving', '貯蓄率', 'bad', v, '赤字です。今月の大きな支出を確かめてください')
-  if (b.savingRate >= 20) return item('saving', '貯蓄率', 'good', v, '手取りの2割を貯められています')
-  if (b.savingRate >= 10) return item('saving', '貯蓄率', 'ok', v, 'あと少しで目安の2割です')
-  return item('saving', '貯蓄率', 'warn', v, '1割を切っています。固定費から見直すのが近道です')
+  if (b.balance < 0) return item('saving', '貯蓄率', 'bad', v, '赤字です。今月の高額な支出を確認してください')
+  if (b.savingRate >= 20) return item('saving', '貯蓄率', 'good', v, '手取りの2割以上を貯蓄できています')
+  if (b.savingRate >= 10) return item('saving', '貯蓄率', 'ok', v, '目安の2割に近い水準です')
+  return item('saving', '貯蓄率', 'warn', v, '1割未満です。固定費から見直してください')
 }
 
 /** 固定費比率 = (固定費内訳 + カードの固定費) ÷ 手取り */
 function diagnoseFixedRatio(b, ym) {
-  if (b.income <= 0) return item('fixedRatio', '固定費の重さ', 'na', '', '収入が未記録のため判定できません')
+  if (b.income <= 0) return item('fixedRatio', '固定費の割合', 'na', '', '収入が未記録のため判定できません')
   const cardFixed = CARD_LIST.reduce((s, c) => s + getCCTotal(c.id, ym).fixed, 0)
   const ratio = Math.round(((b.fixed + cardFixed) / b.income) * 100)
   const v = `手取りの${ratio}%`
-  if (ratio <= 40) return item('fixedRatio', '固定費の重さ', 'good', v, '身軽です。変動費だけ見ていれば足ります')
-  if (ratio <= 50) return item('fixedRatio', '固定費の重さ', 'ok', v, '目安の45%前後です')
-  if (ratio <= 60) return item('fixedRatio', '固定費の重さ', 'warn', v, '重めです。固定費の棚卸しで年額の大きい順に見直しを')
-  return item('fixedRatio', '固定費の重さ', 'bad', v, '手取りの6割を超えています。住居・通信・保険から見直しを')
+  if (ratio <= 40) return item('fixedRatio', '固定費の割合', 'good', v, '適正な水準です。変動費を中心に確認してください')
+  if (ratio <= 50) return item('fixedRatio', '固定費の割合', 'ok', v, '目安の45%前後です')
+  if (ratio <= 60) return item('fixedRatio', '固定費の割合', 'warn', v, '高めの水準です。固定費の棚卸しで、年額の大きい順に見直してください')
+  return item('fixedRatio', '固定費の割合', 'bad', v, '手取りの6割を超えています。住居・通信・保険から見直してください')
 }
 
 /** 浪費の割合（変動費のみ）。案内先の消費分類グラフと同じ数え方で、返金は引く */
@@ -55,8 +55,8 @@ function diagnoseWaste(ym) {
   const ratio = rows.find((r) => r.label === '浪費').pct ?? 0
   const v = `変動費の${ratio}%`
   if (ratio <= 5)  return item('waste', '浪費の割合', 'good', v, '健全です')
-  if (ratio <= 15) return item('waste', '浪費の割合', 'ok', v, '楽しみの範囲です')
-  if (ratio <= 25) return item('waste', '浪費の割合', 'warn', v, '浪費が膨らんでいます。中身を消費分類グラフで確認を')
+  if (ratio <= 15) return item('waste', '浪費の割合', 'ok', v, '許容範囲です')
+  if (ratio <= 25) return item('waste', '浪費の割合', 'warn', v, '浪費の割合が高めです。消費分類グラフで内訳を確認してください')
   return item('waste', '浪費の割合', 'bad', v, '変動費の4分の1超が浪費です')
 }
 
@@ -68,8 +68,8 @@ function diagnoseStreak(ym) {
   if (months.length === 0) return item('streak', '黒字の継続', 'na', '', '収入が未記録のため判定できません')
   const black = months.filter((b) => b.balance >= 0).length
   const v = `${months.length}ヶ月中 ${black}ヶ月`
-  if (black === months.length) return item('streak', '黒字の継続', 'good', v, '続けて黒字です')
-  if (black >= months.length - 1) return item('streak', '黒字の継続', 'ok', v, '赤字の月の中身を確かめておきましょう')
+  if (black === months.length) return item('streak', '黒字の継続', 'good', v, '黒字を継続しています')
+  if (black >= months.length - 1) return item('streak', '黒字の継続', 'ok', v, '赤字の月の内訳を確認してください')
   if (black > 0) return item('streak', '黒字の継続', 'warn', v, '赤字が続いています')
   return item('streak', '黒字の継続', 'bad', v, '毎月赤字です。固定費から見直してください')
 }
@@ -83,7 +83,7 @@ function diagnosePriceUp(ym) {
   if (names.length === 0) return item('priceUp', '固定費の値上げ', 'good', 'なし', '直近3ヶ月に値上げはありません')
   const v = `${names.length}件`
   const list = names.slice(0, 3).join('・')
-  if (names.length === 1) return item('priceUp', '固定費の値上げ', 'ok', v, `${list} が値上げされました。続けるか判断を`)
+  if (names.length === 1) return item('priceUp', '固定費の値上げ', 'ok', v, `${list} が値上げされました。継続するか検討してください`)
   if (names.length === 2) return item('priceUp', '固定費の値上げ', 'warn', v, `${list} が値上げされました`)
   return item('priceUp', '固定費の値上げ', 'bad', v, `${list} など${names.length}件が値上げされました`)
 }

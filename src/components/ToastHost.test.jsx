@@ -17,9 +17,9 @@ describe('続けて消したとき', () => {
     render(<ToastHost />)
     show(() => toastUndo('「忘年会」を削除しました', () => undone.push('忘年会')))
     show(() => toastUndo('「シャツ」を削除しました', () => undone.push('シャツ')))
-    expect(screen.getByText('2 件の変更をしました')).toBeInTheDocument()
+    expect(screen.getByText('2 件を変更しました')).toBeInTheDocument()
     show(() => toastUndo('「本」を削除しました', () => undone.push('本')))
-    expect(screen.getByText('3 件の変更をしました')).toBeInTheDocument()
+    expect(screen.getByText('3 件を変更しました')).toBeInTheDocument()
     fireEvent.click(undoButton())
     expect(undone).toEqual(['本', 'シャツ', '忘年会'])
   })
@@ -51,11 +51,11 @@ describe('続けて消したとき', () => {
     }
   })
 
-  it('「見る」とは束ねない', () => {
+  it('「表示」とは束ねない', () => {
     render(<ToastHost />)
     show(() => toastUndo('削除しました', () => {}))
-    show(() => toast('11月分に入れました', { action: { label: '見る', onClick: () => {} } }))
-    expect(screen.getByText('11月分に入れました')).toBeInTheDocument()
+    show(() => toast('11月分に登録しました', { action: { label: '表示', onClick: () => {} } }))
+    expect(screen.getByText('11月分に登録しました')).toBeInTheDocument()
   })
 })
 

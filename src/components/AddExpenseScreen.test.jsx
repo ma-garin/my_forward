@@ -89,7 +89,7 @@ describe('保存できない理由', () => {
   it('金額が 0 のとき', () => {
     const { onSave } = setup()
     fireEvent.click(headerSave())
-    expect(screen.getByRole('alert')).toHaveTextContent('金額を入れると保存できます')
+    expect(screen.getByRole('alert')).toHaveTextContent('金額を入力すると保存できます')
     expect(onSave).not.toHaveBeenCalled()
     press('5')
     expect(screen.queryByRole('alert')).toBeNull()
@@ -98,7 +98,7 @@ describe('保存できない理由', () => {
   it('日付を空にしたとき（undefined と出さず、保存もしない）', () => {
     const { onSave } = setup()
     fill('日付', '')
-    expect(screen.getByText('日付を選んでください')).toBeInTheDocument()
+    expect(screen.getByText('日付を選択してください')).toBeInTheDocument()
     expect(document.body.textContent).not.toContain('undefined')
     press('5')
     fireEvent.click(headerSave())
@@ -194,17 +194,17 @@ describe('日付', () => {
   })
 })
 
-describe('この後の残り', () => {
+describe('登録後の残額', () => {
   it('打つたびに動き、記録を読むのは開いたときだけ', () => {
     saveLivingUnit(20000)
     saveLimit('cash', 30000)
     saveVar('cash', ymOfDate(), [{ id: 'a', amount: 12300, category: '食費', date: todayStr() }])
     setup()
-    const rest = screen.getByText('今の残り').parentElement
-    expect(rest).toHaveTextContent('今の残り今週の生活費 ¥7,700現金 今月 ¥17,700')
+    const rest = screen.getByText('現在の残額').parentElement
+    expect(rest).toHaveTextContent('現在の残額今週の生活費 ¥7,700現金 今月 ¥17,700')
     const read = vi.spyOn(Storage.prototype, 'getItem')
     press('1', '9', '8', '0')
-    expect(rest).toHaveTextContent('この後の残り今週の生活費 ¥5,720現金 今月 ¥15,720')
+    expect(rest).toHaveTextContent('登録後の残額今週の生活費 ¥5,720現金 今月 ¥15,720')
     expect(read.mock.calls.filter(([k]) => /^cc_(var|living|limit|fixed)/.test(k))).toEqual([])
     read.mockRestore()
     press('C', '9', '000'.slice(1), '0')
@@ -270,7 +270,7 @@ describe('振替', () => {
     expect(on()).toBe('false')
     fill('支払先', 'モバイルSuica')
     expect(on()).toBe('true')
-    expect(screen.getByText('チャージ・移動（数えない）')).toBeInTheDocument()
+    expect(screen.getByText('チャージ・移動（支出に含めない）')).toBeInTheDocument()
     fireEvent.click(headerSave())
     expect(onSave.mock.calls[0][0].item).toMatchObject({ payee: 'モバイルSuica', transfer: true })
   })

@@ -8,11 +8,11 @@ const open = (data) => render(
 
 it('旧形式のファイルでは、賞与の月の設定を残すことを伝える', () => {
   open({ cc_limit_jcb: 5, cc_cards: [], salary_simulation: { fixed: {} } })
-  expect(screen.getByText(/今の設定をそのまま残します/)).toBeInTheDocument()
-  expect(screen.queryByText(/壊れていて/)).toBeNull()
+  expect(screen.getByText(/現在の設定を維持します/)).toBeInTheDocument()
+  expect(screen.queryByText(/破損のため/)).toBeNull()
 })
 
 it('除いた行の数を出す', () => {
   open({ cc_cards: [{ id: 'jcb' }], cc_fixed_jcb: [null, { id: 'a' }] })
-  expect(screen.getByText(/読めない行が 1 件/)).toBeInTheDocument()
+  expect(screen.getByText(/読み込めない行が 1 件/)).toBeInTheDocument()
 })

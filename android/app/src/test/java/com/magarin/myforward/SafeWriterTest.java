@@ -215,7 +215,7 @@ public class SafeWriterTest {
     public void 何も言わずに途中で切れたら_保存したことにしない() throws IOException {
         for (Write how : new Write[] { Write.CUT, Write.TAIL }) {
             String message = failureOf(new Place(OLD, how));
-            assertTrue(message, message.contains("中身が違っていました"));
+            assertTrue(message, message.contains("内容が一致しませんでした"));
             assertTrue(message, message.contains(SafeWriter.KEPT));
             assertEquals(OLD, kept());
         }
@@ -233,7 +233,7 @@ public class SafeWriterTest {
         for (Write how : new Write[] { Write.BROKEN, Write.CRASHED, Write.UNSYNCED }) {
             Place place = new Place(OLD, how, Write.OK);
             String message = failureOf(place);
-            assertTrue(message, message.contains("元のままです"));
+            assertTrue(message, message.contains("変更されていません"));
             assertEquals(OLD, place.content);
             assertNull(kept());
         }
@@ -260,7 +260,7 @@ public class SafeWriterTest {
     @Test
     public void 開けなければ_前の中身には触れない() throws IOException {
         Place place = new Place(OLD, Write.REFUSED);
-        assertTrue(failureOf(place).contains("元のままです"));
+        assertTrue(failureOf(place).contains("変更されていません"));
         assertEquals(OLD, place.content);
         assertNull(kept());
     }

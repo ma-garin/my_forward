@@ -84,7 +84,7 @@ Kiro Spec Driven Development を使う場合は `/kiro` skill を呼び出す。
 | 振替（チャージ）の判定とチャージ先 | `utils/transfer.js` の `TRANSFER_PATTERNS`（`looksLikeTransfer` / `transferTargetCard`） |
 | チャージしたのに記録の無い額 | `utils/icGap.js` の `icGap(cardId)` |
 | 引き落とし予定・未払い・不足額 | `utils/payability.js`（画面・純資産・支払日前日の通知が同じものを読む） |
-| 「1日あたり使える額」 | `utils/forecast.js` の `dailyAllowance` |
+| 「1日あたりの利用可能額」 | `utils/forecast.js` の `dailyAllowance` |
 | 打ちかけの金額（`1000+500`）の値 | `utils/amount.js` の `parseAmount`。電卓の内側に別の数を持たない |
 | 祝日・銀行の休み・翌営業日 | `utils/holidays.js`（`nextBusinessDay`） |
 | 請求月の期間・締めが済んだか | `utils/cyclePeriod.js` の `cyclePeriodFor` / `utils/billingCycle.js` の `isCycleClosed` |
@@ -101,7 +101,7 @@ Kiro Spec Driven Development を使う場合は `/kiro` skill を呼び出す。
 - 金額入力: `components/AmountField.jsx`（`CalcPad` の値は ref で渡す）
 - 支払い元の選択チップ: `components/CardChips.jsx`（折り返し・選択色・隠したカードの扱いを持つ）
 - 月の移動: `components/MonthNav.jsx`（「今月へ」と期間の添え書きを持つ）
-- 固定費のやめ方: `components/FixedDeleteDialog.jsx`（◯月からやめる / 過去の月からも消す）
+- 固定費のやめ方: `components/FixedDeleteDialog.jsx`（◯月以降を削除 / 過去の月も含めて削除）
 - 固定費をいつから変えるか: `components/ScopeChoice.jsx`（カードの固定費でも家賃などでも同じ聞き方）
 - 戻るボタン: 画面は `pushScreen` / `leaveScreen`（`utils/useAndroidBack.js`）。ダイアログ・メニューは
   テーマが渡す部品（`components/backStep.jsx`）が受け持つので何も書かない。`window.history` を直接触らない
@@ -109,6 +109,9 @@ Kiro Spec Driven Development を使う場合は `/kiro` skill を呼び出す。
 
 ### 仕様メモ
 - 消費分類（消費/投資/浪費）は変動費のみ。固定費は持たない
+- **画面の文言は一般的な家計の用語で書く。** 項目名は名詞にする（収入・支出・収支・残額・使用額・超過額）。
+  「入った／出た／残った」「使った額」のような話し言葉を項目名にしない。操作は 入力・登録・変更・削除・表示、
+  案内は「です・ます」で書く
 - **画面に色を直書きしない。** 面と淡色は theme が配る CSS 変数を使う
   （`--bg-paper` / `--surface-subtle` / `--surface-muted` / `--surface-line` /
   `--surface-header` / `--divider` / `--tint-*`）。ライト/ダークの両方に効く。

@@ -88,8 +88,8 @@ export function buildSchedule(now = new Date()) {
         out.push({
           id: slot,
           at: at(cutoffDate, CUTOFF_HOUR),
-          title: `${card.shortName} 今日が締め日`,
-          body: `ここまでの利用 ${yen(total)}。今日を過ぎた分は翌月の請求になります。`,
+          title: `${card.shortName} 今日が締め日です`,
+          body: `現在までの利用額 ${yen(total)}。明日以降の利用分は翌月の請求になります。`,
         })
       }
 
@@ -99,7 +99,7 @@ export function buildSchedule(now = new Date()) {
         out.push({
           id: slot + 1,
           at: at(eve, PAY_EVE_HOUR),
-          title: `${card.shortName} 明日が引き落とし`,
+          title: `${card.shortName} 明日が引き落とし日です`,
           body: `${yen(total)}（${fmtCycleDate(payDate)}）${shortageNote(coverage, card, ym)}`,
         })
       }

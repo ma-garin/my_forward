@@ -16,10 +16,10 @@ export async function restoreAndReload(parsed, reload = () => window.location.re
     await keepCurrentData()
   } catch (e) {
     console.warn('復元の前の控えを取れませんでした', e)
-    throw new Error('今のデータを控えられなかったため、置き換えをやめました', { cause: e })
+    throw new Error('現在のデータの控えを保存できなかったため、置き換えを中止しました', { cause: e })
   }
   restoreBackup(parsed)
-  toast('データを置き換えました。アプリを読み直します')
+  toast('データを置き換えました。アプリを再読み込みします')
   // 支払い元の一覧はメモリにも持っているので、読み直すまでが復元
   setTimeout(reload, RELOAD_DELAY_MS)
 }
@@ -33,14 +33,14 @@ export function backupDateLabel(parsed, fileName = '') {
 }
 
 /**
- * アプリの中の控えの題。上書きしたファイルの元の中身は、名前の日時（上書きした日時）だけを出すと、
+ * アプリの中の控えの題。上書きしたファイルの元の内容は、名前の日時（上書きした日時）だけを出すと、
  * その日のデータだと取り違えて古いデータに戻してしまう。中身を書き出した日を添える。
  */
 export function backupTitle(name, parsed) {
   const label = backupLabel(name)
   if (!isKeptFile(name)) return `${label} の控え`
   const date = backupDateLabel(parsed)
-  return `${label} に上書きしたファイルの、元の中身${date ? `（${date} に書き出したもの）` : ''}`
+  return `${label} に上書きしたファイルの、元の内容${date ? `（${date} に書き出したもの）` : ''}`
 }
 
 /** 「記録 312 件・カード 5 枚」。入っていない種類は出さない */

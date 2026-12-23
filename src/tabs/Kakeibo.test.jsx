@@ -41,7 +41,7 @@ describe('見出しの月', () => {
   it('見出しも中身も請求月で、入る利用日を添える', () => {
     december()
     render(<Kakeibo />)
-    expect(screen.getByRole('button', { name: /年月を選ぶ（現在: 2026年12月）/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /年月を選択（現在: 2026年12月）/ })).toBeInTheDocument()
     expect(screen.getByText('12/16〜1/15 の利用分')).toBeInTheDocument()
     expect(within(cardOf('支出合計')).getByText('JCB').parentElement).toHaveTextContent('¥40,000')
   })
@@ -75,13 +75,13 @@ describe('見出しの月', () => {
 })
 
 describe('前の版から上げたときの知らせ', () => {
-  const NOTE = /月の見出しを、カードの請求月に合わせました/
+  const NOTE = /月の表示を、カードの請求月に統一しました/
 
   it('どの月に出るかを、上げた月で示し、閉じたら出さない', () => {
     localStorage.setItem('cc_month_label_note', '2026-10')
     const { unmount } = render(<Kakeibo />)
-    expect(screen.getByText(NOTE)).toHaveTextContent('前の版で「10月」に出ていた手取りとその他収入は、「9月」に出ます')
-    expect(screen.queryByText(/入れてあった賞与/)).toBeNull()
+    expect(screen.getByText(NOTE)).toHaveTextContent('以前のバージョンで「10月」に表示されていた手取りとその他収入は、「9月」に表示されます')
+    expect(screen.queryByText(/入力済みの賞与/)).toBeNull()
     fireEvent.click(within(screen.getByText(NOTE).parentElement).getByRole('button', { name: '閉じる' }))
     expect(screen.queryByText(NOTE)).toBeNull()
     unmount()
@@ -94,7 +94,7 @@ describe('前の版から上げたときの知らせ', () => {
     // 6 月に入れてあっても、数えるのは 5 月（賞与の月の設定どおり）
     saveSalaryMonth('2026-06', { fixed: {}, bonusTakeHome: '300,000' })
     render(<Kakeibo />)
-    expect(screen.getByText(/入れてあった賞与/)).toHaveTextContent('2026年5月 ¥300,000')
+    expect(screen.getByText(/入力済みの賞与/)).toHaveTextContent('2026年5月 ¥300,000')
     expect(monthlyBalance('2026-05').bonus).toBe(300000)
   })
 
@@ -118,13 +118,13 @@ describe('収支', () => {
     expect(cardOf('支出合計')).toHaveTextContent('予算 50,000（5週 × ¥10,000）− 使用 32,000')
   })
 
-  it('入った → 出た → 残った の順に並び、赤字は − で出す', () => {
+  it('収入 → 支出 → 収支 の順に並び、赤字は − で出す', () => {
     december()
     putSalary({ '2026-12': '50000' })
     render(<Kakeibo />)
-    const text = cardOf('収支サマリー').textContent
-    expect(text.indexOf('入った')).toBeLessThan(text.indexOf('出た'))
-    expect(text.indexOf('出た')).toBeLessThan(text.indexOf('残った'))
+    // 見出しの「収支サマリー」にも「収支」が入るので、題名を除いた並びで見る
+    const labels = cardOf('収支サマリー').textContent.replace('収支サマリー', '').match(/^収入|(?<!その他)支出|収支/g)
+    expect(labels).toEqual(['収入', '支出', '収支'])
     expect(balance()).toBe('−¥8,000')
   })
 
@@ -137,7 +137,7 @@ describe('収支', () => {
     fireEvent.click(screen.getByRole('button', { name: '前の月' }))
     const card = cardOf('収支サマリー')
     expect(within(card).getByText('賞与（手取り）').parentElement).toHaveTextContent('¥450,000')
-    expect(within(card).getByText('入った').parentElement).toHaveTextContent('¥750,000')
+    expect(within(card).getByText('収入').parentElement).toHaveTextContent('¥750,000')
   })
 
   it('収入が無い月は赤字と決めつけず、入れ方を示す', () => {
@@ -145,7 +145,7 @@ describe('収支', () => {
     render(<Kakeibo />)
     const card = cardOf('収支サマリー')
     expect(card).toHaveTextContent('未入力')
-    expect(card).toHaveTextContent('手取りを入れると、残った額が出ます')
+    expect(card).toHaveTextContent('手取りを入力すると、収支を表示します')
     expect(screen.queryByTestId('balance')).toBeNull()
     expect(within(card).getByRole('button', { name: 'その他収入を追加' })).toBeInTheDocument()
   })
@@ -169,8 +169,8 @@ describe('収支', () => {
     putSalary({ '2026-12': '300000' })
     put('cc_limit_jcb', 100000)
     render(<Kakeibo />)
-    const row = within(cardOf('支出合計')).getByText('残る額').parentElement
-    expect(row).toHaveTextContent('残る額¥200,000¥242,000')
+    const row = within(cardOf('支出合計')).getByText('収支').parentElement
+    expect(row).toHaveTextContent('収支¥200,000¥242,000')
     expect(within(cardOf('支出合計')).getByText('上限に含む')).toBeInTheDocument()
   })
 
@@ -187,8 +187,8 @@ describe('収支', () => {
   })
 })
 
-describe('カードを通さない固定費', () => {
-  const HINT = '家賃・保険・奨学金など、カードを通さない固定費を入れると収支が合います'
+describe('カード以外の固定費', () => {
+  const HINT = '家賃・保険・奨学金など、カード以外の固定費を登録すると、収支に反映されます'
 
   it('給与が未入力でも、よくある項目から足せる', async () => {
     const user = userEvent.setup()
@@ -205,7 +205,7 @@ describe('カードを通さない固定費', () => {
     await waitFor(() => expect(screen.queryByText(HINT)).toBeNull())
     // 家賃 80,000 ＋ 生活費予算 50,000。収支サマリーも同じ支出になる
     expect(screen.getByTestId('expense-total')).toHaveTextContent('¥130,000')
-    expect(within(cardOf('収支サマリー')).getByText('出た').parentElement).toHaveTextContent('¥130,000')
+    expect(within(cardOf('収支サマリー')).getByText('支出').parentElement).toHaveTextContent('¥130,000')
   })
 
   it('やめた月から先だけ消え、元に戻せる', async () => {
@@ -214,7 +214,7 @@ describe('カードを通さない固定費', () => {
     render(<Kakeibo />)
     await user.click(screen.getByRole('button', { name: '家賃 ¥80,000 を編集' }))
     await user.click(screen.getByRole('button', { name: '削除' }))
-    await user.click(await screen.findByRole('button', { name: /からやめる$/ }))
+    await user.click(await screen.findByRole('button', { name: /以降を削除$/ }))
     // 引っ越す前の月の収支は変わらない
     expect(monthlyBalance('2026-11').fixed).toBe(83000)
     expect(monthlyBalance('2026-12').fixed).toBe(3000)
@@ -229,7 +229,7 @@ describe('カードを通さない固定費', () => {
     render(<Kakeibo />)
     await user.click(screen.getByRole('button', { name: '家賃 ¥80,000 を編集' }))
     await user.click(screen.getByRole('button', { name: '削除' }))
-    await user.click(await screen.findByRole('button', { name: '過去の月からも消す' }))
+    await user.click(await screen.findByRole('button', { name: '過去の月も含めて削除' }))
     expect(loadSummaryFixed().map((x) => x.id)).toEqual(['ins'])
     expect(toasts.at(-1).message).toBe('「家賃」を削除しました')
 
@@ -247,7 +247,7 @@ describe('生活費', () => {
     render(<Kakeibo />)
     await userEvent.click(screen.getByRole('button', { name: '請求月' }))
     const card = cardOf('生活費')
-    expect(card).toHaveTextContent('12月の請求ぶん（12/16〜1/15）')
+    expect(card).toHaveTextContent('12月の請求分（12/16〜1/15）')
     expect(card).toHaveTextContent('使用 ¥32,000 ／ 予算 ¥50,000')
     expect(monthlyBalance('2026-12').living).toBe(18000)
   })
@@ -291,7 +291,7 @@ describe('畳めるカード', () => {
     const diagnosis = await header(/家計診断 [A-D] \d+点/)
     expect(diagnosis).toHaveAttribute('aria-expanded', 'false')
     expect(await header('固定費の棚卸し 年 ¥60,000')).toHaveAttribute('aria-expanded', 'false')
-    expect(await header(/2026年の振り返り 貯蓄率 \d+% ?1ヶ月ぶん/)).toHaveAttribute('aria-expanded', 'false')
+    expect(await header(/2026年の振り返り 貯蓄率 \d+% ?1ヶ月分/)).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByText('貯蓄率')).toBeNull()
 
     await userEvent.click(diagnosis)
@@ -327,9 +327,9 @@ describe('畳めるカード', () => {
     put('cc_var_jcb_2026-10', [buy('b', 10000, 'その他', '2026-10-18')])
     render(<Kakeibo />)
 
-    await userEvent.click(await header(/2026年の振り返り 貯蓄率 −?\d+% ?2ヶ月ぶん/))
-    expect(screen.getByText(/記録のある 2ヶ月ぶんの集計/)).toBeInTheDocument()
-    expect(screen.getAllByText('これから')).toHaveLength(2)
+    await userEvent.click(await header(/2026年の振り返り 貯蓄率 −?\d+% ?2ヶ月分/))
+    expect(screen.getByText(/記録のある 2ヶ月分の集計/)).toBeInTheDocument()
+    expect(screen.getAllByText('未到来')).toHaveLength(2)
     expect(screen.getAllByText('記録なし')).toHaveLength(8)
     expect(screen.getByRole('button', { name: '次の年' })).toBeDisabled()
   })

@@ -13,7 +13,7 @@ const buy = (id, name, amount, date, extra) =>
 const button = (name) => screen.getByRole('button', { name })
 // 戻るで手前だけ閉じるのは、テーマが渡す部品の働き
 const renderInApp = (ui) => render(<ThemeProvider theme={buildTheme('light')}>{ui}</ThemeProvider>)
-const type = (value) => fireEvent.change(screen.getByLabelText('検索する言葉'), { target: { value } })
+const type = (value) => fireEvent.change(screen.getByLabelText('検索キーワード'), { target: { value } })
 
 let toasts, off
 beforeEach(() => {
@@ -30,7 +30,7 @@ afterEach(() => { off(); vi.useRealTimers(); vi.restoreAllMocks() })
 describe('検索', () => {
   it('入れる前は何ができるかを、見つからなければ次の手を出す', () => {
     render(<SearchScreen onClose={() => {}} />)
-    expect(screen.getByText('店名・品名・カテゴリを入れると、過去1年の記録から探します')).toBeInTheDocument()
+    expect(screen.getByText('店名・品名・カテゴリを入力すると、過去1年の記録を検索します')).toBeInTheDocument()
     type('しまむら')
     expect(screen.getByText('「しまむら」は過去1年の記録に見つかりませんでした')).toBeInTheDocument()
     fireEvent.click(button('過去5年に広げる'))

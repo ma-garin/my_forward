@@ -35,7 +35,7 @@ function bundle(prev, next) {
   return {
     ...next,
     undos,
-    message: `${undos.length} 件の変更をしました`,
+    message: `${undos.length} 件を変更しました`,
     // 後の変更は前の変更の上に重なっているので、新しい順に戻す
     action: { ...next.action, onClick: () => undos.forEach((undo) => undo()) },
     // 別々の画面で出したものは、どの画面で押しても「よそで出した知らせ」として扱う

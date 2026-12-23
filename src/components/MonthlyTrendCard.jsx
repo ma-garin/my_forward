@@ -71,7 +71,7 @@ export default function MonthlyTrendCard({ currentBillingYm, rev }) {
         </Stack>
 
         <Typography sx={{ mt: 1, fontSize: 11, color: 'text.secondary' }}>
-          カード・現金で払った額。点線は前年の同じ月{cur.lastYear > 0 ? '' : '（去年の記録がある月に出ます）'}
+          カード・現金の支払額。点線は前年同月{cur.lastYear > 0 ? '' : '（前年の記録がある月に表示）'}
         </Typography>
         {comparable && (
           <Stack direction="row" justifyContent="space-between" alignItems="baseline" flexWrap="wrap" columnGap={1}>

@@ -17,7 +17,7 @@ import WeeklyBudgetDialog from './WeeklyBudgetDialog'
 // 分類の並び（生活費・食費・日用品）に当てる色。CHART_COLORS の離れた色を使う
 const CAT_COLORS = [CHART_COLORS[6], CHART_COLORS[4], CHART_COLORS[2]]
 
-const TABS = ['今週', '週ごと', '請求月']
+const TABS = ['今週', '週別', '請求月']
 const NUM_SX = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', flexShrink: 0 }
 
 function MiniBar({ pct }) {
@@ -57,7 +57,7 @@ function Remaining({ period, used, budget, basis }) {
     <>
       <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>{period}</Typography>
       <Stack direction="row" alignItems="baseline" gap={1}>
-        <Typography sx={{ fontSize: 12 }}>{budget <= 0 ? '使った額' : remain >= 0 ? '残り' : '予算を超えた額'}</Typography>
+        <Typography sx={{ fontSize: 12 }}>{budget <= 0 ? '使用額' : remain >= 0 ? '残額' : '予算超過額'}</Typography>
         <Typography sx={{ fontSize: 22, fontWeight: 700, lineHeight: 1.4, ...NUM_SX,
           color: budget > 0 && remain < 0 ? 'error.main' : 'text.primary' }}>
           {yen(budget > 0 ? Math.abs(remain) : used)}
@@ -137,7 +137,7 @@ export default function LivingExpenseCard({ ym, onChanged }) {
             <Button color="inherit" onClick={() => setEditOpen(true)} aria-label="生活費の週予算を編集"
               endIcon={<EditIcon sx={{ fontSize: '14px !important' }} />}
               sx={{ minHeight: 40, px: 0.5, fontSize: 12, textDecoration: 'underline', ...NUM_SX }}>
-              {unit > 0 ? `週予算 ${yen(unit)}` : '週予算を決める'}
+              {unit > 0 ? `週予算 ${yen(unit)}` : '週予算を設定'}
             </Button>
           }
         />
@@ -165,9 +165,9 @@ export default function LivingExpenseCard({ ym, onChanged }) {
           {tab === 2 && (
             <Box>
               <Remaining
-                period={`${month}月の請求ぶん（${cyclePeriodFor(ym).label}）`}
+                period={`${month}月の請求分（${cyclePeriodFor(ym).label}）`}
                 used={monthSpent} budget={monthBudget}
-                basis={loadLivingOverride(ym) != null ? 'この月だけの予算' : `${livingWeeksFor(ym)}週 × ${yen(unit)}`}
+                basis={loadLivingOverride(ym) != null ? 'この月のみの予算' : `${livingWeeksFor(ym)}週 × ${yen(unit)}`}
               />
               <CatBreakdown catMap={sumLivingByCategory(monthList)} total={monthSpent} />
             </Box>

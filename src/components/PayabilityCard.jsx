@@ -15,8 +15,8 @@ const GRID_SX = {
 /** 残高が古いときだけ、いつの値かを添える */
 function staleNote(updatedAt) {
   const date = balanceDate(updatedAt)
-  if (!date) return '残高がいつの値か分かりません'
-  return date.stale ? `残高は ${date.label} の値` : null
+  if (!date) return '残高の更新日が不明です'
+  return date.stale ? `残高は ${date.label} 時点` : null
 }
 
 function AccountRows({ group }) {
@@ -53,7 +53,7 @@ function AccountRows({ group }) {
       )}
       {accountId === null && (
         <Typography sx={{ ...CAPTION_SX, mt: 0.5 }}>
-          カード設定で引き落とし口座を指定すると、口座ごとに見られます
+          カード設定で引き落とし口座を指定すると、口座ごとに表示できます
         </Typography>
       )}
     </Box>
@@ -81,7 +81,7 @@ export default function PayabilityCard() {
         <Stack divider={<Divider />} gap={1.5}>
           {groups.map((g) => <AccountRows key={g.accountId ?? 'all'} group={g} />)}
         </Stack>
-        <Typography sx={{ ...CAPTION_SX, mt: 1 }}>締め日を過ぎて額が決まった請求だけを出しています</Typography>
+        <Typography sx={{ ...CAPTION_SX, mt: 1 }}>締め日を過ぎて金額が確定した請求のみ表示しています</Typography>
       </CardContent>
     </Card>
   )

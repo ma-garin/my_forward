@@ -27,7 +27,7 @@ beforeEach(() => {
 })
 afterEach(() => { off(); vi.useRealTimers() })
 
-describe('カードを通さない固定費を直す', () => {
+describe('カード以外の固定費を直す', () => {
   const open = () => {
     put('cc_summary_fixed', [RENT])
     render(<CombinedSummary ym={YM} />)
@@ -38,7 +38,7 @@ describe('カードを通さない固定費を直す', () => {
     open()
     expect(screen.queryByRole('radio')).toBeNull()
     setAmount('9', '00', '00')
-    expect(screen.getByLabelText('12月から変更（過去はそのまま）')).toBeChecked()
+    expect(screen.getByLabelText('12月から変更（過去の月は変更しない）')).toBeChecked()
     save()
     expect([fixedAt('2026-11'), fixedAt(YM)]).toEqual([80000, 90000])
   })
@@ -46,17 +46,17 @@ describe('カードを通さない固定費を直す', () => {
   it('過去の月もすべて直せる', () => {
     open()
     setAmount('9', '00', '00')
-    fireEvent.click(screen.getByLabelText('過去の月もすべて直す'))
+    fireEvent.click(screen.getByLabelText('過去の月もすべて変更'))
     save()
     expect([fixedAt('2026-01'), fixedAt(YM)]).toEqual([90000, 90000])
   })
 
-  it('この月からやめると、済んだ月は残り、元に戻せる', () => {
+  it('この月以降を削除と、済んだ月は残り、元に戻せる', () => {
     open()
     press('削除')
-    press('2026年12月からやめる')
+    press('2026年12月以降を削除')
     expect([fixedAt('2026-11'), fixedAt(YM)]).toEqual([80000, 0])
-    expect(toasts.at(-1).message).toBe('「家賃」を2026年11月で終了しました')
+    expect(toasts.at(-1).message).toBe('「家賃」の2026年12月以降を削除しました')
     act(() => toasts.at(-1).action.onClick())
     expect(loadSummaryFixed()).toEqual([RENT])
   })
@@ -64,12 +64,12 @@ describe('カードを通さない固定費を直す', () => {
   it('過去の月からも消せる', () => {
     open()
     press('削除')
-    press('過去の月からも消す')
+    press('過去の月も含めて削除')
     expect(loadSummaryFixed()).toEqual([])
   })
 })
 
-describe('カードを通さない固定費を足す', () => {
+describe('カード以外の固定費を足す', () => {
   const add = (scopeLabel) => {
     render(<CombinedSummary ym={YM} />)
     press('固定費を追加')
@@ -85,14 +85,14 @@ describe('カードを通さない固定費を足す', () => {
   })
 
   it('見ている月から入れられる', () => {
-    add('2026年12月から')
+    add('2026年12月から反映')
     expect(summaryFixedForYm('2026-11')).toEqual([])
     expect(summaryFixedForYm(YM)).toMatchObject([{ label: '駐車場', amount: 5000, startYm: YM }])
   })
 })
 
 describe('前の版の例の金額が無くなった端末', () => {
-  const NOTICE = /前の版では、例の金額/
+  const NOTICE = /以前のバージョンでは、初期値の金額/
 
   it('入れ直すか「無い」と答えるまで知らせる', () => {
     localStorage.setItem('cc_summary_fixed_dropped', '1')
@@ -100,7 +100,7 @@ describe('前の版の例の金額が無くなった端末', () => {
     expect(screen.getByText(NOTICE)).toBeInTheDocument()
     unmount()
     render(<CombinedSummary ym={YM} />)
-    press('固定費は無い')
+    press('固定費なし')
     expect(screen.queryByText(NOTICE)).toBeNull()
   })
 
@@ -118,6 +118,6 @@ it('上限を決めていない支払い元は、予定にも実績の額を使�
   saveVar('jcb', YM, [buy('a', 100000)])
   saveVar('cash', YM, [buy('b', 60000)])
   render(<CombinedSummary ym={YM} />)
-  expect(screen.getByText('残る額').parentElement).toHaveTextContent('残る額¥140,000¥140,000')
-  expect(screen.getByText(/上限を決めていない支払い元は/)).toBeInTheDocument()
+  expect(screen.getByText('収支').parentElement).toHaveTextContent('収支¥140,000¥140,000')
+  expect(screen.getByText(/上限が未設定の支払い元は/)).toBeInTheDocument()
 })

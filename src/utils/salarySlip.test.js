@@ -176,8 +176,8 @@ describe('給与明細を読む', () => {
 
   it('年月の無い明細・文字の無い PDF・関係ない PDF は、理由を添えて断る', () => {
     const pay = line(100, ['差引支給額', 50], ['200,000', 150])
-    expect(() => parseSlipItems(items(pay), 'a.pdf')).toThrow('何年何月')
-    expect(() => parseSlipItems([], '2026年1月.pdf')).toThrow('画像だけ')
+    expect(() => parseSlipItems(items(pay), 'a.pdf')).toThrow('明細の年月')
+    expect(() => parseSlipItems([], '2026年1月.pdf')).toThrow('画像のみ')
     expect(() => parseSlipItems(items(line(100, ['領収書', 50])), '2026年1月.pdf')).toThrow('見つかりません')
   })
 })
@@ -295,7 +295,7 @@ describe('合計との検算', () => {
   it('内訳が合計と合わなければ知らせる', () => {
     const data = slipWith('14,900')
     expect(data.mismatch).toEqual(['控除'])
-    expect(slipNotes(data)).toContain('控除の内訳が合計と合いません。確かめてください')
+    expect(slipNotes(data)).toContain('控除の内訳が合計と一致しません。確認してください')
   })
 })
 
@@ -308,8 +308,8 @@ describe('明細の年月', () => {
 
   it('ファイル名の月と本文の年を組み合わせて、1 年先の明細にしない', () => {
     const paidNextYear = body('給与明細 12月分', '支給日 2027年1月25日')
-    expect(() => ymOf(paidNextYear, '12月.pdf')).toThrow('何年何月')
-    expect(() => ymOf(paidNextYear, 'a.pdf')).toThrow('何年何月')
+    expect(() => ymOf(paidNextYear, '12月.pdf')).toThrow('明細の年月')
+    expect(() => ymOf(paidNextYear, 'a.pdf')).toThrow('明細の年月')
     expect(ymOf(paidNextYear, '2026年12月.pdf')).toBe('2026-12')
   })
 
@@ -317,7 +317,7 @@ describe('明細の年月', () => {
     const rows = body('2026年12月分 給与明細', '支給日 2027年1月25日')
     expect(ymOf(rows, '12月.pdf')).toBe('2026-12')
     expect(ymOf(rows, 'a.pdf')).toBe('2026-12')
-    expect(() => ymOf(rows, '1月.pdf')).toThrow('何年何月')
+    expect(() => ymOf(rows, '1月.pdf')).toThrow('明細の年月')
   })
 })
 
@@ -352,11 +352,11 @@ describe('読めなかった項目', () => {
   }
   it('0 円は読めている。無いものだけを名指しする', () => {
     expect(slipNotes(full)).toEqual([])
-    expect(slipNotes({ ...full, resident: null })).toEqual(['住民税が読めませんでした'])
+    expect(slipNotes({ ...full, resident: null })).toEqual(['住民税を読み取れませんでした'])
     expect(slipNotes({ ...full, type: 'bonus', resident: null, basePay: null })).toEqual([])
   })
   it('引き算が合わなければ知らせる', () => {
-    expect(slipNotes({ ...full, takeHome: 14900 })).toEqual(['総支給から総控除を引いた額が手取りと合いません'])
+    expect(slipNotes({ ...full, takeHome: 14900 })).toEqual(['総支給から総控除を引いた額が手取りと一致しません'])
   })
 })
 

@@ -139,7 +139,7 @@ function CategoryLine({ row, color, diff, budget, household, onOpen, onEditBudge
     <Box>
       <Stack direction="row" alignItems="center" gap={0.5}>
         <Box
-          {...(onOpen ? { component: 'button', type: 'button', onClick: () => onOpen(label), 'aria-label': `${label}の内訳を見る ${yen(amount)}` } : {})}
+          {...(onOpen ? { component: 'button', type: 'button', onClick: () => onOpen(label), 'aria-label': `${label}の内訳を表示 ${yen(amount)}` } : {})}
           sx={{
             flex: 1, minWidth: 0, minHeight: 40, display: 'flex', alignItems: 'center', gap: 1, p: 0,
             border: 'none', bgcolor: 'transparent', color: 'inherit', font: 'inherit', textAlign: 'left',
@@ -243,7 +243,7 @@ function CategoryBreakdownBase({ fixedList, varList, cardId, ym, onUpdate, prevF
           </Stack>
           {hasPrev && (
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: 11, mt: 0.5 }}>
-              色の付いた ± は前の月との差です
+              色付きの ± は前月との差額です
             </Typography>
           )}
         </CardContent>
@@ -255,7 +255,7 @@ function CategoryBreakdownBase({ fixedList, varList, cardId, ym, onUpdate, prevF
         <DialogContent sx={{ px: 0, pt: 0 }}>
           {catItems.length === 0 && (
             <Typography variant="body2" color="text.secondary" sx={{ px: 3, py: 2 }}>
-              この月の{selectedCat}の支出はなくなりました
+              この月の{selectedCat}の支出はありません
             </Typography>
           )}
           {catItems.map((item) => (
@@ -284,7 +284,7 @@ function CategoryBreakdownBase({ fixedList, varList, cardId, ym, onUpdate, prevF
           {budgets[budgetDlg?.cat] && (
             <Button color="error" size="small" sx={{ minHeight: 40, mr: 'auto' }}
               onClick={() => storeBudgets(Object.fromEntries(Object.entries(budgets).filter(([cat]) => cat !== budgetDlg.cat)))}>
-              予算をなくす
+              予算を削除
             </Button>
           )}
           <Button onClick={() => setBudgetDlg(null)} size="small" color="inherit" sx={{ minHeight: 40 }}>キャンセル</Button>

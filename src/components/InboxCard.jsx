@@ -17,8 +17,8 @@ const labelOf = (d) => d.payee || '利用先なし'
 const cardName = (cardId) => CARDS[cardId]?.shortName ?? '不明な支払い元'
 
 const hintOf = ({ recalled, category, transfer }) => {
-  if (transfer) return 'チャージ（支出に数えません）'
-  return recalled ? `前回と同じ: ${category}` : 'タップして分類を選ぶ'
+  if (transfer) return 'チャージ（支出に含めません）'
+  return recalled ? `前回と同じ: ${category}` : 'タップしてカテゴリを選択'
 }
 
 function DraftRow({ draft, hint, onOpen, onDismiss }) {
@@ -124,7 +124,7 @@ export default function InboxCard({ drafts, onAccept, onDismiss, categories }) {
         {drafts.length >= FOLD_FROM && (
           <Button fullWidth onClick={() => setExpanded(folded)} aria-expanded={!folded}
             sx={{ minHeight: 44, fontSize: 13, borderTop: 1, borderColor: 'divider', borderRadius: 0 }}>
-            {folded ? `ほか ${drafts.length - FOLDED_ROWS} 件を表示` : 'たたむ'}
+            {folded ? `ほか ${drafts.length - FOLDED_ROWS} 件を表示` : '折りたたむ'}
           </Button>
         )}
       </Card>

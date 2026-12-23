@@ -64,7 +64,7 @@ function PlanTable({ b, plan }) {
     { label: '固定費', plan: b.fixed, actual: b.fixed },
     { label: 'カード・現金', plan: plan.total, actual: b.cards },
     // 締め日を過ぎた月は、もう出ていくお金が無い
-    ...(b.closed ? [] : [{ label: '生活費の残り', plan: null, actual: b.living }]),
+    ...(b.closed ? [] : [{ label: '生活費の残額', plan: null, actual: b.living }]),
   ]
   const cell = { flex: 1, fontSize: 12, textAlign: 'right', ...NUM_SX }
   const planBalance = b.income - b.fixed - plan.total
@@ -85,20 +85,20 @@ function PlanTable({ b, plan }) {
       ))}
       <Divider sx={{ my: 0.5 }} />
       <Stack direction="row" gap={1} alignItems="baseline">
-        <Typography sx={{ flex: 1.4, fontSize: 12, fontWeight: 700 }}>残る額</Typography>
+        <Typography sx={{ flex: 1.4, fontSize: 12, fontWeight: 700 }}>収支</Typography>
         <Typography sx={{ ...cell, fontSize: 14, fontWeight: 700, color: tone(planBalance) }}>{yen(planBalance)}</Typography>
         <Typography sx={{ ...cell, fontSize: 14, fontWeight: 700, color: tone(b.balance) }}>{yen(b.balance)}</Typography>
       </Stack>
       {plan.partial && (
         <Typography sx={{ mt: 0.5, fontSize: 11, color: 'text.secondary' }}>
-          上限を決めていない支払い元は、予定にも実績の額を使っています
+          上限が未設定の支払い元は、予定にも実績額を使用しています
         </Typography>
       )}
     </Box>
   )
 }
 
-/** カードを通さない固定費の追加・編集。開くたびに作り直す */
+/** カード以外の固定費の追加・編集。開くたびに作り直す */
 function FixedItemDialog({ target, ym, usedLabels, onClose, onSave, onDelete }) {
   const [label, setLabel] = useState(target.label)
   const [amount, setAmount] = useState(target.amount ? String(target.amount) : '')
@@ -120,14 +120,14 @@ function FixedItemDialog({ target, ym, usedLabels, onClose, onSave, onDelete }) 
           <AmountField value={amount} onChange={setAmount} label="1ヶ月の金額"
             autoFocus={isNew && target.label !== ''} />
           {isNew && (
-            <ScopeChoice question="いつから入れますか" adding ym={ym} value={scope} onChange={setScope} />
+            <ScopeChoice question="いつから反映しますか" adding ym={ym} value={scope} onChange={setScope} />
           )}
           {asksScope && (
-            <ScopeChoice question={`¥${fmt(target.amount)} → ¥${fmt(parseAmount(amount))} をいつから変えますか`}
+            <ScopeChoice question={`¥${fmt(target.amount)} → ¥${fmt(parseAmount(amount))} の変更をいつから適用しますか`}
               ym={ym} value={scope} onChange={setScope} />
           )}
           <Typography variant="caption" color="text.secondary">
-            口座振替や振込など、カードの記録に出てこないものを入れます
+            口座振替や振込など、カード以外で支払う固定費を登録します
           </Typography>
         </Stack>
       </DialogContent>
@@ -156,7 +156,7 @@ function LabelChips({ labels, selected, onPick }) {
 }
 
 /**
- * 支出合計（全部の支払い元 ＋ カードを通さない固定費 ＋ 生活費の残り）。
+ * 支出合計（全部の支払い元 ＋ カード以外の固定費 ＋ 生活費の残り）。
  *
  * 合計は monthlyBalance の expense をそのまま出す。以前はここで固定費と生活費予算を
  * 足し直していて、カードで払った食費が予算とカードの両方に入っていた。
@@ -196,11 +196,11 @@ export default function CombinedSummary({ ym, onChanged }) {
   }
 
   const openAdd = (label = '') => setEditing({ label, amount: 0 })
-  const budgetBasis = overridden ? 'この月だけの予算' : `${livingWeeksFor(ym)}週 × ¥${fmt(unit)}`
+  const budgetBasis = overridden ? 'この月のみの予算' : `${livingWeeksFor(ym)}週 × ¥${fmt(unit)}`
   const livingNote = b.livingBudget === 0
-    ? '決めると、まだ使っていないぶんを支出に見込みます'
+    ? '設定すると、未使用分を支出の見込みに加算します'
     : b.closed
-      ? `${budgetBasis}・使用 ${fmt(b.livingSpent)}。締め日を過ぎたので、残りは支出に入れていません`
+      ? `${budgetBasis}・使用 ${fmt(b.livingSpent)}。締め日を過ぎたため、残額は支出に含めていません`
       : `予算 ${fmt(b.livingBudget)}（${budgetBasis}）− 使用 ${fmt(b.livingSpent)}`
 
   return (
@@ -219,7 +219,7 @@ export default function CombinedSummary({ ym, onChanged }) {
           </Stack>
           {perCard.length === 0 ? (
             <Typography sx={{ fontSize: 12, color: 'text.secondary', mt: 0.5 }}>
-              この月の記録はまだありません。クレカタブの + から足せます
+              この月の記録はありません。クレカタブの「＋」から追加できます
             </Typography>
           ) : perCard.map(({ card, total }) => (
             <Stack key={card.id} direction="row" alignItems="center" gap={1} sx={{ mt: 0.5 }}>
@@ -234,7 +234,7 @@ export default function CombinedSummary({ ym, onChanged }) {
 
           {/* 給与が未入力でも直せる。入口を収入の有無で隠すと、入れた額を消せなくなる */}
           <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Typography sx={HEAD_SX}>カードを通さない固定費</Typography>
+            <Typography sx={HEAD_SX}>カード以外の固定費</Typography>
             <Button startIcon={<AddIcon />} aria-label="固定費を追加" onClick={() => openAdd()}
               sx={{ minHeight: 40, fontSize: 12 }}>
               追加
@@ -245,16 +245,16 @@ export default function CombinedSummary({ ym, onChanged }) {
               {dropped ? (
                 <Box role="status" sx={{ mb: 1, px: 1.25, py: 1, borderRadius: 1, bgcolor: 'var(--tint-orange)' }}>
                   <Typography sx={{ fontSize: 12 }}>
-                    前の版では、例の金額（家賃など）が支出に入っていました。今は空なので、自分の金額を入れてください
+                    以前のバージョンでは、初期値の金額（家賃など）が支出に含まれていました。現在は空欄のため、実際の金額を入力してください
                   </Typography>
                   <Button size="small" sx={{ minHeight: 40, fontSize: 12 }}
                     onClick={() => { dismissSummaryFixedDropped(); changed() }}>
-                    固定費は無い
+                    固定費なし
                   </Button>
                 </Box>
               ) : (
                 <Typography sx={{ fontSize: 12, color: 'text.secondary', mb: 1 }}>
-                  家賃・保険・奨学金など、カードを通さない固定費を入れると収支が合います
+                  家賃・保険・奨学金など、カード以外の固定費を登録すると、収支に反映されます
                 </Typography>
               )}
               <LabelChips labels={COMMON_FIXED} onPick={openAdd} />
@@ -275,7 +275,7 @@ export default function CombinedSummary({ ym, onChanged }) {
           <Divider sx={{ my: 1.25 }} />
 
           <EditRow
-            label={b.livingBudget > 0 && !b.closed ? '生活費の残り' : '生活費の予算'}
+            label={b.livingBudget > 0 && !b.closed ? '生活費の残額' : '生活費の予算'}
             note={livingNote}
             value={b.livingBudget === 0 ? '未設定' : `¥${fmt(b.closed ? b.livingBudget : b.living)}`}
             ariaLabel="生活費の週予算を編集" onClick={() => setBudgetOpen(true)}
@@ -291,7 +291,7 @@ export default function CombinedSummary({ ym, onChanged }) {
               <AmountField
                 value={loadSalaryOverride(ym)}
                 onChange={(raw) => { saveSalaryOverride(raw, ym); changed() }}
-                placeholder={income.estimate > 0 ? `見込み ${fmt(income.estimate)}` : '振り込まれた額'}
+                placeholder={income.estimate > 0 ? `見込み ${fmt(income.estimate)}` : '振込額'}
                 inputSx={{ '& .MuiInputBase-root': { minHeight: 40 } }}
               />
             </Box>
@@ -300,7 +300,7 @@ export default function CombinedSummary({ ym, onChanged }) {
           {income.isActual && income.estimate > 0 && (
             <Typography sx={{ mt: 0.5, fontSize: 11, textAlign: 'right', color: 'text.secondary' }}>
               見込み ¥{fmt(income.estimate)}・{income.diff === 0
-                ? '見込みどおり'
+                ? '差額なし'
                 : `${income.diff > 0 ? '+' : '−'}¥${fmt(Math.abs(income.diff))}・${incomeDiffLabel(income.diff)}`}
             </Typography>
           )}

@@ -107,7 +107,7 @@ export const CalcPad = memo(function CalcPad({ valueRef, onChange, onConfirm, ac
       {numKey('4')} {numKey('5')} {numKey('6')}
       <CalcKey sx={SX_CLEAR} onPress={press} arg="C">C</CalcKey>
       {numKey('1')} {numKey('2')} {numKey('3')}
-      <CalcKey sx={SX_BACK} onPress={press} arg="back" label="1文字消す">{BACKSPACE_ICON}</CalcKey>
+      <CalcKey sx={SX_BACK} onPress={press} arg="back" label="1文字削除">{BACKSPACE_ICON}</CalcKey>
       {numKey('0', SX_ZERO)}
       {numKey('00')}
       <CalcKey sx={dim ? SX_CONFIRM_OFF : SX_CONFIRM} onPress={onConfirm} disabled={disabled} instant={false}>

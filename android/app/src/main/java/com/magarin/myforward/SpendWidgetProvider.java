@@ -49,13 +49,13 @@ public class SpendWidgetProvider extends AppWidgetProvider {
             int forecast = prefs.getInt(KEY_FORECAST, 0);
             int remainDays = prefs.getInt(KEY_REMAIN_DAYS, 0);
             views.setTextViewText(R.id.widget_sub, forecast > 0
-                ? "このペースで " + WidgetCommon.yen(forecast) + "・残り" + remainDays + "日"
+                ? "見込み " + WidgetCommon.yen(forecast) + "・残り" + remainDays + "日"
                 : "締め日まで残り" + remainDays + "日");
             views.setViewVisibility(R.id.widget_sub, View.VISIBLE);
         } else {
             // 前のサイクルの数字を「今月」として出さない
             views.setTextViewText(R.id.widget_value, "—");
-            views.setTextViewText(R.id.widget_sub, hasData ? "開いて更新" : "アプリを開いてください");
+            views.setTextViewText(R.id.widget_sub, hasData ? "タップして更新" : "アプリを開いてください");
             views.setViewVisibility(R.id.widget_sub, View.VISIBLE);
         }
 

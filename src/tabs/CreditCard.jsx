@@ -76,7 +76,7 @@ function matchesQuery(item, query) {
 }
 
 // 行の memo が外れないよう、参照を固定する
-const UNSCHEDULED_NOTES = ['押して支払う月を入れてください']
+const UNSCHEDULED_NOTES = ['要設定']
 
 
 export default function CreditCard() {
@@ -152,11 +152,11 @@ function CreditCardTab() {
   // 見えるので、どこに入ったかを言って、見に行けるようにする
   const notifySaved = useCallback((message, to, toYm, severity) => {
     if (to === cardId && toYm === ym) { toast(message, { severity }); return }
-    const where = `${to === cardId ? '' : `${CARDS[to]?.shortName ?? to} の `}${ymLabel(toYm)}分に入れました`
+    const where = `${to === cardId ? '' : `${CARDS[to]?.shortName ?? to} の `}${ymLabel(toYm)}分に登録しました`
     toast(severity === 'warning' ? `${where}。${message}` : where, {
       severity,
       action: {
-        label: '見る',
+        label: '表示',
         onClick: () => {
           // 続けて入力しているときは、入力画面が上に重なっているので閉じる
           leaveScreen('addExpenseOpen')
@@ -256,12 +256,12 @@ function CreditCardTab() {
     if (!ok) return
     dismissSubscription(c.key)
     refresh()
-    toast(`固定費にしました。${ymLabel(startYm)}分から入ります`)
+    toast(`固定費に登録しました。${ymLabel(startYm)}分から反映されます`)
   }
   const rejectSubscription = (c) => {
     dismissSubscription(c.key)
     refresh()
-    toastUndo(`「${c.payee || c.name}」の提案をもう出しません`, () => { restoreSubscription(c.key); refresh() })
+    toastUndo(`「${c.payee || c.name}」の提案を今後表示しません`, () => { restoreSubscription(c.key); refresh() })
   }
 
   // ── 変動費の絞り込みと並び順 ───────────────────────────
@@ -326,7 +326,7 @@ function CreditCardTab() {
 
       {!cycle.hasRecords && (
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5, textAlign: 'center' }}>
-          {card.shortName} の記録はまだありません。右下の＋から記録できます
+          {card.shortName} の記録はありません。右下の「＋」から記録できます
         </Typography>
       )}
 
@@ -366,7 +366,7 @@ function CreditCardTab() {
                 直すことも消すこともできない */}
             {cycle.unscheduled.length > 0 && (
               <>
-                <ExpenseGroupHeader label="月が未設定（合計に入っていません）"
+                <ExpenseGroupHeader label="月が未設定（合計に含まれていません）"
                   total={cycle.unscheduled.reduce((s, x) => s + x.amount, 0)} />
                 {cycle.unscheduled.map((item) => (
                   <ExpenseRow key={item.id} item={item} notes={UNSCHEDULED_NOTES} onEdit={editFixed} onDelete={removeFixed} />
@@ -386,7 +386,7 @@ function CreditCardTab() {
             open={varOpen} onToggle={toggleVarOpen}
             actions={(
               <>
-                <HeaderAction label={`並び順を変える（現在: ${varSortInfo.label}）`} onClick={(e) => setSortMenuAt(e.currentTarget)}>
+                <HeaderAction label={`並び順を変更（現在: ${varSortInfo.label}）`} onClick={(e) => setSortMenuAt(e.currentTarget)}>
                   <VarSortIcon />
                 </HeaderAction>
                 <HeaderAction label={query === null ? '絞り込む' : '絞り込みを閉じる'} onClick={toggleSearch}>
@@ -411,7 +411,7 @@ function CreditCardTab() {
                       <Typography sx={{ fontSize: 11, color: 'text.secondary', whiteSpace: 'nowrap' }}>
                         {shownVarList.length}件 {yen(shownVarList.reduce((s, x) => s + signedAmount(x), 0))}
                       </Typography>
-                      <IconButton aria-label="絞り込みを消す" onClick={() => setQuery('')} sx={{ width: 40, height: 40, flexShrink: 0 }}>
+                      <IconButton aria-label="絞り込みを解除" onClick={() => setQuery('')} sx={{ width: 40, height: 40, flexShrink: 0 }}>
                         <CloseIcon sx={{ fontSize: 18 }} />
                       </IconButton>
                     </>

@@ -11,12 +11,12 @@ import RestoreDialog from './RestoreDialog'
 
 const fmtSize = (bytes) => `${Math.max(1, Math.round(bytes / 1024))} KB`
 
-const KIND_LABELS = { before: '置き換える前の控え・', kept: 'この日時に上書きしたファイルの、元の中身・' }
+const KIND_LABELS = { before: '置き換える前の控え・', kept: 'この日時に上書きしたファイルの、元の内容・' }
 
 function headingOf(items) {
   const newest = items.find((x) => x.kind === 'auto')
   return newest
-    ? `自動バックアップ（最後: ${backupLabel(newest.name)}・残り ${items.length} 件）`
+    ? `自動バックアップ（最新: ${backupLabel(newest.name)}・全 ${items.length} 件）`
     : '自動バックアップ'
 }
 
@@ -48,7 +48,7 @@ export default function AutoBackupList({ rev = 0 }) {
       <Box>
         <Typography variant="body2" fontWeight={700} sx={{ mb: 0.5 }}>自動バックアップ</Typography>
         <Typography variant="caption" color="text.secondary" component="p">
-          Android アプリ版だけの機能です。Web 版では、ときどき「書き出す」で控えを残してください。
+          Android アプリ版のみの機能です。Web 版では、「書き出す」で定期的に控えを保存してください。
         </Typography>
       </Box>
     )
@@ -60,7 +60,7 @@ export default function AutoBackupList({ rev = 0 }) {
       const parsed = parseBackup(await readBackup(name))
       setTarget({ parsed, title: backupTitle(name, parsed) })
     } catch (e) {
-      toast(`控えを読めませんでした: ${e.message ?? ''}`, { severity: 'error' })
+      toast(`控えを読み取れませんでした: ${e.message ?? ''}`, { severity: 'error' })
     }
     setBusy(false)
   }
@@ -76,12 +76,12 @@ export default function AutoBackupList({ rev = 0 }) {
     <Box>
       <Typography variant="body2" fontWeight={700} sx={{ mb: 0.5 }}>{headingOf(items ?? [])}</Typography>
       <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1 }}>
-        週に 1 回、端末の中に控えを取ります（新しい {KEEP} 件）。端末をなくすと一緒に消えるので、「書き出す」も使ってください。
+        週に 1 回、端末内に控えを保存します（最新 {KEEP} 件）。端末を紛失すると控えも失われるため、「書き出す」も併用してください。
       </Typography>
 
       {items?.length === 0 && (
         <Typography variant="body2" color="text.secondary" sx={{ py: 1.5, textAlign: 'center' }}>
-          まだ控えはありません。記録を入れると、次にアプリを開いたときに取ります。
+          控えはありません。記録を登録すると、次回の起動時に保存します。
         </Typography>
       )}
       {items?.length > 0 && (

@@ -64,5 +64,5 @@ export function compare(recorded, statement) {
 export function diffLabel(diff) {
   if (diff === null) return ''
   if (diff === 0) return '一致'
-  return diff > 0 ? '記録が不足' : '記録が過多'
+  return diff > 0 ? '記録が不足' : '記録が超過'
 }

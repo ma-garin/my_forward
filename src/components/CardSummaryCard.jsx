@@ -58,24 +58,24 @@ function untilLabel(basis, card) {
 
 /** 何を何日で割ったか。生活費は家計全体の予算なので、そう書く */
 function allowanceBasis({ basis, remaining, remainingDays, over }, card) {
-  const what = basis === 'limit' ? '上限までの残り' : '生活費予算の残り（全部の支払い元）'
+  const what = basis === 'limit' ? '上限までの残額' : '生活費予算の残額（全支払い元）'
   const until = untilLabel(basis, card)
-  const days = remainingDays > 0 ? `${until}まであと${remainingDays}日` : `今日が${until}`
+  const days = remainingDays > 0 ? `${until}まで残り${remainingDays}日` : `今日が${until}`
   return over
-    ? `${basis === 'limit' ? '上限' : '生活費予算'}を ¥${fmt(-remaining)} 超えています（${days}）`
+    ? `${basis === 'limit' ? '上限' : '生活費予算'}を ¥${fmt(-remaining)} 超過しています（${days}）`
     : `${what} ¥${fmt(remaining)}${remainingDays > 0 ? ` ÷ ${days}` : `（${days}）`}`
 }
 
 function forecastBasis({ typicalVar }, { fixedTotal, varTotal }) {
   const fixed = `固定 ¥${fmt(fixedTotal)}`
-  if (typicalVar == null) return `${fixed} + 今までの変動費 ${yen(varTotal)}（過去の記録がまだありません）`
+  if (typicalVar == null) return `${fixed} + 現在までの変動費 ${yen(varTotal)}（過去の記録なし）`
   return varTotal >= typicalVar
-    ? `${fixed} + 変動費 ${yen(varTotal)}（いつもの ${yen(typicalVar)} を超えています）`
-    : `${fixed} + 変動費は過去3ヶ月並みの ${yen(typicalVar)}（今は ${yen(varTotal)}）`
+    ? `${fixed} + 変動費 ${yen(varTotal)}（過去3ヶ月の水準 ${yen(typicalVar)} を超過）`
+    : `${fixed} + 変動費 ${yen(typicalVar)}（過去3ヶ月の水準。現在 ${yen(varTotal)}）`
 }
 
 /**
- * 選んでいるカードの使用額。上限・残り・1 日あたり使える額・締め日の見込み。
+ * 選んでいるカードの使用額。上限・残り・1 日あたりの利用可能額・締め日の見込み。
  *
  * @param {object} cycle readCardCycle の結果
  * @param {(raw: string) => void} onLimitChange
@@ -106,7 +106,7 @@ export default function CardSummaryCard({ card, ym, cycle, onLimitChange }) {
           {limit > 0 && (
             <Stack direction="row" columnGap={2} sx={{ ml: 'auto' }}>
               <Figure label="上限" value={`¥${fmt(limit)}`} align="flex-end" />
-              <Figure label={left < 0 ? '超過' : '残り'} value={`¥${fmt(Math.abs(left))}`}
+              <Figure label={left < 0 ? '超過' : '残額'} value={`¥${fmt(Math.abs(left))}`}
                 color={left < 0 ? WARN : OK} align="flex-end" />
             </Stack>
           )}
@@ -123,7 +123,7 @@ export default function CardSummaryCard({ card, ym, cycle, onLimitChange }) {
 
         {allowance && (
           <Panel
-            label={allowance.basis === 'limit' ? '1日あたり使える額' : '1日あたり使える生活費'}
+            label={allowance.basis === 'limit' ? '1日あたりの利用可能額' : '1日あたりの生活費の目安'}
             value={`¥${fmt(allowance.perDay)}`} warn={allowance.over}
             basis={allowanceBasis(allowance, card)}
           />
@@ -134,7 +134,7 @@ export default function CardSummaryCard({ card, ym, cycle, onLimitChange }) {
           <Panel
             label={card.noBilling ? '月末の見込み' : '締め日の見込み'}
             value={yen(fc.forecast)} warn={fc.overBy > 0}
-            basis={`${forecastBasis(fc, cycle)}${fc.overBy > 0 ? `。上限を ¥${fmt(fc.overBy)} 超えます` : ''}`}
+            basis={`${forecastBasis(fc, cycle)}${fc.overBy > 0 ? `。上限を ¥${fmt(fc.overBy)} 超過する見込み` : ''}`}
           />
         )}
 

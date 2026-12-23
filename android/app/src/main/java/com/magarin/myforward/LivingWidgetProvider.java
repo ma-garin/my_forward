@@ -63,14 +63,14 @@ public class LivingWidgetProvider extends AppWidgetProvider {
                 // 今日使える額は日付が変わるだけで動くので、アプリの計算を待たずにここで割る
                 int days = daysLeft(prefs.getString(KEY_WEEK_TO, null));
                 views.setTextViewText(R.id.widget_value, "今日 " + WidgetCommon.yen(remain / days));
-                views.setTextViewText(R.id.widget_sub, "残り " + WidgetCommon.yen(remain) + "・あと" + days + "日");
+                views.setTextViewText(R.id.widget_sub, "残額 " + WidgetCommon.yen(remain) + "・残り" + days + "日");
             }
             views.setProgressBar(R.id.widget_bar, 100, clamp(prefs.getInt(KEY_PCT, 0)), false);
             views.setViewVisibility(R.id.widget_bar, budget > 0 ? View.VISIBLE : View.GONE);
         } else {
             // 週が変わったあとは、前の週の数字を「今週」として出さない
             views.setTextViewText(R.id.widget_value, "—");
-            views.setTextViewText(R.id.widget_sub, hasData ? "開いて更新" : "アプリを開いてください");
+            views.setTextViewText(R.id.widget_sub, hasData ? "タップして更新" : "アプリを開いてください");
             views.setViewVisibility(R.id.widget_bar, View.GONE);
         }
 

@@ -58,7 +58,7 @@ describe('金額の欄', () => {
 
   it('autoFocus なら最初から電卓が開いていて、今の額から始まる', () => {
     const onChange = setup({ initial: '8000', autoFocus: true })
-    press('1文字消す', '確認')
+    press('1文字削除', '確認')
     expect(onChange.mock.calls).toEqual([['800']])
   })
 

@@ -18,11 +18,11 @@ export default function MonthLabelNote({ onClosed }) {
   return (
     <Box role="status" sx={{ mb: 1.5, px: 1.5, py: 1, borderRadius: 1, bgcolor: 'var(--tint-blue)' }}>
       <Typography sx={{ fontSize: 13 }}>
-        月の見出しを、カードの請求月に合わせました。前の版で「{monthOf(ym)}」に出ていた手取りとその他収入は、「{monthOf(addMonth(ym, -1))}」に出ます。
+        月の表示を、カードの請求月に統一しました。以前のバージョンで「{monthOf(ym)}」に表示されていた手取りとその他収入は、「{monthOf(addMonth(ym, -1))}」に表示されます。
       </Typography>
       {bonuses.length > 0 && (
         <Typography sx={{ mt: 0.75, fontSize: 13 }}>
-          入れてあった賞与（{bonuses.map((b) => `${ymLabel(b.ym)} ${yen(b.amount)}`).join('、')}）も収入に数えます。「その他収入」にも入れていたら、給与タブでその月の賞与を消してください。
+          入力済みの賞与（{bonuses.map((b) => `${ymLabel(b.ym)} ${yen(b.amount)}`).join('、')}）も収入に含めます。「その他収入」にも入力している場合は、給与タブでその月の賞与を削除してください。
         </Typography>
       )}
       <Button size="small" sx={{ minHeight: 40, fontSize: 12 }}

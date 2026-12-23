@@ -237,18 +237,18 @@ function sourceOf(text, pkg) {
  */
 export function explainCardNotification(record) {
   const text = joinFields(record)
-  if (!text) return { reason: '文字が無い' }
+  if (!text) return { reason: '本文なし' }
   const postTime = Number(record?.postTime) || Date.now()
   const pkg = record?.packageName
 
   // 項目名が付いていれば日時・利用先・カードまで読む。無ければ金額だけ拾う
   const draft = parseLabeled(text, postTime) ?? parseGeneric(text, postTime)
-  if (!draft) return { reason: '金額が無い' }
+  if (!draft) return { reason: '金額の記載なし' }
 
   // 文面でカードが決まらなければ送り主で決める（PayPay は文面に名前を書かない）
   const cardId = draft.cardId ?? cardIdFromPackage(pkg)
   // 支払い元が分からない下書きは、どのカードに足すか決められないので出さない
-  if (!cardId) return { reason: '支払い元が決まらない（文面のカード名がカード設定のどれとも合わない）' }
+  if (!cardId) return { reason: '支払い元が不明（通知のカード名がカード設定と不一致）' }
 
   return { draft: { ...draft, cardId, source: sourceOf(text, pkg) } }
 }

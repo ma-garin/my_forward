@@ -24,11 +24,11 @@ function basisText({ income, social, basis, source, simMonths }) {
 /** 目安のもとが実績でないところと、少なめに出ている理由。当てはまるものだけ */
 function cautions({ bonusEstimated, bonusSocialEstimated, emptyMonths, filledMonths, nearBoundary }) {
   return [
-    filledMonths > 0 && `社会保険料が読めない月が ${filledMonths}ヶ月あり、給与タブの額で計算しています`,
-    bonusSocialEstimated && '社会保険料が読めない賞与は、支給額から推定しています',
+    filledMonths > 0 && `社会保険料を読み取れない月が ${filledMonths}ヶ月あり、給与タブの金額で計算しています`,
+    bonusSocialEstimated && '社会保険料を読み取れない賞与は、支給額から推定しています',
     bonusEstimated && '賞与は手取りから推定',
-    emptyMonths > 0 && `給与が入っていない月が ${emptyMonths}ヶ月あり、その分は年収に入れていません`,
-    nearBoundary && '税率の境目に近いため少なめに見ています',
+    emptyMonths > 0 && `給与が未入力の月が ${emptyMonths}ヶ月あり、年収に含めていません`,
+    nearBoundary && '税率の境界に近いため、低めに見積もっています',
   ].filter(Boolean)
 }
 
@@ -66,7 +66,7 @@ export default function FurusatoCard() {
       <Card sx={{ mb: 1.5 }}>
         <CardHeaderBar title={TITLE} />
         <CardContent sx={CONTENT_SX}>
-          <Typography variant="body2" color="text.secondary">給与タブに給与を入れると目安を出せます</Typography>
+          <Typography variant="body2" color="text.secondary">給与タブに給与を入力すると、目安を計算できます</Typography>
         </CardContent>
       </Card>
     )
@@ -77,8 +77,8 @@ export default function FurusatoCard() {
     if (saveOtherDeductions(Number(value) || 0)) setOther(loadOtherDeductions())
   }
 
-  const deadline = data?.daysLeft > 0 ? `あと${data.daysLeft}日` : '今日まで'
-  const summary = !data ? '集計中' : `残り ¥${fmt(data.remaining)}${yearEnd ? `・${deadline}` : ''}`
+  const deadline = data?.daysLeft > 0 ? `残り${data.daysLeft}日` : '今日まで'
+  const summary = !data ? '集計中' : `残額 ¥${fmt(data.remaining)}${yearEnd ? `・${deadline}` : ''}`
 
   return (
     <Card sx={{ mb: 1.5 }}>
@@ -89,7 +89,7 @@ export default function FurusatoCard() {
             <Stack direction="row" alignItems="flex-end" divider={<Divider orientation="vertical" flexItem />}>
               <Figure label="上限の目安" value={data.limit} />
               <Figure label="寄付済み" value={data.donated} />
-              <Figure label="残り" value={data.remaining} strong />
+              <Figure label="残額" value={data.remaining} strong />
             </Stack>
             <Typography sx={{ mt: 0.75, fontSize: 12, textAlign: 'center', color: 'text.secondary' }}>
               {data.over > 0 ? `上限超過 ¥${fmt(data.over)}（自己負担）` : `12/31 の支払いまで（${deadline}）`}
@@ -107,7 +107,7 @@ export default function FurusatoCard() {
             <AmountField label="その他の控除（1年分）" value={other ? String(other) : ''} onChange={changeOther} allowZero
               inputSx={{ '& .MuiInputBase-root': { minHeight: 44 } }} />
             <Typography sx={{ ...CAPTION_SX, mt: 0.75 }}>
-              扶養・iDeCo・生命保険料・医療費など、所得から引かれる額の合計を入れると目安に反映します。住宅ローン控除は入れません。受けている場合は上限が下がることがあります。
+              扶養・iDeCo・生命保険料・医療費など、所得から控除される額の合計を入力すると、目安に反映します。住宅ローン控除は含めないでください。適用を受けている場合は、上限が下がることがあります。
             </Typography>
           </CardContent>
         )}

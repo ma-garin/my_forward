@@ -382,15 +382,15 @@ const READER = 2
  * @returns {{ type: 'salary'|'withholding', data: object }}
  */
 export function parseSlipItems(items, fileName) {
-  if (!items.length) throw new Error('文字の入っていないPDFです（画像だけのPDFは読めません）')
+  if (!items.length) throw new Error('文字情報のないPDFです（画像のみのPDFは読み取れません）')
   const rows = buildRows(items)
   const name = fileName.normalize('NFKC').replace(/\s+/g, '')
   const text = rows.map((r) => r.cells.map((c) => c.text).join('')).join('\n')
 
   if (name.includes('源泉徴収票') || text.includes('給与所得の源泉徴収票')) {
     const data = parseWithholding(rows, items, name, text)
-    if (!data.year) throw new Error('何年分の源泉徴収票か読めませんでした')
-    if (data.totalPay == null) throw new Error('支払金額が読めませんでした')
+    if (!data.year) throw new Error('源泉徴収票の年を読み取れませんでした')
+    if (data.totalPay == null) throw new Error('支払金額を読み取れませんでした')
     return { type: 'withholding', data: { ...data, reader: READER } }
   }
 
@@ -400,7 +400,7 @@ export function parseSlipItems(items, fileName) {
   }
   // 年月の無い記録は、どの月にも出ないまま残り続ける
   if (!data.year || !data.month) {
-    throw new Error('何年何月の明細か読めませんでした（ファイル名を「2026年10月.pdf」のようにすると読めます）')
+    throw new Error('明細の年月を読み取れませんでした（ファイル名を「2026年10月.pdf」のようにすると読み取れます）')
   }
   return { type: 'salary', data: { ...data, reader: READER } }
 }
@@ -419,13 +419,13 @@ export function slipNotes(rec) {
   const fields = rec.type === 'bonus' ? REQUIRED : REQUIRED_SALARY
   const missing = Object.entries(fields).filter(([k]) => rec[k] == null).map(([, label]) => label)
   const notes = []
-  if (missing.length) notes.push(`${missing.join('・')}が読めませんでした`)
+  if (missing.length) notes.push(`${missing.join('・')}を読み取れませんでした`)
   const { totalPay, totalDed, takeHome } = rec
   if (totalPay != null && totalDed != null && takeHome != null && totalPay - totalDed !== takeHome) {
-    notes.push('総支給から総控除を引いた額が手取りと合いません')
+    notes.push('総支給から総控除を引いた額が手取りと一致しません')
   }
   if (rec.mismatch?.length) {
-    notes.push(`${rec.mismatch.join('と')}の内訳が合計と合いません。確かめてください`)
+    notes.push(`${rec.mismatch.join('と')}の内訳が合計と一致しません。確認してください`)
   }
   return notes
 }

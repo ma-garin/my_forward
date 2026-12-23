@@ -110,7 +110,7 @@ describe('画面で直した内容を重ねる', () => {
     expect(paidIn(x, ['2026-09', '2026-11'])).toEqual([5000, 8000])
   })
 
-  it('値上げ前の月で 1 回きりに変えると、画面に出ていた金額のまま残る', () => {
+  it('値上げ前の月で 1 回きりに変更すると、画面に出ていた金額のまま残る', () => {
     const x = mergeFixedEdit(raised, { amount: 5000, recurrence: 'once', targetYm: '2026-12' }, '2026-09')
     expect(x.amountHistory).toBeUndefined()
     expect(paidIn(x, ['2026-09', '2026-12'])).toEqual([0, 5000])

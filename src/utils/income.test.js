@@ -59,7 +59,7 @@ describe('その月の手取り', () => {
     putActual('2026-07', String(estimate - 5000))
     const r = takeHomeFor('2026-07')
     expect(r.diff).toBe(-5000)
-    expect(incomeDiffLabel(r.diff)).toBe('見込みより少ない')
+    expect(incomeDiffLabel(r.diff)).toBe('見込みを下回る')
   })
 
   it('実績 0 円は「未記録」と区別する', () => {
@@ -84,9 +84,9 @@ describe('その月の手取り', () => {
 
   it('向きの言葉', () => {
     expect(incomeDiffLabel(null)).toBe('')
-    expect(incomeDiffLabel(0)).toBe('見込みどおり')
-    expect(incomeDiffLabel(1)).toBe('見込みより多い')
-    expect(incomeDiffLabel(-1)).toBe('見込みより少ない')
+    expect(incomeDiffLabel(0)).toBe('差額なし')
+    expect(incomeDiffLabel(1)).toBe('見込みを上回る')
+    expect(incomeDiffLabel(-1)).toBe('見込みを下回る')
   })
 })
 

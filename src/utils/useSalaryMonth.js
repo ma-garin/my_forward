@@ -38,7 +38,7 @@ export function useSalaryMonth(ym) {
   /** 金額を消して 0 にする。間違えて押してもすぐ戻せるようにする */
   const clearFixed = (key, label) => {
     const before = data.fixed[key]
-    if (setFixed(key, 0)) toastUndo(`${label}を消しました`, () => setFixed(key, before))
+    if (setFixed(key, 0)) toastUndo(`${label}を削除しました`, () => setFixed(key, before))
   }
 
   // listKey は 'payItems'（支給） / 'dedItems'（控除）
@@ -55,7 +55,7 @@ export function useSalaryMonth(ym) {
     if (index < 0) return
     const item = data[listKey][index]
     if (update((cur) => ({ [listKey]: cur[listKey].filter((x) => x.id !== id) }))) {
-      toastUndo(`「${item.label}」を消しました`, () =>
+      toastUndo(`「${item.label}」を削除しました`, () =>
         update((cur) => ({ [listKey]: insertAt(cur[listKey], item, index) })))
     }
   }

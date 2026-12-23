@@ -15,8 +15,8 @@ beforeEach(() => {
 
 describe('結果の知らせと、書き出した日', () => {
   it.each([
-    ['saved', '保存しました'], ['downloaded', 'ダウンロードしました'], ['shared', '選んだアプリに渡しました'],
-    ['unverified', /^書き込みは終わりましたが、中身を読み返して確かめられませんでした。/],
+    ['saved', '保存しました'], ['downloaded', 'ダウンロードしました'], ['shared', '選択したアプリに受け渡しました'],
+    ['unverified', /^書き込みは完了しましたが、内容を確認できませんでした。/],
   ])('%s なら「%s」と出し、書き出した日を残す', async (result, message) => {
     saveFile.mockResolvedValue(result)
     await act(async () => { expect(await exportBackup()).toBe(true) })
@@ -26,9 +26,9 @@ describe('結果の知らせと、書き出した日', () => {
 
   it('失敗は理由を出し、書き出した日にしない', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    saveFile.mockRejectedValue(new Error('選んだ場所に書き込めませんでした'))
+    saveFile.mockRejectedValue(new Error('選択した場所に書き込めませんでした'))
     await act(async () => { expect(await exportBackup()).toBe(false) })
-    expect(screen.getByText('書き出せませんでした: 選んだ場所に書き込めませんでした')).toBeInTheDocument()
+    expect(screen.getByText('書き出せませんでした: 選択した場所に書き込めませんでした')).toBeInTheDocument()
     expect(localStorage.getItem(LAST)).toBeNull()
     vi.restoreAllMocks()
   })

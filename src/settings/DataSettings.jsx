@@ -15,8 +15,8 @@ import AutoBackupList from '../components/AutoBackupList'
 import RestoreDialog from '../components/RestoreDialog'
 
 function lastExportText({ lastAt, days }) {
-  if (!lastAt) return 'まだ書き出していません'
-  return `最後に書き出した日: ${toDateStr(lastAt).replaceAll('-', '/')}${days > 0 ? `（${days} 日前）` : ''}`
+  if (!lastAt) return '書き出し履歴: なし'
+  return `最終書き出し日: ${toDateStr(lastAt).replaceAll('-', '/')}${days > 0 ? `（${days} 日前）` : ''}`
 }
 
 /** onDone は、書き出しが終わるたびに呼ぶ（失敗しても） */
@@ -45,10 +45,10 @@ function ExportSection({ onDone }) {
       </Typography>
       {status.stale && filled && (
         <Typography variant="body2" sx={{ mt: 1, px: 1.5, py: 1, borderRadius: 1, bgcolor: 'var(--tint-orange)' }}>
-          {status.lastAt ? `${status.days} 日書き出していません。` : ''}
+          {status.lastAt ? `最後の書き出しから ${status.days} 日経過しています。` : ''}
           {native
-            ? '機種変更や故障に備えて、書き出しておくと安心です。'
-            : 'Web 版には自動の控えがありません。書き出しておくと安心です。'}
+            ? '機種変更や故障に備えて、書き出しをおすすめします。'
+            : 'Web 版には自動バックアップがありません。定期的な書き出しをおすすめします。'}
         </Typography>
       )}
       <Button fullWidth variant="contained" disableElevation startIcon={<DownloadIcon />}
@@ -58,7 +58,7 @@ function ExportSection({ onDone }) {
       {native && (
         <>
           <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>
-            保存先は、スマホの「ファイル」の画面で選びます（端末の中・SD カード・Google ドライブなど）。
+            保存先は、スマートフォンの「ファイル」の画面で選択します（端末内・SD カード・Google ドライブなど）。
           </Typography>
           <Button fullWidth variant="outlined" startIcon={<IosShareIcon />}
             onClick={() => run({ send: shareFile })} disabled={busy} sx={{ mt: 1, minHeight: 44 }}>
@@ -67,13 +67,13 @@ function ExportSection({ onDone }) {
         </>
       )}
       <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>
-        ファイルは暗号化されていません。給与や口座の残高も入るので、置き場所に気をつけてください。
+        ファイルは暗号化されていません。給与や口座残高を含むため、保管場所に注意してください。
       </Typography>
 
       <Button size="small" color="inherit" onClick={() => setPartsOpen((v) => !v)} aria-expanded={partsOpen}
         endIcon={<ExpandMoreIcon sx={{ transform: partsOpen ? 'rotate(180deg)' : 'none' }} />}
         sx={{ minHeight: 40, fontSize: 12, px: 0.5 }}>
-        一部だけ書き出す
+        一部のみ書き出す
       </Button>
       <Collapse in={partsOpen} unmountOnExit>
         <Stack direction="row" gap={1} flexWrap="wrap">
@@ -112,11 +112,11 @@ function ImportSection() {
     <Box component="section">
       <Typography variant="body2" fontWeight={700} sx={{ mb: 0.5 }}>読み込む</Typography>
       <Typography variant="caption" color="text.secondary" component="p">
-        書き出したファイルの内容に戻します。中身を確かめてから置き換えます。
+        書き出したファイルの内容を復元します。内容を確認してから置き換えます。
       </Typography>
       <Button fullWidth variant="outlined" startIcon={<UploadFileIcon />}
         onClick={() => inputRef.current?.click()} sx={{ mt: 1, minHeight: 44 }}>
-        ファイルを選ぶ
+        ファイルを選択
       </Button>
       {/* 種類で絞らない。ドライブ経由だと JSON と判定されず選べないことがある */}
       <input ref={inputRef} type="file" hidden aria-label="読み込むファイル" onChange={readFile} />

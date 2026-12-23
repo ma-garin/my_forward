@@ -20,7 +20,7 @@ describe('支出トレンドの対象にする月', () => {
     saveVar('jcb', '2026-12', [buy('a', 50000, '2026-12-20')])
     const card = await show()
     expect(card).not.toHaveTextContent('前年の12月')
-    expect(card).toHaveTextContent('去年の記録がある月に出ます')
+    expect(card).toHaveTextContent('前年の記録がある月に表示')
     expect(card).toHaveTextContent('5.1万')
     expect(card).not.toHaveTextContent('1,000')
   })

@@ -2,7 +2,7 @@ import { Box, Button, Card, CardContent, Stack, Typography } from '@mui/material
 import { fmt } from '../utils/finance'
 
 /**
- * サブスクの提案。毎月・同じ相手・同額の支払いが続いたら固定費にするよう勧める。
+ * サブスクの提案。毎月・同じ相手・同額の支払いが続いたら固定費に登録よう勧める。
  * 検出は utils/subscriptions.js、固定費への登録は画面側（onAdopt）が行う。
  */
 export default function SubscriptionCard({ candidates, onAdopt, onReject }) {
@@ -22,7 +22,7 @@ export default function SubscriptionCard({ candidates, onAdopt, onReject }) {
             </Box>
             <Button size="small" variant="contained" disableElevation onClick={() => onAdopt(c)}
               sx={{ minHeight: 40, fontSize: 12, whiteSpace: 'nowrap', flexShrink: 0 }}>
-              固定費にする
+              固定費に登録
             </Button>
             <Button size="small" color="inherit" onClick={() => onReject(c)}
               sx={{ minHeight: 40, minWidth: 0, fontSize: 12, color: 'text.secondary', flexShrink: 0 }}>
@@ -31,7 +31,7 @@ export default function SubscriptionCard({ candidates, onAdopt, onReject }) {
           </Stack>
         ))}
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-          変動費として記録した月はそのまま残り、次の月から固定費に入ります
+          変動費として記録済みの月は変更せず、翌月から固定費に計上します
         </Typography>
       </CardContent>
     </Card>

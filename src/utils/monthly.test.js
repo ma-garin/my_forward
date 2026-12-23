@@ -17,7 +17,7 @@ const putVar = (cardId, ym, list) =>
 const buy = (id, amount, date) =>
   ({ id, name: '買い物', amount, category: 'その他', spendType: '消費', date })
 
-// カードを通さない固定費（家賃など）。入れていなければ 0
+// カード以外の固定費（家賃など）。入れていなければ 0
 const putRent = (amount) =>
   localStorage.setItem('cc_summary_fixed', JSON.stringify([{ id: 's1', label: '家賃', amount }]))
 const putSim = (months) =>

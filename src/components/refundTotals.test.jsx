@@ -35,7 +35,7 @@ it('返金が上回った月の額は、どの画面でも −¥3,000 と書く'
   )
   await waitFor(() => expect(screen.queryByText(/集計中/)).toBeNull())
   expect(container.textContent).not.toContain('¥-')
-  expect(container).toHaveTextContent('出た−¥3,000カード・現金−¥3,000')
+  expect(container).toHaveTextContent('支出−¥3,000カード・現金−¥3,000')
   expect(container).toHaveTextContent('記録−¥3,000')
   expect(container).toHaveTextContent('合計 −¥3,000')
 })
@@ -43,11 +43,11 @@ it('返金が上回った月の額は、どの画面でも −¥3,000 と書く'
 it('生活費の返金が上回った週も同じ書き方', () => {
   refund('食費')
   const { container } = render(<LivingExpenseCard ym="2026-12" />)
-  expect(container).toHaveTextContent('使った額−¥3,000')
+  expect(container).toHaveTextContent('使用額−¥3,000')
   expect(container.textContent).not.toContain('¥-')
 })
 
-it('記録が無ければ、家計診断は点数の代わりに「記録が足りません」と出す', async () => {
+it('記録が無ければ、家計診断は点数の代わりに「記録が不足しています」と出す', async () => {
   render(<DiagnosisCard ym="2026-12" rev={0} />)
-  expect(await screen.findByText('記録が足りません')).toBeInTheDocument()
+  expect(await screen.findByText('記録が不足しています')).toBeInTheDocument()
 })

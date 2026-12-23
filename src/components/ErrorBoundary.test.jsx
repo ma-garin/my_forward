@@ -23,7 +23,7 @@ it('アプリごと落ちても、書き出せたかを知らせる', async () =
 })
 
 it('アプリごと落ちても、書き出せなかったことを知らせる', async () => {
-  saveFile.mockRejectedValue(new Error('選んだ場所に書き込めませんでした'))
+  saveFile.mockRejectedValue(new Error('選択した場所に書き込めませんでした'))
   await press()
-  expect(screen.getByText('書き出せませんでした: 選んだ場所に書き込めませんでした')).toBeInTheDocument()
+  expect(screen.getByText('書き出せませんでした: 選択した場所に書き込めませんでした')).toBeInTheDocument()
 })

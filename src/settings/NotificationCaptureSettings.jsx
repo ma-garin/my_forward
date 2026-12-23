@@ -42,12 +42,12 @@ function ReadResult({ result, redacted }) {
   const { draft, reason } = result
   if (!draft) {
     // 会話などの中身は、ネイティブ側（NotificationRetention）が残さずに印だけ付ける
-    const why = redacted ? '数字の無い通知なので、本文は残していません' : reason
-    return <Typography sx={{ ...NOTE_SX, mt: 0.25 }}>→ 取り込まない：{why}</Typography>
+    const why = redacted ? '数字を含まない通知のため、本文は保存していません' : reason
+    return <Typography sx={{ ...NOTE_SX, mt: 0.25 }}>→ 取り込み対象外：{why}</Typography>
   }
   return (
     <Typography sx={{ fontSize: 11, fontWeight: 600, color: 'success.main', mt: 0.25 }}>
-      → 未確定の支出へ：{CARDS[draft.cardId]?.shortName ?? draft.cardId} ¥{fmt(draft.amount)}
+      → 未確定の支出に追加：{CARDS[draft.cardId]?.shortName ?? draft.cardId} ¥{fmt(draft.amount)}
       {draft.payee ? ` ${draft.payee}` : ''}（{draft.date}）
     </Typography>
   )
@@ -153,7 +153,7 @@ export default function NotificationCaptureSettings() {
       <Box sx={{ p: 2 }}>
         <Typography variant="h6" fontWeight={700} sx={{ mb: 1.5 }}>通知の取り込み</Typography>
         <Alert severity="info" sx={{ fontSize: 13 }}>
-          この機能は Android アプリ版で使えます。ブラウザからは他のアプリの通知を読めません。
+          この機能は Android アプリ版で利用できます。ブラウザからは他のアプリの通知を読み取れません。
         </Alert>
       </Box>
     )
@@ -179,19 +179,19 @@ export default function NotificationCaptureSettings() {
       )}
 
       <Box sx={{ mb: 2, p: 1.5, borderRadius: 2, bgcolor: 'var(--surface-subtle)', fontSize: 12, lineHeight: 1.7 }}>
-        カードの利用通知は、クレカタブの「未確定の支出」に並びます。家計に入るのは、登録したものだけです。
+        カードの利用通知は、クレカタブの「未確定の支出」に表示されます。家計に反映されるのは、登録したもののみです。
         <Box component="ul" sx={{ pl: 2.5, my: 0.5 }}>
           <li><b>Vpass・MyJCB</b>：日時・利用先・金額</li>
-          <li><b>Google ウォレット</b>：金額とカード（利用先は入りません）</li>
+          <li><b>Google ウォレット</b>：金額とカード（利用先は含まれません）</li>
         </Box>
-        同じ買い物で 2 つ届いた通知は 1 件にまとめます。金額の無い通知は取り込みません。
-        読み取りがおかしいときは、その記録の右端のボタンで中身をコピーできます。
+        同じ支払いで 2 件届いた通知は 1 件にまとめます。金額のない通知は取り込みません。
+        読み取り結果に誤りがある場合は、記録の右端のボタンで内容をコピーできます。
       </Box>
 
       {senders.length > 0 && (
         <>
           <Typography sx={{ fontSize: 12, color: 'text.secondary', mb: 0.75 }}>
-            送信元で絞り込み（表示だけです。記録は常に全部取っています）
+            送信元で絞り込み（表示のみ。記録はすべて保存しています）
           </Typography>
           <Stack direction="row" flexWrap="wrap" useFlexGap gap={0.75} sx={{ mb: 2 }}>
             {senders.map(([pkg, count]) => (
@@ -218,7 +218,7 @@ export default function NotificationCaptureSettings() {
           sx={{ minHeight: 40, flexShrink: 0, whiteSpace: 'nowrap' }}>
           {copied ? 'コピー済' : 'コピー'}
         </Button>
-        <IconButton aria-label="記録を全部消す" onClick={() => setClearOpen(true)}
+        <IconButton aria-label="記録をすべて削除" onClick={() => setClearOpen(true)}
           disabled={records.length === 0} sx={{ ...TARGET_SX, color: 'error.main' }}>
           <DeleteOutlineIcon />
         </IconButton>
@@ -226,8 +226,8 @@ export default function NotificationCaptureSettings() {
 
       <Typography sx={{ ...NOTE_SX, mb: 1 }}>
         {records.length === 0
-          ? '記録はまだありません。カードを使って通知が届くと、ここに並びます。'
-          : `${shown.length} / ${records.length} 件（新しい順。30 日・300 件まで。数字の無い通知は本文を残しません）`}
+          ? '記録はありません。カードの利用通知が届くと、ここに表示されます。'
+          : `${shown.length} / ${records.length} 件（新しい順。30 日・300 件まで。数字を含まない通知は本文を保存しません）`}
       </Typography>
 
       {shown.slice(0, limit).map((r, i) => (
@@ -264,7 +264,7 @@ export default function NotificationCaptureSettings() {
       )}
 
       <Dialog open={clearOpen} onClose={() => setClearOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontSize: 15, pb: 1 }}>記録を消しますか？</DialogTitle>
+        <DialogTitle sx={{ fontSize: 15, pb: 1 }}>記録を削除しますか？</DialogTitle>
         <DialogContent>
           <Typography variant="body2">記録した通知をすべて削除します。元に戻せません。</Typography>
         </DialogContent>

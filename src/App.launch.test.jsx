@@ -152,10 +152,10 @@ describe('画面を移ってからの「元に戻す」', () => {
       })
       goTab('支出一覧')
       fireEvent.click(await screen.findByRole('button', { name: '支出を検索' }))
-      fireEvent.change(screen.getByLabelText('検索する言葉'), { target: { value: '昼食' } })
+      fireEvent.change(screen.getByLabelText('検索キーワード'), { target: { value: '昼食' } })
       expect(within(search()).getByText(/見つかりませんでした/)).toBeInTheDocument()
       undo()
-      expect(screen.getByLabelText('検索する言葉')).toHaveValue('昼食')
+      expect(screen.getByLabelText('検索キーワード')).toHaveValue('昼食')
       expect(await within(search()).findByRole('button', { name: /^昼食を削除$/ })).toBeInTheDocument()
       // 下の一覧も読み直している
       expect(screen.getByText(/^月合計/).nextSibling).toHaveTextContent('¥1,000')
@@ -164,12 +164,12 @@ describe('画面を移ってからの「元に戻す」', () => {
     }
   })
 
-  it('検索を開いたまま、別のタブの「見る」を押すと、検索を閉じて行き先を開く', async () => {
+  it('検索を開いたまま、別のタブの「表示」を押すと、検索を閉じて行き先を開く', async () => {
     await start()
-    await act(async () => { toast('11月分に入れました', { action: { label: '見る', onClick: () => {} } }) })
+    await act(async () => { toast('11月分に登録しました', { action: { label: '表示', onClick: () => {} } }) })
     goTab('支出一覧')
     fireEvent.click(await screen.findByRole('button', { name: '支出を検索' }))
-    fireEvent.click(button('見る'))
+    fireEvent.click(button('表示'))
     await waitFor(() => expect(isTab('クレカ')).toBe(true))
     expect(search()).toBeNull()
     expect(window.history.state).toBeNull()
