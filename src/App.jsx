@@ -40,7 +40,6 @@ const SETTINGS_PAGES = {
   salary:        { title: '給与設定',       Screen: lazyScreen(() => import('./settings/SalarySettings')) },
   card:          { title: 'カード設定',     Screen: lazyScreen(() => import('./settings/CardSettings')) },
   data:          { title: 'データ管理',     Screen: lazyScreen(() => import('./settings/DataSettings')) },
-  mfImport:      { title: 'マネーフォワードから移行', Screen: lazyScreen(() => import('./settings/MoneyForwardImport')) },
   salaryHistory: { title: '給与履歴',       Screen: lazyScreen(() => import('./tabs/SalaryHistory')) },
   appInfo:       { title: 'アプリ情報',     Screen: lazyScreen(() => import('./settings/AppInfo')) },
   reminders:     { title: '通知',           Screen: lazyScreen(() => import('./settings/ReminderSettings')) },
