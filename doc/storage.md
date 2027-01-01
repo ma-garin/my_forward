@@ -23,6 +23,7 @@
 | `cc_salary_override_by_ym` | `{ [ym: string]: string }` | 月別の**手取り実績**（実際に振り込まれた額）。空文字は未記録で、`0` の実績と区別する | `loadSalaryOverride(ym)` / `saveSalaryOverride(v, ym)` |
 | `cc_salary_override_migrated_v1` | `string` | 旧給与手動入力値の移行済みフラグ | 自動管理 |
 | `cc_other_income_by_ym` | `{ [ym: string]: string }` | 月別のその他収入 | `loadOtherIncome(ym)` / `saveOtherIncome(v, ym)` |
+| `cc_mf_income` | `{ [ym: string]: { salary?: { [mfId]: number }, other?: { [mfId]: number } } }` | マネーフォワードから取り込んだ収入の内訳。続きの月を足したときに合計し直すのに使う。手で直した額は上書きしない | `planIncome` / `applyImport`（mfImport.js） |
 | `cc_summary_fixed` | `SummaryItem[]` | 家計タブ固定費内訳（家賃など、カード以外の固定費）。既定は空。カードの固定費と同じ「いつから・いつまで」を持つ。月を見せる画面は `summaryFixedForYm(ym)` で読む | `loadSummaryFixed()` / `upsertSummaryItem` / `removeSummaryItem` |
 | `cc_summary_fixed_dropped` | `'0' \| '1'` | 以前の版が既定で入れていた固定費内訳を、一度も編集していない端末から外した印。`'1'` の間は家計タブで入れ直しを案内する | `summaryFixedDropped()` / `dismissSummaryFixedDropped()` |
 | `cc_month_label_note` | `'0' \| string` | 家計タブの見出しを請求月に合わせた版へ、前の版から上げた月（YYYY-MM）。その月を例に、前の版の「12月」の手取りが「11月」に出ることを家計タブで知らせる。`'0'` は閉じたか、新しく使い始めた端末 | `monthLabelNoteYm()` / `dismissMonthLabelNote()` |
@@ -117,6 +118,7 @@ VarItem = {
   date: string              // YYYY-MM-DD
   sign?: 0 | 1              // 1=返金（マイナス扱い）
   transfer?: boolean        // true=振替（チャージ等）。合計にも分析にも入れない
+  mfId?: string             // マネーフォワードから取り込んだ明細の ID。二度目の取り込みを防ぐ
 }
 
 // 通知から作った支出の下書き（受信箱）

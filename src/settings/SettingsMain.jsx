@@ -10,6 +10,7 @@ import AlarmOutlinedIcon from '@mui/icons-material/AlarmOutlined'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined'
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined'
+import MoveToInboxOutlinedIcon from '@mui/icons-material/MoveToInboxOutlined'
 import AppsOutlinedIcon from '@mui/icons-material/AppsOutlined'
 import { APP_ICONS, getAppIcon } from '../utils/appIcon'
 import { isUpdateCheckDue } from '../utils/appUpdate'
@@ -83,7 +84,10 @@ const GROUPS = [
   },
   {
     title: 'データ',
-    items: [{ key: 'data', label: 'データ管理', icon: <CloudDownloadIcon />, status: backupStatus }],
+    items: [
+      { key: 'data', label: 'データ管理', icon: <CloudDownloadIcon />, status: backupStatus },
+      { key: 'mfImport', label: 'マネーフォワードから移行', icon: <MoveToInboxOutlinedIcon />, status: () => '過去の明細の CSV を取り込む' },
+    ],
   },
   {
     title: '通知',
